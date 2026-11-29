@@ -2987,10 +2987,10 @@ def verify_research_dag(
 
 def _self_test_payload() -> dict[str, Any]:
     doc_a = b"Primary benchmark evidence: accuracy 94/100 on held-out split.\n"
-    doc_b = b"Secondary baseline note: throughput is 1200 tok/s under FP16.\n"
+    doc_b = b"Secondary baseline note: synthetic throughput is 123.4 tok/s under FP16.\n"
     sha_a = canonical_sha256_bytes(doc_a)
     sha_b = canonical_sha256_bytes(doc_b)
-    report = "Held-out accuracy reached 94/100 and throughput measured 1200 tok/s."
+    report = "Held-out accuracy reached 94/100 and synthetic throughput measured 123.4 tok/s."
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "report_text": report,
@@ -3024,14 +3024,14 @@ def _self_test_payload() -> dict[str, Any]:
             {
                 "claim_id": "c2",
                 "claim_kind": "numeric",
-                "start_byte": 56,
-                "end_byte": 66,
+                "start_byte": 67,
+                "end_byte": 78,
                 "doc_id": "doc_b",
                 "url_or_path": "primary/doc_b.txt",
                 "snapshot_sha256": sha_b,
-                "primary_excerpt_sha256": canonical_sha256_bytes(doc_b[39:49]),
-                "primary_start_byte": 39,
-                "primary_end_byte": 49,
+                "primary_excerpt_sha256": canonical_sha256_bytes(doc_b[49:60]),
+                "primary_start_byte": 49,
+                "primary_end_byte": 60,
                 "source_tier": "primary_code_or_paper",
                 "oracle_class": "exact",
                 "novelty_tag": "N1",
