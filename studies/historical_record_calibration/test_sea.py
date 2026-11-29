@@ -178,6 +178,43 @@ def test_refusals() -> None:
     must_refuse(lambda: sea.to_indices([1200, 1200], START, END), "duplicate event years")
 
 
+def test_minimum_counts_at_their_edges() -> None:
+    # Smallest window the plan allows: 2*3 + 400 = 406 years. One less is refused.
+    lo, hi = 1000, 1405
+    small = {year: 100 for year in range(lo, hi + 1)}
+    table = sea.d_table(small, lo, hi, (0, 1))
+    check(len(table) == 406, "406-year window accepted")
+    must_refuse(lambda: sea.d_table(small, lo, hi - 1, (0, 1)), "405-year window refused")
+    # In a 406-year window there are 401 shifts (3..403). Positions 0..4 and 405
+    # cannot hold an event. Nine events, one pair five apart: exactly one shift
+    # puts both of that pair on invalid positions, leaving seven valid events,
+    # so exactly 400 shifts are counted. That is the minimum and must be run.
+    nine = [50, 55, 80, 100, 120, 140, 160, 180, 200]
+    res = sea.shift_test(table, nine)
+    check(res is not None and res["shifts_counted"] == 400, "exactly 400 counted shifts is run")
+    # A second pair five apart removes one more shift: 399 counted, not run.
+    nine_b = [50, 55, 80, 85, 120, 140, 160, 180, 200]
+    check(sea.shift_test(table, nine_b) is None, "399 counted shifts is not run")
+    # Observed list has only seven valid events (one sits where no baseline
+    # fits), though shifted copies have eight. The test must say "not run",
+    # not fail part-way.
+    eight = [2, 60, 80, 100, 120, 140, 160, 180]
+    check(sea.statistic(table, eight) is None, "seven valid of eight is below the minimum")
+    check(sea.shift_test(table, eight) is None, "too few observed events is not run even if shifts have enough")
+
+
+def test_conjunction_rate_guard() -> None:
+    saved = sea.JUPITER_RATE
+    try:
+        sea.JUPITER_RATE = sea.SATURN_RATE
+        must_refuse(lambda: sea.conjunction_years(1250, 1900), "equal mean motions refused")
+        sea.JUPITER_RATE = sea.SATURN_RATE - 1
+        must_refuse(lambda: sea.conjunction_years(1250, 1900), "Jupiter slower than Saturn refused")
+    finally:
+        sea.JUPITER_RATE = saved
+    check(1623 in sea.conjunction_years(1250, 1900), "constants restored")
+
+
 def test_outcome_table() -> None:
     seen = {}
     for fire in (True, False):
@@ -203,6 +240,8 @@ def main() -> int:
     test_holm()
     test_event_lists()
     test_refusals()
+    test_minimum_counts_at_their_edges()
+    test_conjunction_rate_guard()
     test_outcome_table()
     sys.stdout.write("TEST_SEA_OK\n")
     return 0

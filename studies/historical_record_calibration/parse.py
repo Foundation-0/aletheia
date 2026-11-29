@@ -75,8 +75,8 @@ def parse_burgundy(raw: bytes) -> Tuple[Dict[int, int], int]:
         last = next(i for i, ln in enumerate(lines) if ln.startswith("2. Summer Temperature"))
     except StopIteration as exc:
         raise ParseError("Burgundy table markers not found") from exc
-    if last <= first:
-        raise ParseError("Burgundy table markers out of order")
+    # If the end marker comes before the start marker the slice below is empty
+    # and the row-count rule at the end refuses the file.
     values: Dict[int, int] = {}
     missing = set()
     for ln in lines[first + 1 : last]:
