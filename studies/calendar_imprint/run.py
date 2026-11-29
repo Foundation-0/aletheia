@@ -106,7 +106,7 @@ def compute_counts(groups: dict) -> dict:
     }
 
 
-def compute_sensitivity(groups: dict) -> dict:
+def compute_sensitivity(groups: dict, scrambled: bool = False) -> dict:
     out = {}
     for number, name, group, cycle, role in TESTS:
         if role == "control":
@@ -121,10 +121,10 @@ def compute_sensitivity(groups: dict) -> dict:
             caught_strict = 0
             for run in range(SENS_RUNS):
                 seed = SENS_SEED_BASE + number * 1000000 + index * 1000 + run
-                rng = I.Lcg(seed)
+                rng = I.Lcg(I.mix(seed) if scrambled else seed)
                 redated = I.redate_clusters(clusters, rng)
                 bundles = I.plant_avoidance(redated, ref, cycle, run % size, num, den, rng, LUNAR_STEP if cycle == "L" else 1)
-                result = I.split_half_test(bundles, ref, cycle, SENS_PERM, seed + 500)
+                result = I.split_half_test(bundles, ref, cycle, SENS_PERM, I.mix(seed + 500) if scrambled else seed + 500)
                 I.require(result["ran"], f"{name}: sensitivity run too small to test")
                 caught_loose += result["p"] <= I.ALPHA
                 caught_strict += result["p"] <= STRICT_LEVEL
@@ -273,6 +273,12 @@ def main(argv: list) -> int:
             data = canonical(compute_sensitivity(R.load_groups()))
             SENSITIVITY.write_bytes(data)
             append_ledger("sensitivity", "before-verdict", sha256_bytes(data))
+            return 0
+        if argv == ["--sensitivity-scrambled"]:
+            # A check on step 2 itself, added after the verdict run: the same procedure with mixed seeds.
+            data = canonical(compute_sensitivity(R.load_groups(), True))
+            (HERE / "sensitivity_scrambled_seeds.json").write_bytes(data)
+            append_ledger("sensitivity_scrambled_seeds", "after-verdict", sha256_bytes(data))
             return 0
         if len(argv) == 3 and argv[0] == "--verdict" and argv[1] == "--commit":
             I.require(len(argv[2]) == 40 and all(c in "0123456789abcdef" for c in argv[2]), "commit must be a full hash")

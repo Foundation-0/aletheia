@@ -1,4 +1,6 @@
-**`REPORT.md` was not written.** The Write tool refused it ("Subagents should return findings as text, not write report files"), so I did not route around that. The 400-word summary comes first; the full report follows it as text. Scripts, logs and patched copies are in `/tmp/claude-0/-home-user/1f311b11-14c8-5e1c-9996-826692aef3cd/scratchpad/continuum_reader/`. The repository is untouched (`git status` clean, no bytecode).
+> Editor's note. Reader: an AI model given neutral category definitions and not told what to expect. The text below is word for word, except that local folder paths have been shortened to `<scratch>/` and `<local checkout ...>`.
+
+**`REPORT.md` was not written.** The Write tool refused it ("Subagents should return findings as text, not write report files"), so I did not route around that. The 400-word summary comes first; the full report follows it as text. Scripts, logs and patched copies are in `<scratch>/continuum_reader/`. The repository is untouched (`git status` clean, no bytecode).
 
 ## Summary (under 400 words)
 
@@ -45,7 +47,7 @@ All groups fail by the same mechanism: computed values are compared with literal
 
 # Full report: how pre-1800 material enters the computations in `continuum`
 
-Repository read: `/home/user/foundation-0/continuum` (shallow checkout, one commit `c88b7d5`). Interpreter: Python 3.13.18, always `python3 -I -B`. No web search.
+Repository read: `<local checkout of Foundation-0/continuum>` (shallow checkout, one commit `c88b7d5`). Interpreter: Python 3.13.18, always `python3 -I -B`. No web search.
 
 File abbreviations (relative to the repository root):
 

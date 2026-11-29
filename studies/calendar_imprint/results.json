@@ -1,0 +1,1555 @@
+{
+ "control_fired": false,
+ "finnish_tests_under_first_frozen_rule": {
+  "C1": {
+   "classes": 10,
+   "cycle": "S",
+   "fires": false,
+   "group": "F_act",
+   "number": 10,
+   "p": "1132/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 3395,
+   "profile_even_years": [
+    249,
+    270,
+    303,
+    295,
+    290,
+    281,
+    293,
+    275,
+    295,
+    286
+   ],
+   "profile_odd_years": [
+    256,
+    253,
+    272,
+    294,
+    314,
+    286,
+    237,
+    276,
+    277,
+    271
+   ],
+   "r_observed": 98480,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C2": {
+   "classes": 12,
+   "cycle": "B",
+   "fires": false,
+   "group": "F_act",
+   "number": 11,
+   "p": "15317/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 15316,
+   "profile_even_years": [
+    227,
+    218,
+    268,
+    221,
+    257,
+    239,
+    230,
+    240,
+    223,
+    233,
+    225,
+    256
+   ],
+   "profile_odd_years": [
+    236,
+    213,
+    210,
+    250,
+    229,
+    244,
+    222,
+    217,
+    248,
+    235,
+    211,
+    221
+   ],
+   "r_observed": -126864,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C3": {
+   "classes": 11,
+   "cycle": "X11",
+   "fires": false,
+   "group": "F_act",
+   "number": 12,
+   "p": "1681/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 5042,
+   "profile_even_years": [
+    257,
+    273,
+    254,
+    295,
+    258,
+    233,
+    256,
+    255,
+    262,
+    260,
+    234
+   ],
+   "profile_odd_years": [
+    244,
+    256,
+    233,
+    249,
+    259,
+    210,
+    255,
+    288,
+    226,
+    258,
+    258
+   ],
+   "r_observed": 88297,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C4": {
+   "classes": 13,
+   "cycle": "X13",
+   "fires": false,
+   "group": "F_act",
+   "number": 13,
+   "p": "349/20001",
+   "p_holm": "1396/6667",
+   "permutations": 20000,
+   "permutations_at_least_observed": 348,
+   "profile_even_years": [
+    223,
+    235,
+    237,
+    235,
+    195,
+    193,
+    182,
+    217,
+    239,
+    234,
+    229,
+    223,
+    195
+   ],
+   "profile_odd_years": [
+    197,
+    227,
+    226,
+    220,
+    205,
+    197,
+    201,
+    210,
+    242,
+    207,
+    187,
+    216,
+    201
+   ],
+   "r_observed": 349596,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C5": {
+   "classes": 10,
+   "cycle": "S",
+   "fires": false,
+   "group": "F_nat",
+   "number": 14,
+   "p": "19858/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 19857,
+   "profile_even_years": [
+    1974,
+    1981,
+    1853,
+    1867,
+    2016,
+    1913,
+    1914,
+    2166,
+    2034,
+    2069
+   ],
+   "profile_odd_years": [
+    1890,
+    1825,
+    1893,
+    1899,
+    1772,
+    1824,
+    1859,
+    1763,
+    1796,
+    1923
+   ],
+   "r_observed": -2559680,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C6": {
+   "classes": 12,
+   "cycle": "B",
+   "fires": false,
+   "group": "F_nat",
+   "number": 15,
+   "p": "5478/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 16433,
+   "profile_even_years": [
+    1656,
+    1604,
+    1528,
+    1644,
+    1650,
+    1667,
+    1639,
+    1693,
+    1630,
+    1684,
+    1688,
+    1704
+   ],
+   "profile_odd_years": [
+    1526,
+    1531,
+    1576,
+    1567,
+    1568,
+    1542,
+    1528,
+    1408,
+    1546,
+    1604,
+    1466,
+    1582
+   ],
+   "r_observed": -1189584,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C7": {
+   "classes": 11,
+   "cycle": "X11",
+   "fires": false,
+   "group": "F_nat",
+   "number": 16,
+   "p": "10091/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 10090,
+   "profile_even_years": [
+    1870,
+    1869,
+    1717,
+    1743,
+    1770,
+    1771,
+    1762,
+    1872,
+    1729,
+    1861,
+    1823
+   ],
+   "profile_odd_years": [
+    1669,
+    1614,
+    1606,
+    1775,
+    1663,
+    1648,
+    1709,
+    1689,
+    1671,
+    1732,
+    1668
+   ],
+   "r_observed": -14586,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C8": {
+   "classes": 13,
+   "cycle": "X13",
+   "fires": false,
+   "group": "F_nat",
+   "number": 17,
+   "p": "13891/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 13890,
+   "profile_even_years": [
+    1574,
+    1472,
+    1528,
+    1540,
+    1517,
+    1560,
+    1543,
+    1501,
+    1495,
+    1476,
+    1494,
+    1495,
+    1592
+   ],
+   "profile_odd_years": [
+    1394,
+    1433,
+    1389,
+    1405,
+    1335,
+    1426,
+    1436,
+    1467,
+    1430,
+    1393,
+    1493,
+    1443,
+    1400
+   ],
+   "r_observed": -937573,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "P1": {
+   "classes": 7,
+   "cycle": "W",
+   "fires": true,
+   "group": "F_act",
+   "number": 1,
+   "p": "1/20001",
+   "p_holm": "3/6667",
+   "permutations": 20000,
+   "permutations_at_least_observed": 0,
+   "profile_even_years": [
+    230,
+    536,
+    412,
+    413,
+    465,
+    488,
+    293
+   ],
+   "profile_odd_years": [
+    358,
+    445,
+    406,
+    394,
+    432,
+    464,
+    237
+   ],
+   "r_observed": 1898519,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "positive",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "Q1": {
+   "classes": 7,
+   "cycle": "W",
+   "fires": false,
+   "group": "F_nat",
+   "number": 2,
+   "p": "3157/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 3156,
+   "profile_even_years": [
+    2750,
+    2907,
+    2873,
+    2763,
+    2879,
+    2893,
+    2722
+   ],
+   "profile_odd_years": [
+    2580,
+    2757,
+    2575,
+    2666,
+    2620,
+    2651,
+    2595
+   ],
+   "r_observed": 672609,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "open",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "Q2": {
+   "classes": 8,
+   "cycle": "L",
+   "fires": false,
+   "group": "F_sow",
+   "number": 3,
+   "p": "11794/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 11793,
+   "profile_even_years": [
+    190,
+    208,
+    174,
+    183,
+    176,
+    213,
+    210,
+    195
+   ],
+   "profile_odd_years": [
+    190,
+    210,
+    179,
+    227,
+    165,
+    160,
+    178,
+    184
+   ],
+   "r_observed": -15048,
+   "ran": true,
+   "records": [
+    1493,
+    1549
+   ],
+   "role": "open",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "Q3": {
+   "classes": 8,
+   "cycle": "L",
+   "fires": false,
+   "group": "F_nat",
+   "number": 4,
+   "p": "13285/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 13284,
+   "profile_even_years": [
+    2423,
+    2434,
+    2570,
+    2568,
+    2561,
+    2483,
+    2436,
+    2312
+   ],
+   "profile_odd_years": [
+    2408,
+    2216,
+    2093,
+    2251,
+    2403,
+    2393,
+    2398,
+    2282
+   ],
+   "r_observed": -1126944,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "open",
+   "years": [
+    62,
+    61
+   ]
+  }
+ },
+ "inputs": {
+  "F": "7cfe1dcc8d589c2c30283ee946a34c776c062c1dbdd8173bcc80f6a1ab06c662",
+  "K": "dfb6a8f8ccc06af77fccaf80a07efd3265ac542daaa5e8c1f5c72c7d8f8516ae"
+ },
+ "level": "1/20",
+ "outcome": "PROCEDURE_VALID",
+ "permutations": 20000,
+ "plan_sha256": "838fe55645437e841afe30fd436fc0473a7bc81a6bf9c1fd3fcd9346a022817a",
+ "positive_control_fired": true,
+ "same_firing_under_both_rules": true,
+ "tests": {
+  "C1": {
+   "classes": 10,
+   "cycle": "S",
+   "fires": false,
+   "group": "F_act",
+   "number": 10,
+   "p": "230/6667",
+   "p_holm": "2530/6667",
+   "permutations": 20000,
+   "permutations_at_least_observed": 689,
+   "profile_even_years": [
+    284,
+    283,
+    305,
+    279,
+    289,
+    287,
+    261,
+    309,
+    296,
+    244
+   ],
+   "profile_odd_years": [
+    259,
+    253,
+    281,
+    320,
+    313,
+    256,
+    239,
+    291,
+    269,
+    255
+   ],
+   "r_observed": 200780,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C10": {
+   "classes": 13,
+   "cycle": "X13",
+   "fires": false,
+   "group": "K_old",
+   "number": 19,
+   "p": "37/113",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 6548,
+   "profile_even_years": [
+    25,
+    33,
+    28,
+    28,
+    26,
+    21,
+    22,
+    23,
+    21,
+    21,
+    23,
+    24,
+    24
+   ],
+   "profile_odd_years": [
+    27,
+    21,
+    38,
+    25,
+    27,
+    28,
+    28,
+    27,
+    23,
+    14,
+    28,
+    25,
+    23
+   ],
+   "r_observed": 6110,
+   "ran": true,
+   "records": [
+    334,
+    319
+   ],
+   "role": "control",
+   "years": [
+    334,
+    319
+   ]
+  },
+  "C11": {
+   "classes": 11,
+   "cycle": "X11",
+   "fires": false,
+   "group": "K_new",
+   "number": 20,
+   "p": "8272/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 8271,
+   "profile_even_years": [
+    3,
+    7,
+    7,
+    6,
+    8,
+    5,
+    6,
+    7,
+    5,
+    5,
+    5
+   ],
+   "profile_odd_years": [
+    5,
+    5,
+    5,
+    6,
+    2,
+    3,
+    9,
+    12,
+    6,
+    4,
+    5
+   ],
+   "r_observed": 517,
+   "ran": true,
+   "records": [
+    62,
+    64
+   ],
+   "role": "control",
+   "years": [
+    62,
+    64
+   ]
+  },
+  "C12": {
+   "classes": 13,
+   "cycle": "X13",
+   "fires": false,
+   "group": "K_new",
+   "number": 21,
+   "p": "1720/20001",
+   "p_holm": "17200/20001",
+   "permutations": 20000,
+   "permutations_at_least_observed": 1719,
+   "profile_even_years": [
+    3,
+    0,
+    5,
+    3,
+    3,
+    5,
+    6,
+    7,
+    8,
+    4,
+    7,
+    7,
+    6
+   ],
+   "profile_odd_years": [
+    2,
+    3,
+    7,
+    2,
+    7,
+    4,
+    12,
+    7,
+    7,
+    3,
+    2,
+    1,
+    5
+   ],
+   "r_observed": 3848,
+   "ran": true,
+   "records": [
+    62,
+    64
+   ],
+   "role": "control",
+   "years": [
+    62,
+    64
+   ]
+  },
+  "C2": {
+   "classes": 12,
+   "cycle": "B",
+   "fires": false,
+   "group": "F_act",
+   "number": 11,
+   "p": "3233/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 9698,
+   "profile_even_years": [
+    256,
+    234,
+    242,
+    251,
+    235,
+    224,
+    236,
+    234,
+    241,
+    224,
+    225,
+    235
+   ],
+   "profile_odd_years": [
+    216,
+    207,
+    220,
+    240,
+    247,
+    251,
+    197,
+    220,
+    261,
+    218,
+    220,
+    239
+   ],
+   "r_observed": 2448,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C3": {
+   "classes": 11,
+   "cycle": "X11",
+   "fires": false,
+   "group": "F_act",
+   "number": 12,
+   "p": "61/113",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 10796,
+   "profile_even_years": [
+    267,
+    244,
+    283,
+    289,
+    244,
+    240,
+    249,
+    259,
+    251,
+    249,
+    262
+   ],
+   "profile_odd_years": [
+    266,
+    234,
+    216,
+    249,
+    252,
+    238,
+    259,
+    265,
+    252,
+    228,
+    277
+   ],
+   "r_observed": -12133,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C4": {
+   "classes": 13,
+   "cycle": "X13",
+   "fires": false,
+   "group": "F_act",
+   "number": 13,
+   "p": "37/6667",
+   "p_holm": "444/6667",
+   "permutations": 20000,
+   "permutations_at_least_observed": 110,
+   "profile_even_years": [
+    233,
+    248,
+    231,
+    193,
+    197,
+    183,
+    217,
+    234,
+    239,
+    222,
+    225,
+    224,
+    191
+   ],
+   "profile_odd_years": [
+    197,
+    234,
+    233,
+    191,
+    212,
+    198,
+    212,
+    221,
+    234,
+    186,
+    192,
+    232,
+    194
+   ],
+   "r_observed": 455559,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "control",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "C5": {
+   "classes": 10,
+   "cycle": "S",
+   "fires": false,
+   "group": "F_nat",
+   "number": 14,
+   "p": "16687/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 16686,
+   "profile_even_years": [
+    2005,
+    1849,
+    1881,
+    1984,
+    1925,
+    1900,
+    2108,
+    2001,
+    2144,
+    1990
+   ],
+   "profile_odd_years": [
+    1886,
+    1883,
+    1866,
+    1803,
+    1816,
+    1828,
+    1818,
+    1800,
+    1831,
+    1913
+   ],
+   "r_observed": -926980,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C6": {
+   "classes": 12,
+   "cycle": "B",
+   "fires": false,
+   "group": "F_nat",
+   "number": 15,
+   "p": "3568/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 10703,
+   "profile_even_years": [
+    1667,
+    1515,
+    1643,
+    1627,
+    1650,
+    1636,
+    1688,
+    1629,
+    1683,
+    1666,
+    1732,
+    1651
+   ],
+   "profile_odd_years": [
+    1506,
+    1535,
+    1568,
+    1585,
+    1554,
+    1544,
+    1504,
+    1462,
+    1554,
+    1576,
+    1531,
+    1525
+   ],
+   "r_observed": -97056,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C7": {
+   "classes": 11,
+   "cycle": "X11",
+   "fires": false,
+   "group": "F_nat",
+   "number": 16,
+   "p": "2308/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 2307,
+   "profile_even_years": [
+    1844,
+    1768,
+    1741,
+    1768,
+    1762,
+    1805,
+    1853,
+    1712,
+    1826,
+    1808,
+    1900
+   ],
+   "profile_odd_years": [
+    1666,
+    1612,
+    1609,
+    1791,
+    1608,
+    1680,
+    1759,
+    1682,
+    1720,
+    1621,
+    1696
+   ],
+   "r_observed": 1339404,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C8": {
+   "classes": 13,
+   "cycle": "X13",
+   "fires": false,
+   "group": "F_nat",
+   "number": 17,
+   "p": "4725/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 14174,
+   "profile_even_years": [
+    1586,
+    1497,
+    1543,
+    1521,
+    1498,
+    1568,
+    1564,
+    1459,
+    1495,
+    1489,
+    1492,
+    1624,
+    1451
+   ],
+   "profile_odd_years": [
+    1385,
+    1457,
+    1337,
+    1419,
+    1357,
+    1418,
+    1500,
+    1432,
+    1435,
+    1432,
+    1460,
+    1390,
+    1422
+   ],
+   "r_observed": -1028326,
+   "ran": true,
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "control",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "C9": {
+   "classes": 11,
+   "cycle": "X11",
+   "fires": false,
+   "group": "K_old",
+   "number": 18,
+   "p": "2555/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 7664,
+   "profile_even_years": [
+    36,
+    29,
+    31,
+    19,
+    39,
+    28,
+    28,
+    29,
+    28,
+    29,
+    23
+   ],
+   "profile_odd_years": [
+    24,
+    27,
+    25,
+    39,
+    44,
+    36,
+    32,
+    25,
+    24,
+    33,
+    25
+   ],
+   "r_observed": 3146,
+   "ran": true,
+   "records": [
+    334,
+    319
+   ],
+   "role": "control",
+   "years": [
+    334,
+    319
+   ]
+  },
+  "P1": {
+   "classes": 7,
+   "cycle": "W",
+   "fires": true,
+   "group": "F_act",
+   "number": 1,
+   "p": "1/20001",
+   "p_holm": "3/6667",
+   "permutations": 20000,
+   "permutations_at_least_observed": 0,
+   "profile_even_years": [
+    574,
+    423,
+    410,
+    452,
+    494,
+    401,
+    83
+   ],
+   "profile_odd_years": [
+    530,
+    412,
+    416,
+    400,
+    456,
+    435,
+    87
+   ],
+   "r_observed": 6267800,
+   "ran": true,
+   "records": [
+    2736,
+    2837
+   ],
+   "role": "positive",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "Q1": {
+   "classes": 7,
+   "cycle": "W",
+   "fires": false,
+   "group": "F_nat",
+   "number": 2,
+   "p": "426/6667",
+   "p_holm": "2982/6667",
+   "permutations": 20000,
+   "permutations_at_least_observed": 1277,
+   "profile_even_years": [
+    3025,
+    2814,
+    2855,
+    2864,
+    2816,
+    2879,
+    2534
+   ],
+   "profile_odd_years": [
+    2700,
+    2673,
+    2577,
+    2602,
+    2708,
+    2603,
+    2581
+   ],
+   "r_observed": 1121400,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "open",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "Q2": {
+   "classes": 8,
+   "cycle": "L",
+   "fires": false,
+   "group": "F_sow",
+   "number": 3,
+   "p": "6395/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 6394,
+   "profile_even_years": [
+    191,
+    208,
+    162,
+    190,
+    171,
+    222,
+    202,
+    203
+   ],
+   "profile_odd_years": [
+    185,
+    218,
+    175,
+    236,
+    156,
+    157,
+    182,
+    184
+   ],
+   "r_observed": 27704,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    1493,
+    1549
+   ],
+   "role": "open",
+   "years": [
+    58,
+    59
+   ]
+  },
+  "Q3": {
+   "classes": 8,
+   "cycle": "L",
+   "fires": false,
+   "group": "F_nat",
+   "number": 4,
+   "p": "12955/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 12954,
+   "profile_even_years": [
+    2419,
+    2459,
+    2512,
+    2579,
+    2539,
+    2471,
+    2434,
+    2374
+   ],
+   "profile_odd_years": [
+    2374,
+    2210,
+    2107,
+    2219,
+    2413,
+    2429,
+    2389,
+    2303
+   ],
+   "r_observed": -987744,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    18444,
+    19787
+   ],
+   "role": "open",
+   "years": [
+    62,
+    61
+   ]
+  },
+  "Q4": {
+   "classes": 7,
+   "cycle": "W",
+   "fires": false,
+   "group": "K_old",
+   "number": 5,
+   "p": "10330/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 10329,
+   "profile_even_years": [
+    40,
+    51,
+    42,
+    63,
+    42,
+    28,
+    53
+   ],
+   "profile_odd_years": [
+    45,
+    49,
+    50,
+    44,
+    47,
+    47,
+    52
+   ],
+   "r_observed": -189,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    334,
+    319
+   ],
+   "role": "open",
+   "years": [
+    334,
+    319
+   ]
+  },
+  "Q5": {
+   "classes": 10,
+   "cycle": "S",
+   "fires": false,
+   "group": "K_old",
+   "number": 6,
+   "p": "4367/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 13100,
+   "profile_even_years": [
+    39,
+    24,
+    31,
+    34,
+    29,
+    35,
+    31,
+    33,
+    30,
+    33
+   ],
+   "profile_odd_years": [
+    29,
+    31,
+    40,
+    35,
+    32,
+    30,
+    38,
+    31,
+    37,
+    31
+   ],
+   "r_observed": -3760,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    334,
+    319
+   ],
+   "role": "open",
+   "years": [
+    334,
+    319
+   ]
+  },
+  "Q6": {
+   "classes": 12,
+   "cycle": "B",
+   "fires": false,
+   "group": "K_old",
+   "number": 7,
+   "p": "4674/6667",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 14021,
+   "profile_even_years": [
+    19,
+    31,
+    28,
+    28,
+    31,
+    30,
+    26,
+    25,
+    23,
+    23,
+    33,
+    22
+   ],
+   "profile_odd_years": [
+    30,
+    28,
+    27,
+    22,
+    34,
+    24,
+    22,
+    28,
+    35,
+    19,
+    28,
+    37
+   ],
+   "r_observed": -6168,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    334,
+    319
+   ],
+   "role": "open",
+   "years": [
+    334,
+    319
+   ]
+  },
+  "Q7": {
+   "classes": 8,
+   "cycle": "L",
+   "fires": false,
+   "group": "K_old",
+   "number": 8,
+   "p": "13025/20001",
+   "p_holm": "1/1",
+   "permutations": 20000,
+   "permutations_at_least_observed": 13024,
+   "profile_even_years": [
+    32,
+    43,
+    51,
+    52,
+    36,
+    34,
+    41,
+    30
+   ],
+   "profile_odd_years": [
+    39,
+    45,
+    41,
+    44,
+    52,
+    33,
+    30,
+    50
+   ],
+   "r_observed": -2064,
+   "ran": true,
+   "reading": "NOT_DETECTED",
+   "records": [
+    334,
+    319
+   ],
+   "role": "open",
+   "years": [
+    334,
+    319
+   ]
+  },
+  "Q8": {
+   "classes": 7,
+   "cycle": "W",
+   "fires": true,
+   "group": "K_new",
+   "number": 9,
+   "p": "125/20001",
+   "p_holm": "1000/20001",
+   "permutations": 20000,
+   "permutations_at_least_observed": 124,
+   "profile_even_years": [
+    10,
+    5,
+    5,
+    9,
+    12,
+    8,
+    15
+   ],
+   "profile_odd_years": [
+    3,
+    5,
+    3,
+    11,
+    10,
+    16,
+    14
+   ],
+   "r_observed": 2947,
+   "ran": true,
+   "reading": "DETECTED",
+   "records": [
+    62,
+    64
+   ],
+   "role": "open",
+   "years": [
+    62,
+    64
+   ]
+  }
+ }
+}

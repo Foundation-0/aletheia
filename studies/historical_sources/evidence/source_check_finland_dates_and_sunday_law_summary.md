@@ -1,3 +1,5 @@
+> Editor's note. Reader: an AI model asked to check sources for the Finnish file. This is the summary it handed back. In settling the equinox question it counted farm-work records by weekday on the real file, which it had not been asked to do; see `studies/calendar_imprint/PLAN.md`, Amendment 1. Its working files were not copied here. The text below is word for word, except that local folder paths have been shortened to `<scratch>/` and `<local checkout ...>`.
+
 **Q1 (high confidence; the day-0 convention and per-year dates are my inference, the authors do not state them).** `Day_eq` = Gregorian date minus that year's astronomical March equinox date, with the equinox day = 0. It is not a fixed date: 19 March in 1788, 1792, 1796; 21 March in 39 years (listed in the report); otherwise 20 March.
 
 - Paper §2.6 says only "days elapsed since the vernal equinox… varied between March 19th and 21st" [OPENED, Helda copy].
@@ -15,4 +17,4 @@
 
 All 14 searches used.
 
-Report: /tmp/claude-0/-home-user/1f311b11-14c8-5e1c-9996-826692aef3cd/scratchpad/prior_art_calendar/FINLAND_SOURCES.md
+Report: <scratch>/prior_art_calendar/FINLAND_SOURCES.md

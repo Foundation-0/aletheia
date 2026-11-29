@@ -95,6 +95,15 @@ class Lcg:
                 return value % bound
 
 
+def mix(seed: int) -> int:
+    """SplitMix64 finalizer. Turns neighbouring seeds into unrelated starting states."""
+    require(is_int(seed) and seed >= 0, "seed must be a non-negative integer")
+    z = (seed + 0x9E3779B97F4A7C15) & MASK64
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK64
+    return z ^ (z >> 31)
+
+
 def shuffle(items: list, rng: Lcg) -> None:
     """Fisher-Yates, from the last position down to the second."""
     for i in range(len(items) - 1, 0, -1):

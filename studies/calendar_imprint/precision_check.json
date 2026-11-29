@@ -1,0 +1,25 @@
+{
+ "exact_chance_of_at_least_that_many_if_even": "24850123466509272498759098653549821117176053485603250283934409650513005254599649776490877003155871105024/30363584636685952977761483300842317761884830962342835712214251124211986029046959176627705345482312365245649",
+ "exact_chance_rounded_per_million": 818,
+ "line_for_second_smallest_of_nine": "1/160",
+ "long_run_at_least_observed": 13854,
+ "long_run_p": "13855/2000001",
+ "long_run_p_is_below_the_line": false,
+ "long_run_permutations": 2000000,
+ "record_kinds_1873_to_2010": {
+  "newspaper or broadcaster": 92,
+  "other": 12,
+  "railway advertisement": 22
+ },
+ "records": 126,
+ "saturday_and_sunday": 53,
+ "weekday_counts_monday_to_sunday": [
+  13,
+  10,
+  8,
+  20,
+  22,
+  24,
+  29
+ ]
+}

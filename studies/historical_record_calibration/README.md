@@ -131,5 +131,5 @@ The tests give the same output under `python3 -I -B`, `-I -O -B` and `-I -B -W e
 - One eruption list, built on ice-core dating from 2008 that later work revised; this is why the window starts at 1250. One record per region.
 - The files are long public. There was no sealed holdout. The plan's timestamp is a commit on a branch its author could rewrite.
 - The author knew in general terms what these records contain (`PLAN.md` section 10).
-- No full-text search of prior work on Kyoto blossom dates and eruptions was done; the session's search allowance ran out. It does not matter for the label, which is `N0` whatever such a search finds, since nothing was detected.
+- When this was first written no search of prior work on Kyoto blossom dates and eruptions had been done. One was made later the same day (`../historical_sources/evidence/prior_art_calendar_imprint_and_three_owed_checks.md`, question D). It found no such test on the Kyoto dates. For grape-harvest dates it found one: Meier and others (2007) report significantly later Swiss harvests one to two years after large tropical eruptions, which is the direction seen here. The search read that paper's abstract only. The label stays `N0`.
 - The second implementation was written by a model of the same family as the first.

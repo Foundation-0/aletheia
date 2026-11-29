@@ -1,6 +1,8 @@
+> Editor's note. Reader: an AI model with a cap of 45 searches, asked to tag every claim as opened, seen in a summary only, or recalled. The text below is word for word, except that local folder paths have been shortened to `<scratch>/` and `<local checkout ...>`.
+
 ## Summary
 
-**The report file was not written.** The Write tool refused it ("Subagents should return findings as text, not write report files"), and I did not work around that. The full report follows this summary; save it to `/tmp/claude-0/-home-user/1f311b11-14c8-5e1c-9996-826692aef3cd/scratchpad/prior_art_calendar/REPORT.md` yourself if you want it on disk (the folder exists and is empty).
+**The report file was not written.** The Write tool refused it ("Subagents should return findings as text, not write report files"), and I did not work around that. The full report follows this summary; save it to `<scratch>/prior_art_calendar/REPORT.md` yourself if you want it on disk (the folder exists and is empty).
 
 **Searches used: 45 of 45** (34 web searches, 7 PubMed queries, 2 database API queries, and 2 Elicit calls that were refused but counted anyway).
 

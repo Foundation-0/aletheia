@@ -14,6 +14,11 @@ Checks, each over WORLDS worlds at level 1/20 (bounds fixed in PLAN.md section 7
                              -> must fire in MORE than FALSE_ALARM_MAX worlds: the suite has
                                 to be able to catch a test that ignores clustering.
 Exit 0 only if every bound holds. Prints one line per check and a digest of all counts.
+
+The plan's run uses seeds that differ by small whole numbers. A generator of this kind
+gives related streams from related seeds, so `--scrambled` repeats the whole suite with
+every seed passed through a mixing step first (added after the verdict run, as a check on
+the suite itself; see README).
 """
 from __future__ import annotations
 
@@ -32,6 +37,14 @@ N_PERM = 499
 FALSE_ALARM_MAX = 18
 POWER_MIN = 160
 CHI2_95_DF6 = Fraction(12592, 1000)   # chi-square 0.95 point, 6 degrees of freedom
+
+
+SCRAMBLE = False
+
+
+def start(seed: int) -> int:
+    """Starting state for a seed. With --scrambled, neighbouring seeds are mixed apart first."""
+    return I.mix(seed) if SCRAMBLE else seed
 
 
 def tri(rng: I.Lcg, half_width: int, terms: int) -> int:
@@ -116,18 +129,18 @@ def main() -> int:
             count = 0
             for world in range(WORLDS):
                 seed = SEED_BASE * 10000 + setting * 1000 + world
-                clusters = keeper_world(I.Lcg(seed), persistent, trend)
-                count += fires(I.clusters_to_bundles(clusters), ref_new_year, cycle, seed + 500000)
+                clusters = keeper_world(I.Lcg(start(seed)), persistent, trend)
+                count += fires(I.clusters_to_bundles(clusters), ref_new_year, cycle, start(seed + 500000))
             record(f"keeper persistent={int(persistent)} trend={int(trend)} cycle={cycle} nothing planted", count, count <= FALSE_ALARM_MAX)
 
     setting += 1
     count = 0
     for world in range(WORLDS):
         seed = SEED_BASE * 10000 + setting * 1000 + world
-        rng = I.Lcg(seed)
+        rng = I.Lcg(start(seed))
         clusters = keeper_world(rng, True, True)
         bundles = I.plant_avoidance(clusters, ref_new_year, "B", 3, 1, 2, rng)
-        count += fires(bundles, ref_new_year, "B", seed + 500000)
+        count += fires(bundles, ref_new_year, "B", start(seed + 500000))
     record("keeper cycle=B one class avoided with chance 1/2", count, count >= POWER_MIN)
 
     for cycle in ("W", "S", "L", "X11"):
@@ -135,8 +148,8 @@ def main() -> int:
         count = 0
         for world in range(WORLDS):
             seed = SEED_BASE * 10000 + setting * 1000 + world
-            clusters = network_world(I.Lcg(seed), False)
-            count += fires(I.clusters_to_bundles(clusters), ref_march_21, cycle, seed + 500000)
+            clusters = network_world(I.Lcg(start(seed)), False)
+            count += fires(I.clusters_to_bundles(clusters), ref_march_21, cycle, start(seed + 500000))
         record(f"network cycle={cycle} nothing planted", count, count <= FALSE_ALARM_MAX)
 
     setting += 1
@@ -144,7 +157,7 @@ def main() -> int:
     weak = 0
     for world in range(WORLDS):
         seed = SEED_BASE * 10000 + setting * 1000 + world
-        clusters = network_world(I.Lcg(seed), False)
+        clusters = network_world(I.Lcg(start(seed)), False)
         weak += weak_test_fires(I.clusters_to_bundles(clusters), ref_march_21)
     record("network weak test (records treated as independent) nothing planted, MUST exceed bound", weak, weak > FALSE_ALARM_MAX)
 
@@ -152,18 +165,18 @@ def main() -> int:
     count = 0
     for world in range(WORLDS):
         seed = SEED_BASE * 10000 + setting * 1000 + world
-        rng = I.Lcg(seed)
+        rng = I.Lcg(start(seed))
         clusters = network_world(rng, False)
         bundles = I.plant_avoidance(clusters, ref_march_21, "W", 6, 1, 5, rng)
-        count += fires(bundles, ref_march_21, "W", seed + 500000)
+        count += fires(bundles, ref_march_21, "W", start(seed + 500000))
     record("network cycle=W one weekday avoided with chance 1/5", count, count >= POWER_MIN)
 
     setting += 1
     count = 0
     for world in range(WORLDS):
         seed = SEED_BASE * 10000 + setting * 1000 + world
-        clusters = network_world(I.Lcg(seed), True)
-        count += fires(I.clusters_to_bundles(clusters), ref_march_21, "W", seed + 500000)
+        clusters = network_world(I.Lcg(start(seed)), True)
+        count += fires(I.clusters_to_bundles(clusters), ref_march_21, "W", start(seed + 500000))
     record("network cycle=W private avoided weekday per site-year, no shared one", count, count <= FALSE_ALARM_MAX)
 
     digest = hashlib.sha256(json.dumps(lines, sort_keys=True).encode("utf-8")).hexdigest()
@@ -173,4 +186,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--scrambled"]:
+        SCRAMBLE = True
+    elif sys.argv[1:]:
+        sys.stderr.write("usage: calibrate.py [--scrambled]\n")
+        raise SystemExit(2)
     raise SystemExit(main())
