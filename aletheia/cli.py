@@ -12,7 +12,9 @@ Subcommands:
   - ratchet      Run Aletheia Ratchet 5-gate demo or verify float-free hash-chained ratchet ledgers
   - mde          Emit/verify Plane-1 `zone-canon-v0` Aletheia-MDE manifests, lineage DAGs & SYM-2P packets
   - calculus     List, evaluate, or self-test the 8-glyph Aletheia Operator Calculus
-  - twin-check   Machine-check the claims aletheia and cave-expedition make about each other
+  - safety-scan      Scan a file or directory for CYA-GAP-01..06 agent safety-surface hazards
+  - twin-check       Machine-check the claims aletheia and cave-expedition make about each other
+  - research-verify  Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety & proof-harness integrity
 """
 from __future__ import annotations
 
@@ -32,6 +34,15 @@ from .installer import VALID_TARGETS, install_adapter
 from .mde import build_aletheia_mde_manifest, run_mde_demo, verify_lineage_dag_file
 from .mutator import run_mutation_suite
 from .ratchet import run_ratchet_demo, verify_ratchet_ledger_file
+from .research_dag import (
+    ResearchDagError,
+    _read_regular_file_nofollow,
+    _require_str as _rd_require_str,
+    _self_test_payload as run_research_dag_self_test,
+    canonical_json_bytes as canonical_research_dag_json_bytes,
+    parse_strict_json_bytes as parse_strict_research_dag_json_bytes,
+    verify_research_dag,
+)
 from .safety import MAX_SCAN_FILE_BYTES, parse_max_file_bytes_arg, scan_directory_safety_surface
 from .scaffold import init_workspace
 from .strict_io import AletheiaError
@@ -84,6 +95,13 @@ def _emit(payload: dict[str, Any], as_json: bool) -> None:
         print("  failures:")
         for f in payload["failures"]:
             print(f"    - {f}")
+    if "gate_reasons" in payload and payload["gate_reasons"]:
+        print("  gate_reasons:")
+        for reason in payload["gate_reasons"]:
+            print(f"    - {reason}")
+    if "coverage_ratios" in payload and isinstance(payload["coverage_ratios"], dict):
+        for k, v in payload["coverage_ratios"].items():
+            print(f"  {k}: {v}")
     if "errors" in payload and payload["errors"]:
         print("  errors:")
         for e in payload["errors"]:
@@ -224,6 +242,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_twin.add_argument("--cave-root", type=Path, default=None, help="cave-expedition repo root (default: $CAVE_ROOT, else the sibling 'cave-expedition' directory)")
     p_twin.add_argument("--contract", type=Path, default=None, help="Twin contract JSON (default: <aletheia-root>/spec/twin_contract.json, else the packaged one)")
     p_twin.add_argument("--json", action="store_true", help="Emit the machine-readable report as JSON")
+
+    # 13. research-verify (Research-DAG, reverse-offset citation span, scoped RTL safety & proof-harness verifier)
+    p_rdag = sub.add_parser(
+        "research-verify",
+        help="Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety, and proof-harness integrity",
+    )
+    rdag_grp = p_rdag.add_mutually_exclusive_group(required=True)
+    rdag_grp.add_argument("--self-test", action="store_true", help="Run deterministic zero-float research-DAG self-test")
+    rdag_grp.add_argument("--check", type=Path, default=None, metavar="MANIFEST", help="Verify a research-DAG manifest JSON file fail-closed")
+    p_rdag.add_argument("--primary-docs", type=Path, default=None, help="JSON map of doc_id -> primary text for --check")
+    p_rdag.add_argument("--repo-root", type=Path, default=None, help="Optional repository root for O_NOFOLLOW path and pin checks")
+    p_rdag.add_argument("--json", action="store_true", help="Emit canonical ASCII JSON output")
 
     return parser
 
@@ -372,6 +402,38 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _emit(res, True)
             else:
                 print(format_twin_table(res))
+            return 0 if res["passed"] else 1
+
+        if args.command == "research-verify":
+            if args.self_test and (args.primary_docs is not None or args.repo_root is not None):
+                raise AletheiaError(
+                    "INVALID_CLI_ARGS",
+                    "--primary-docs and --repo-root require --check MANIFEST (cannot be combined with --self-test)",
+                )
+            try:
+                if args.self_test:
+                    res = run_research_dag_self_test()
+                else:
+                    raw_m = _read_regular_file_nofollow(args.check)
+                    manifest = parse_strict_research_dag_json_bytes(raw_m, args.check.name)
+                    docs: dict[str, bytes] = {}
+                    if args.primary_docs is not None:
+                        raw_d = _read_regular_file_nofollow(args.primary_docs)
+                        parsed_d = parse_strict_research_dag_json_bytes(raw_d, args.primary_docs.name)
+                        docs = {
+                            k: _rd_require_str(v, f"primary_docs[{k}]", non_empty=False).encode("utf-8")
+                            for k, v in parsed_d.items()
+                        }
+                    res = verify_research_dag(manifest, docs, repo_root=args.repo_root)
+            except ResearchDagError as exc:
+                raise AletheiaError(exc.code, exc.message) from exc
+            except (OSError, UnicodeError, ValueError) as exc:
+                raise AletheiaError("RESEARCH_DAG_IO_ERROR", str(exc)) from exc
+            out_payload = {k: v for k, v in res.items() if k != "deterministic_json"}
+            if as_json:
+                print(canonical_research_dag_json_bytes(out_payload).decode("ascii"))
+            else:
+                _emit(out_payload, False)
             return 0 if res["passed"] else 1
 
         raise AletheiaError("UNKNOWN_COMMAND", f"unknown command: {args.command}")

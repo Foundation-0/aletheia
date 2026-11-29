@@ -101,6 +101,9 @@ PYTHONPATH=. python3 -m aletheia calculus --self-test --json
 # Machine-check the claims this repo and Foundation-0/cave-expedition make about each other
 PYTHONPATH=. python3 -m aletheia twin-check --aletheia-root . --cave-root ../cave-expedition --json
 
+# Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety, and proof-harness integrity
+PYTHONPATH=. python3 -m aletheia research-verify --self-test --json
+
 # Run Aletheia's own self-verification suite across all 3 R4 modes
 python3 -I -B tests/run_all.py && python3 -I -O -B tests/run_all.py && python3 -I -B -W error tests/run_all.py
 ```
@@ -144,8 +147,8 @@ aletheia/
 │   ├── symbiosis-round3-10labs-case-study.md  # Wave 2 Round 3 10-lab epistemic web, Beyond-Language & v1.2 (AUDIT-035..039)
 │   ├── symbiosis-round4-ramanujan-hawking-case-study.md  # Wave 2 Round 4 Ramanujan/Hawking, Operator Calculus & v1.3 (AUDIT-041..054)
 │   └── symbiosis-round6-warp-drive-case-study.md         # Wave 2 Round 6 Moissanite-Labs/warp-drive 5-arm audit & v1.4 (AUDIT-061R..065)
-├── aletheia/                                  # Executable Python 3 stdlib CLI v2.1.0 (init, audit-check, mutate, diagnose, gate-v2, safety-scan, ratchet, mde, calculus, handoff, install, twin-check)
-├── tests/                                     # Self-verifying stdlib test & R5 mutation suite (tests/run_all.py, test_gates_v2_r5.py, test_safety_r5.py, test_audit_walk_fail_closed.py, test_twin_check.py, test_external_evidence.py)
+├── aletheia/                                  # Executable Python 3 stdlib CLI v2.1.0 (init, audit-check, mutate, diagnose, gate-v2, safety-scan, ratchet, mde, calculus, handoff, install, twin-check, research-verify)
+├── tests/                                     # Self-verifying stdlib test & R5 mutation suite (tests/run_all.py, test_gates_v2_r5.py, test_safety_r5.py, test_audit_walk_fail_closed.py, test_twin_check.py, test_external_evidence.py, test_research_dag.py)
 ├── examples/
 │   └── worked_resonance_cycle/                # 3-second zero-float executable demo of a full Aletheia breakthrough cycle
 ├── domains/                                   # 6 practitioner Domain Adaptation Packs + Rosetta Stone index (domains/README.md)

@@ -37,6 +37,17 @@ from .gates_v2 import (
     run_v2_gates_self_test,
 )
 from .safety import scan_hidden_unicode, scan_text_safety_surface, scan_directory_safety_surface
+from .research_dag import (
+    ResearchDagError,
+    SubTrackBudget,
+    CitationSpan,
+    ConflictNode,
+    GapHandoff,
+    check_rtl_bidi_safety,
+    strip_comments_and_cr,
+    verify_proof_harness_integrity,
+    verify_research_dag,
+)
 
 __all__ = [
     "__version__",
@@ -70,4 +81,13 @@ __all__ = [
     "scan_hidden_unicode",
     "scan_text_safety_surface",
     "scan_directory_safety_surface",
+    "ResearchDagError",
+    "SubTrackBudget",
+    "CitationSpan",
+    "ConflictNode",
+    "GapHandoff",
+    "check_rtl_bidi_safety",
+    "strip_comments_and_cr",
+    "verify_proof_harness_integrity",
+    "verify_research_dag",
 ]
