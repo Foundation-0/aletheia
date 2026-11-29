@@ -92,7 +92,7 @@ def ref_finland_first_frozen(year: int) -> int:
     return I.jdn(year, 3, 21)
 
 
-def parse_kyoto(data: bytes) -> list:
+def parse_kyoto(data: bytes, min_rows: int = 700) -> list:
     """Rows (year, day_of_year) with a recorded date; source 11 (estimated) dropped."""
     rows = []
     seen = set()
@@ -119,11 +119,11 @@ def parse_kyoto(data: bytes) -> list:
         if source == "11":
             continue
         rows.append((year, doy))
-    I.require(len(rows) >= 700, "Kyoto: too few rows read")
+    I.require(len(rows) >= min_rows, "Kyoto: too few rows read")
     return rows
 
 
-def parse_finland(data: bytes) -> list:
+def parse_finland(data: bytes, min_rows: int = 40000) -> list:
     """Rows (site, year, days_since_reference, phase) for every data line."""
     lines = [ln.rstrip("\r") for ln in data.decode("latin-1").split("\n")]
     body = [ln for ln in lines if ln.strip() != "" and not ln.startswith("#")]
@@ -142,7 +142,7 @@ def parse_finland(data: bytes) -> list:
         I.require(-60 <= offset <= 300, "Finland: day count outside the plausible range")
         I.require(phase in known, f"Finland: unknown phase {phase!r}")
         rows.append((fields[2].strip(), year, offset, phase))
-    I.require(len(rows) >= 40000, "Finland: too few rows read")
+    I.require(len(rows) >= min_rows, "Finland: too few rows read")
     return rows
 
 

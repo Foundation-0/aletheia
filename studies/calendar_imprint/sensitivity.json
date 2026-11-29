@@ -3,22 +3,22 @@
   "F": "7cfe1dcc8d589c2c30283ee946a34c776c062c1dbdd8173bcc80f6a1ab06c662",
   "K": "dfb6a8f8ccc06af77fccaf80a07efd3265ac542daaa5e8c1f5c72c7d8f8516ae"
  },
- "plan_sha256": "3b3dcf76baeff1792b7633cd71c9d3b9bfc1336db0551fd0fcadfce84f1cb2fd",
- "positive_control_adequate": false,
+ "plan_sha256": "838fe55645437e841afe30fd436fc0473a7bc81a6bf9c1fd3fcd9346a022817a",
+ "positive_control_adequate": true,
  "tests": {
   "P1": {
    "cycle": "W",
    "group": "F_act",
    "rows": [
     {
-     "caught_at_1_in_180": 4,
-     "caught_at_1_in_20": 22,
+     "caught_at_1_in_180": 6,
+     "caught_at_1_in_20": 30,
      "chance_moved": "1/10",
      "runs": 100
     },
     {
-     "caught_at_1_in_180": 60,
-     "caught_at_1_in_20": 87,
+     "caught_at_1_in_180": 63,
+     "caught_at_1_in_20": 86,
      "chance_moved": "1/5",
      "runs": 100
     },
@@ -42,7 +42,7 @@
    "group": "F_nat",
    "rows": [
     {
-     "caught_at_1_in_180": 100,
+     "caught_at_1_in_180": 97,
      "caught_at_1_in_20": 100,
      "chance_moved": "1/10",
      "runs": 100
@@ -74,50 +74,19 @@
    "rows": [
     {
      "caught_at_1_in_180": 0,
-     "caught_at_1_in_20": 2,
+     "caught_at_1_in_20": 22,
      "chance_moved": "1/10",
      "runs": 100
     },
     {
-     "caught_at_1_in_180": 1,
-     "caught_at_1_in_20": 11,
+     "caught_at_1_in_180": 36,
+     "caught_at_1_in_20": 65,
      "chance_moved": "1/5",
      "runs": 100
     },
     {
-     "caught_at_1_in_180": 11,
-     "caught_at_1_in_20": 40,
-     "chance_moved": "1/2",
-     "runs": 100
-    },
-    {
-     "caught_at_1_in_180": 81,
-     "caught_at_1_in_20": 97,
-     "chance_moved": "1/1",
-     "runs": 100
-    }
-   ],
-   "smallest_catchable": "1/1"
-  },
-  "Q3": {
-   "cycle": "L",
-   "group": "F_nat",
-   "rows": [
-    {
-     "caught_at_1_in_180": 1,
-     "caught_at_1_in_20": 8,
-     "chance_moved": "1/10",
-     "runs": 100
-    },
-    {
-     "caught_at_1_in_180": 3,
-     "caught_at_1_in_20": 26,
-     "chance_moved": "1/5",
-     "runs": 100
-    },
-    {
-     "caught_at_1_in_180": 76,
-     "caught_at_1_in_20": 97,
+     "caught_at_1_in_180": 100,
+     "caught_at_1_in_20": 100,
      "chance_moved": "1/2",
      "runs": 100
     },
@@ -128,7 +97,38 @@
      "runs": 100
     }
    ],
-   "smallest_catchable": "1/1"
+   "smallest_catchable": "1/2"
+  },
+  "Q3": {
+   "cycle": "L",
+   "group": "F_nat",
+   "rows": [
+    {
+     "caught_at_1_in_180": 23,
+     "caught_at_1_in_20": 66,
+     "chance_moved": "1/10",
+     "runs": 100
+    },
+    {
+     "caught_at_1_in_180": 100,
+     "caught_at_1_in_20": 100,
+     "chance_moved": "1/5",
+     "runs": 100
+    },
+    {
+     "caught_at_1_in_180": 100,
+     "caught_at_1_in_20": 100,
+     "chance_moved": "1/2",
+     "runs": 100
+    },
+    {
+     "caught_at_1_in_180": 100,
+     "caught_at_1_in_20": 100,
+     "chance_moved": "1/1",
+     "runs": 100
+    }
+   ],
+   "smallest_catchable": "1/5"
   },
   "Q4": {
    "cycle": "W",
@@ -229,30 +229,30 @@
    "rows": [
     {
      "caught_at_1_in_180": 0,
-     "caught_at_1_in_20": 3,
+     "caught_at_1_in_20": 8,
      "chance_moved": "1/10",
      "runs": 100
     },
     {
-     "caught_at_1_in_180": 1,
-     "caught_at_1_in_20": 10,
+     "caught_at_1_in_180": 11,
+     "caught_at_1_in_20": 35,
      "chance_moved": "1/5",
      "runs": 100
     },
     {
-     "caught_at_1_in_180": 2,
-     "caught_at_1_in_20": 21,
+     "caught_at_1_in_180": 99,
+     "caught_at_1_in_20": 100,
      "chance_moved": "1/2",
      "runs": 100
     },
     {
-     "caught_at_1_in_180": 25,
-     "caught_at_1_in_20": 64,
+     "caught_at_1_in_180": 100,
+     "caught_at_1_in_20": 100,
      "chance_moved": "1/1",
      "runs": 100
     }
    ],
-   "smallest_catchable": "none of those tried"
+   "smallest_catchable": "1/2"
   },
   "Q8": {
    "cycle": "W",
