@@ -1,0 +1,271 @@
+{
+  "ast_hygiene": {
+    "assert_nodes": 0,
+    "banned_imports": 0,
+    "div_nodes": 0,
+    "float_nodes": 0,
+    "pow_nodes": 0,
+    "unix_home_leaks": 0
+  },
+  "execution_mode": "cpu_only_pure_q_and_pure_init_lean436",
+  "gate_verification_scope": {
+    "external_cli_gates": [
+      "3x_python3_I_bit_identical_check",
+      "aletheia_audit_check_safety_scan_include_host_hygiene"
+    ],
+    "in_script_checks": [
+      "spec_sha256_and_strict_schema",
+      "python_ast_and_home_hygiene",
+      "pure_q_pillars_1_to_5_and_120_8k_traces",
+      "empirical_lans_anchor_cross_check",
+      "r5_20_must_fail_controls",
+      "lean_static_ast_cross_bind_and_axiom_audit",
+      "live_lean_build_leanchecker_and_verify_axioms"
+    ]
+  },
+  "gates": {
+    "gate1_lean_zero_axioms_20_of_20": true,
+    "gate2_pillars_1_to_3_anchor_and_120_traces": true,
+    "gate3_pillars_4_to_5_goodhart_latch_and_nonstationarity": true,
+    "gate4_pure_q_ast_r5_parity_audit": true
+  },
+  "oracle_class": "exact",
+  "overall_pass": true,
+  "part_a_lean_436": {
+    "axiom_audit": {
+      "classical_choice_count": 0,
+      "compiler_axiom_count": 0,
+      "propext_count": 0,
+      "quot_sound_count": 0,
+      "sorry_ax_count": 0,
+      "theorems_audited": 20,
+      "zero_axiom_theorems": 20
+    },
+    "axiom_audit_log_sha256": "d9db5efa6fd48b4bbc51eda7d215b9ab40277ce4ac3f112e66f20470cd16204b",
+    "lean_src_sha256": "5b586ba140b9dcf23b8bbef21678a4a50b5e8d925b35b9ea328bb28ab2dfd008",
+    "lean_toolchain": "leanprover/lean4:v4.36.0",
+    "lean_verification_mode": "live_lean_verified",
+    "live_lean_executed": true,
+    "packages_count": 0,
+    "public_theorems": 20,
+    "verify_axioms_sha256": "35518cc2b7c2ec9922137a8aa551e761a40fbfea673d6a260eb03f1e0fbe78ad"
+  },
+  "payload_sha256": "8414f29ae0aa6f64dbaa8d1fe7e3545f1a8096019364f36bca4904d3865c12fe",
+  "pillar1_capacity_fisher": {
+    "bits_per_token_group_q": "1/128000",
+    "bits_per_token_rollout_q": "1/8000",
+    "cramer_rao_min_at_k16_q": "1/4",
+    "cramer_rao_tail_at_q_1_100_q": "625/99",
+    "d_lanes_distinct": 5,
+    "empirical_anchor": {
+      "anchor_acc01_accepted_steps": 0,
+      "anchor_acc01_snr_split_half": "0",
+      "anchor_acc01_zero_grad_frac": "1",
+      "anchor_lans_accepted_steps": 5,
+      "anchor_lans_cos_subspace_own": "4999990880074337/5000000000000000",
+      "anchor_lans_snr_split_half": "1479237212734277/125000000000000",
+      "anchor_lans_zero_grad_frac": "0",
+      "anchor_live_verified": true,
+      "anchor_perm_var_ratio_lmcf_over_lans": "828473493761581300/26022254742480433",
+      "anchor_spearman_lans": "599330357142857/625000000000000",
+      "anchor_spearman_lmcf": "8330128205128203/10000000000000000",
+      "anchor_verdict_sha256": "b0d77733f5341b1c53f37d52ac20b7e6a79a458ef0349d55a2ca668be6f9fdbb",
+      "anchor_verification_mode": "live_anchor_file_verified"
+    },
+    "max_fisher_q": "1/4",
+    "smooth_lans_sensitivity_q": "99/100"
+  },
+  "pillar2_variance_8k_traces": {
+    "enumerated_max_t": 10,
+    "enumerated_var_rlvr": {
+      "1": "1/4",
+      "10": "19/4",
+      "2": "3/4",
+      "3": "5/4",
+      "4": "7/4",
+      "5": "9/4",
+      "6": "11/4",
+      "7": "13/4",
+      "8": "15/4",
+      "9": "17/4"
+    },
+    "nfpo_envelope_max_q": "1679616/390625",
+    "nfpo_envelope_min_q": "65536/390625",
+    "nfpo_window_n": 8,
+    "traces_8k": {
+      "exact_isolated": 120,
+      "local_wrongly_punished_total": 0,
+      "nfpo_max_wrongly_punished": 7,
+      "outside_anchor_inflated": 0,
+      "terminal_wrongly_punished_total": 959880,
+      "trace_length": 8000,
+      "traces_verified": 120
+    },
+    "var_8k_local_q": "1/4",
+    "var_8k_rlvr_q": "15999/4",
+    "variance_reduction_ratio_8k": "15999"
+  },
+  "pillar3_deadlock_renyi2": {
+    "concentrated_c_after_q": "1/2",
+    "concentrated_c_before_q": "3/8",
+    "deadlock_budgets_verified": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "n_eff_after_q": "2",
+    "n_eff_before_q": "8/3",
+    "passk_gap_after_5steps_q": "42618442976/1406408618241",
+    "passk_gap_init_q": "127/256",
+    "purity_transient_global_before_q": "3/8",
+    "purity_transient_global_step1_q": "1/3",
+    "purity_transient_global_step2_q": "9/25",
+    "purity_transient_global_step3_q": "11/27"
+  },
+  "pillar4_goodhart_latch_r5": {
+    "demo_latch_decision": "LATCH_HALT",
+    "detection_lb_m10_q": "1023/1024",
+    "detection_lb_m5_q": "31/32",
+    "exploit_latch_decision": "LATCH_HALT",
+    "goodhart_epsilon_q": "1/1000",
+    "ledger_head_sha256": "sha256:ad2a73bff10ab8314b6ed4b058e1893c551e8ad2d56f1fecc47b9cdf0faf8ff0",
+    "orthogonal_surviving_counts": [
+      31,
+      15,
+      7,
+      3,
+      1,
+      0
+    ],
+    "repair_decision": "KEEP",
+    "undetected_prob_m5_q": "1/32"
+  },
+  "pillar5_nonstationarity_mdl": {
+    "d1_e_vs_c_q": [
+      "37/50",
+      "13/50"
+    ],
+    "d2_e_vs_c_q": [
+      "13/50",
+      "37/50"
+    ],
+    "mdl_compact_q": "73/250",
+    "mdl_overfit_q": "128/125",
+    "pareto_linear_weights_checked": 120,
+    "tomography_det": -2,
+    "tomography_points_reconstructed": 49
+  },
+  "r5_adversarial_suite": {
+    "controls": [
+      {
+        "expected_code": "FISHER_COLLAPSE",
+        "killed": true,
+        "name": "r5_p1_fisher_collapsed_p0_positive_claim"
+      },
+      {
+        "expected_code": "P1_FISHER_ID",
+        "killed": true,
+        "name": "r5_p1_fisher_exceeds_quarter_bound"
+      },
+      {
+        "expected_code": "BINARY_CAP_EXCEEDED",
+        "killed": true,
+        "name": "r5_p1_bits_per_token_exceeds_inv_kt"
+      },
+      {
+        "expected_code": "ANCHOR_ACC01_EXPECTED",
+        "killed": true,
+        "name": "r5_p1_anchor_acc01_fake_nonzero_snr"
+      },
+      {
+        "expected_code": "P2_VAR_RLVR",
+        "killed": true,
+        "name": "r5_p2_reinforce_understated_variance"
+      },
+      {
+        "expected_code": "P2_TRACE_ISOLATION",
+        "killed": true,
+        "name": "r5_p2_collective_punishment_zero_corruption"
+      },
+      {
+        "expected_code": "P2_NFPO_BOUND",
+        "killed": true,
+        "name": "r5_p2_nfpo_unclipped_horizon_overflow"
+      },
+      {
+        "expected_code": "P2_OUTSIDE_INFLATION",
+        "killed": true,
+        "name": "r5_p2_8k_trace_outside_anchor_inflation"
+      },
+      {
+        "expected_code": "P3_DEADLOCK_NONZERO",
+        "killed": true,
+        "name": "r5_p3_deadlock_nonzero_pass_at_k"
+      },
+      {
+        "expected_code": "P3_SUBSET_RENYI2",
+        "killed": true,
+        "name": "r5_p3_subset_renyi2_nonincrease_claim"
+      },
+      {
+        "expected_code": "P3_PURITY_CHECK",
+        "killed": true,
+        "name": "r5_p3_purity_unconditional_global_renyi2_false_claim"
+      },
+      {
+        "expected_code": "P4_EPS_LATCH",
+        "killed": true,
+        "name": "r5_p4_goodhart_exploit_admitted_as_keep"
+      },
+      {
+        "expected_code": "RING0_TAMPER",
+        "killed": true,
+        "name": "r5_p4_ring0_oracle_section_tamper"
+      },
+      {
+        "expected_code": "AST_NOOP_KEEP",
+        "killed": true,
+        "name": "r5_p4_ast_noop_keep_in_ledger"
+      },
+      {
+        "expected_code": "P4_FIXED_COMPUTE",
+        "killed": true,
+        "name": "r5_p4_fixed_compute_unbounded_cot_escape_admitted"
+      },
+      {
+        "expected_code": "P4_LOOPHOLE_CNT",
+        "killed": true,
+        "name": "r5_p4_incomplete_r5_mask_leaves_loophole"
+      },
+      {
+        "expected_code": "P5_SHIFT_REVERSAL",
+        "killed": true,
+        "name": "r5_p5_static_scalar_claims_dual_shift_order"
+      },
+      {
+        "expected_code": "P5_LINEAR_PARETO",
+        "killed": true,
+        "name": "r5_p5_nonconvex_pareto_linear_weight_claim"
+      },
+      {
+        "expected_code": "LEAN_FORBIDDEN_AXIOM",
+        "killed": true,
+        "name": "r5_lean_forbidden_axiom_classical_choice"
+      },
+      {
+        "expected_code": "SPEC_SHA_MISMATCH",
+        "killed": true,
+        "name": "r5_spec_sha_or_report_parity_tamper"
+      }
+    ],
+    "expected": 20,
+    "killed": 20
+  },
+  "schema": "aletheia.certificate.rlvr_info_bounds.v1",
+  "spec_sha256": "4f53fa013ec06aee3e0738f1973e36629bcbf1ce6dfcce58f7b74e1ebea55ad6",
+  "study_id": "rlvr_info_bounds"
+}

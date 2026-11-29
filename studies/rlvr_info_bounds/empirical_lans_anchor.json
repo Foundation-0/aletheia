@@ -1,0 +1,40 @@
+{
+  "description": "Pinned exact empirical anchor comparing binary 0/1 accuracy feedback (acc_01) against smooth target-answer log-probability feedback (L_ans) and multi-choice format proxy (L_MCF).",
+  "part_a": {
+    "bf16_eval": {
+      "perturbation_stability": {
+        "perm_var_lans_z_mean": 0.026022254742480433,
+        "perm_var_lmcf_z_mean": 0.8284734937615813
+      }
+    },
+    "quant_delta_eval": {
+      "canon_spearman_test": {
+        "rho_a": 0.9589285714285712,
+        "rho_b": 0.8330128205128203
+      }
+    }
+  },
+  "part_b": {
+    "step0_summary": {
+      "vanilla_es_L_ans": {
+        "cos_autograd_subspace_own": 0.9999981760148674,
+        "snr_split_half": 11.833897701874216,
+        "zero_grad_frac": 0.0
+      },
+      "vanilla_es_acc_01": {
+        "cos_autograd_full_own": 0.0,
+        "snr_split_half": 0.0,
+        "zero_grad_frac": 1.0
+      }
+    },
+    "updates_5step": {
+      "vanilla_es_L_ans": {
+        "accepted_steps": 5
+      },
+      "vanilla_es_acc_01": {
+        "accepted_steps": 0
+      }
+    }
+  },
+  "schema": "aletheia.empirical_lans_anchor.v1"
+}
