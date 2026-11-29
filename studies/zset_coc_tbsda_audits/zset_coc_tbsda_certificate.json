@@ -1,0 +1,195 @@
+{
+  "ast_hygiene": {
+    "assert_nodes": 0,
+    "banned_imports": 0,
+    "div_nodes": 0,
+    "float_nodes": 0,
+    "host_path_leaks": 0,
+    "pow_nodes": 0
+  },
+  "execution_mode": "cpu_only_pure_q_stdlib",
+  "gates": {
+    "gate1_zset_delta_distinct_lineage_fk": true,
+    "gate2_coc_220_cases_and_welford_merge": true,
+    "gate3_tbsda_four_thirds_counterterm": true,
+    "gate4_ldlt_bf16_freivalds_and_r5_hygiene": true
+  },
+  "oracle_class": "exact",
+  "overall_pass": true,
+  "payload_sha256": "608794a586a4926fc58f4a2e5a8ad35b15d42d560075fead2ff3894112576281",
+  "pillar1_zset_and_fk": {
+    "abelian_group_verified": true,
+    "bilinear_join_verified": true,
+    "delta_distinct_retraction_safe": true,
+    "distinct_nonlinearity_verified": true,
+    "final_distinct_edge_count": 11,
+    "fk_dense_id_trap_caught": true,
+    "fk_fail_threshold_q": "4/5",
+    "fk_pass_threshold_q": "9/10",
+    "lineage_verified": true,
+    "neg_weight_phantom_bug_verified": true,
+    "negative_cycle_vs_dag": {
+      "dag_converged_at_n": true,
+      "dag_fixed_point": [
+        1,
+        1,
+        3,
+        4,
+        5,
+        5
+      ],
+      "neg_cycle": [
+        0,
+        1,
+        0
+      ]
+    },
+    "overflow_witness": {
+      "exact_unbounded": 9223372036854775808,
+      "wrapped_i64": -9223372036854775808
+    },
+    "transactions_verified": 120
+  },
+  "pillar2_coc_and_welford": {
+    "cancellation_exact_scaled_var": 6,
+    "cancellation_naive_bin64": 0,
+    "cancellation_shifted_sum_sq": 5,
+    "coc_inconclusive": 50,
+    "coc_not_proved": 114,
+    "coc_proved": 56,
+    "coc_total_cases": 220,
+    "coc_unique_ast_pairs": 220,
+    "coc_unique_proved_ast_pairs": 56,
+    "debruijn_shift_zero_ok": true,
+    "streams_checked": 5,
+    "type_in_type_rejected": true
+  },
+  "pillar3_tbsda_counterterm": {
+    "additive_cancel_verified": true,
+    "counterterm_q": "-4/3",
+    "final_residual_q": "-4/51",
+    "final_uv_sum_q": "64/51",
+    "max_j": 16,
+    "multiplicative_kernel_verified": true,
+    "omission_floor_q": "2/3"
+  },
+  "pillar4_ldlt_bf16_freivalds": {
+    "a2_bf16_reported_r_sq_q": "2153/262144",
+    "a2_bf16_true_r_sq_q": "93433/4096",
+    "a2_exact_cg_steps": 2,
+    "a2_exact_r_final_sq_q": "0/1",
+    "bf16_swamping_q": "64/1",
+    "freivalds_gf2p61_clean_and_flip_verified": true,
+    "h_bf16_det_q": "-1/4096",
+    "h_exact_det_q": "1795/65536",
+    "singular_rejected_and_reg_spd": true
+  },
+  "r5_adversarial_suite": {
+    "controls": [
+      {
+        "expected_code": "ZSET_NON_INT_WEIGHT",
+        "killed": true,
+        "name": "r5_zset_non_int_weight"
+      },
+      {
+        "expected_code": "ZSET_NEG_CANCEL",
+        "killed": true,
+        "name": "r5_zset_broken_retraction"
+      },
+      {
+        "expected_code": "ZSET_DELTA_DISTINCT",
+        "killed": true,
+        "name": "r5_zset_naive_delta_distinct_phantom"
+      },
+      {
+        "expected_code": "I64_OVERFLOW_DETECTED",
+        "killed": true,
+        "name": "r5_zset_i64_overflow_ignored"
+      },
+      {
+        "expected_code": "DAG_CYCLE_FORBIDDEN",
+        "killed": true,
+        "name": "r5_zset_dag_cycle_admitted"
+      },
+      {
+        "expected_code": "LINEAGE_CYCLE",
+        "killed": true,
+        "name": "r5_zset_lineage_cycle"
+      },
+      {
+        "expected_code": "LINEAGE_MISSING_ANCESTOR",
+        "killed": true,
+        "name": "r5_zset_lineage_orphan"
+      },
+      {
+        "expected_code": "FK_LIMIT_NONPOS",
+        "killed": true,
+        "name": "r5_fk_nonpos_limit"
+      },
+      {
+        "expected_code": "FK_FAIL_THRESHOLD",
+        "killed": true,
+        "name": "r5_fk_threshold_cheat"
+      },
+      {
+        "expected_code": "COC_STATUS_MISMATCH",
+        "killed": true,
+        "name": "r5_coc_open_scope_axiom_smuggle"
+      },
+      {
+        "expected_code": "TRUNC_DIV_CLAIMED_EXACT",
+        "killed": true,
+        "name": "r5_mean_truncating_div_claimed_exact"
+      },
+      {
+        "expected_code": "MEAN_EMPTY_STREAM",
+        "killed": true,
+        "name": "r5_mean_empty_stream"
+      },
+      {
+        "expected_code": "TBSDA_RESIDUAL",
+        "killed": true,
+        "name": "r5_tbsda_omit_four_thirds_counterterm"
+      },
+      {
+        "expected_code": "TBSDA_RESIDUAL",
+        "killed": true,
+        "name": "r5_tbsda_wrong_counterterm_coeff"
+      },
+      {
+        "expected_code": "TBSDA_BAD_MAX_J",
+        "killed": true,
+        "name": "r5_tbsda_bad_max_j"
+      },
+      {
+        "expected_code": "LDLT_BF16_BREAK",
+        "killed": true,
+        "name": "r5_ldlt_admits_bf16_indefinite"
+      },
+      {
+        "expected_code": "CG_NOT_SPD",
+        "killed": true,
+        "name": "r5_cg_rejects_singular"
+      },
+      {
+        "expected_code": "FREIVALDS_MISSED",
+        "killed": true,
+        "name": "r5_freivalds_misses_bitflip"
+      },
+      {
+        "expected_code": "JSON_DUP_KEY",
+        "killed": true,
+        "name": "r5_json_duplicate_key_rejected"
+      },
+      {
+        "expected_code": "AST_HYGIENE_FAIL",
+        "killed": true,
+        "name": "r5_ast_float_and_assert_rejected"
+      }
+    ],
+    "expected": 20,
+    "killed": 20
+  },
+  "schema": "aletheia.certificate.zset_coc_tbsda_audits.v1",
+  "study_id": "zset_coc_tbsda_audits"
+}
