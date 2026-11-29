@@ -9,6 +9,7 @@ which the repository's hygiene check refuses). Their digests are fixed in PLAN.m
 """
 from __future__ import annotations
 
+from fractions import Fraction
 import hashlib
 import os
 import re
@@ -39,6 +40,11 @@ PHASES_NAT = (
 PHASES_LEFT_OUT = ("new crop",)
 DAYS_BEFORE_MONTH = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 GROUPS = ("F_act", "F_sow", "F_nat", "K_old", "K_new")
+EQUINOX_COEFFICIENTS = (
+    Fraction("2451623.80984"), Fraction("365242.37404"), Fraction("0.05169"),
+    Fraction("-0.00411"), Fraction("-0.00057"),
+)
+HELSINKI_AHEAD_OF_GREENWICH = Fraction(100, 1440)   # 1 h 40 min, as a fraction of a day
 
 
 def local_path(key: str) -> Path:
@@ -67,7 +73,22 @@ def ref_kyoto(year: int) -> int:
     return I.jdn(year, 1, 1) - 1
 
 
+def equinox_instant(year: int) -> Fraction:
+    """Julian Ephemeris Date of the mean March equinox (Meeus, Astronomical Algorithms, table 27.B)."""
+    I.require(I.is_int(year) and 1000 <= year <= 3000, "equinox formula is for years 1000 to 3000")
+    y = Fraction(year - 2000, 1000)
+    return EQUINOX_COEFFICIENTS[0] + EQUINOX_COEFFICIENTS[1] * y + EQUINOX_COEFFICIENTS[2] * y * y \
+        + EQUINOX_COEFFICIENTS[3] * y * y * y + EQUINOX_COEFFICIENTS[4] * y * y * y * y
+
+
 def ref_finland(year: int) -> int:
+    """Day number of the civil day, in Helsinki mean time, that holds the mean March equinox (Amendment 1)."""
+    local = equinox_instant(year) + HELSINKI_AHEAD_OF_GREENWICH + Fraction(1, 2)
+    return local.numerator // local.denominator
+
+
+def ref_finland_first_frozen(year: int) -> int:
+    """The rule in the plan as first frozen: 21 March every year."""
     return I.jdn(year, 3, 21)
 
 
@@ -150,9 +171,11 @@ def groups(kyoto_rows: list, finland_rows: list) -> dict:
     return out
 
 
-def reference(group: str):
+def reference(group: str, first_frozen: bool = False):
     I.require(group in GROUPS, f"unknown group {group!r}")
-    return ref_kyoto if group.startswith("K_") else ref_finland
+    if group.startswith("K_"):
+        return ref_kyoto
+    return ref_finland_first_frozen if first_frozen else ref_finland
 
 
 def load_groups() -> dict:

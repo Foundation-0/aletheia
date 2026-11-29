@@ -197,6 +197,15 @@ def test_planting() -> None:
     target = (reference_day + 100) % 7
     moved = I.plant_avoidance(clusters, ref_new_year, "W", target, 1, 1, I.Lcg(1))
     check(moved == {1801: {101: 7}}, "certain avoidance moves every cluster on the class")
+    far = I.plant_avoidance(clusters, ref_new_year, "W", target, 1, 1, I.Lcg(1), 4)
+    check(far == {1801: {101: 4, 104: 3}}, "a four-day step moves clusters four days")
+    must_refuse(lambda: I.plant_avoidance(clusters, ref_new_year, "W", target, 1, 1, I.Lcg(1), 0), "step of zero")
+    must_refuse(lambda: I.plant_avoidance(clusters, ref_new_year, "W", target, 1, 1, I.Lcg(1), 8), "step above seven")
+    check(I.plant_avoidance(clusters, ref_new_year, "W", target, 1, 1, I.Lcg(1), 7) == {1801: {101: 4, 107: 3}}, "step of seven accepted")
+    lunar_start = {1801: {("a", offset): 1 for offset in range(0, 30)}}
+    moved_l = I.plant_avoidance(lunar_start, ref_new_year, "L", 2, 1, 1, I.Lcg(1), 4)
+    left = sum(count for offset, count in moved_l[1801].items() if I.cycle_class("L", ref_new_year(1801) + offset) == 2)
+    check(left == 0 and sum(moved_l[1801].values()) == 30, "a four-day step always leaves a lunar bin")
     kept = I.plant_avoidance(clusters, ref_new_year, "W", target, 0, 1, I.Lcg(1))
     check(kept == {1801: {100: 3, 101: 4}}, "zero chance moves nothing")
     check(I.clusters_to_bundles(clusters) == {1801: {100: 3, 101: 4}}, "clusters to bundles")
@@ -212,8 +221,30 @@ def test_planting() -> None:
     check(any(redated[y] is not many[y] for y in many), "re-dating moves something")
 
 
+def test_reference_days() -> None:
+    import records as R
+    # Known March equinoxes (Greenwich): 2000-03-20 07:35, 2010-03-20 17:32, 2020-03-20 03:50, 1900-03-21 01:39.
+    for year, day in ((2000, 20), (2010, 20), (2020, 20), (1900, 21)):
+        check(R.ref_finland(year) == I.jdn(year, 3, day), f"equinox day of {year}")
+    instant = R.equinox_instant(2000) - (I.jdn(2000, 3, 20) - Fraction(1, 2))
+    check(Fraction(7, 24) < instant < Fraction(8, 24), "mean equinox of 2000 falls between 07:00 and 08:00")
+    by_day = {}
+    for year in range(1750, 1876):
+        by_day.setdefault(R.ref_finland(year) - I.jdn(year, 3, 1) + 1, []).append(year)
+    check(by_day.get(19) == [1788, 1792, 1796] and len(by_day.get(21, [])) == 39 and len(by_day.get(20, [])) == 84, "equinox days 1750 to 1875")
+    check(R.ref_finland_first_frozen(1800) == I.jdn(1800, 3, 21), "first frozen rule is 21 March")
+    check(R.reference("F_act") is R.ref_finland and R.reference("F_act", True) is R.ref_finland_first_frozen, "reference rule selection")
+    check(R.reference("K_old") is R.ref_kyoto and R.reference("K_old", True) is R.ref_kyoto, "Kyoto rule is the same in both")
+    check(R.ref_kyoto(2000) + 1 == I.jdn(2000, 1, 1), "Kyoto offset is day of year")
+    must_refuse(lambda: R.reference("F_xyz"), "unknown group")
+    must_refuse(lambda: R.equinox_instant(999), "equinox year below range")
+    must_refuse(lambda: R.equinox_instant(3001), "equinox year above range")
+    check(R.equinox_instant(1000) < R.equinox_instant(3000), "equinox range edges accepted")
+    check(R.is_leap(2000) and not R.is_leap(1900) and R.is_leap(1904) and not R.is_leap(1903), "leap years")
+
+
 def main() -> int:
-    for test in (test_day_numbers, test_cycles, test_generator, test_statistic, test_split_half, test_holm_and_outcome, test_planting):
+    for test in (test_day_numbers, test_cycles, test_generator, test_statistic, test_split_half, test_holm_and_outcome, test_planting, test_reference_days):
         test()
     if FAILURES:
         for label in FAILURES:

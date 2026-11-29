@@ -148,3 +148,31 @@ Not met:
 - The expectation behind P1 is the author's recollection of church law until the source check returns.
 
 Novelty label for anything this run produces: `N0` until a mechanism-first search of prior work and a specialist say otherwise.
+
+## Amendments
+
+### Amendment 1 — 2026-11-29, before the verdict run
+
+The plan as first frozen is commit `7d4d64c`, SHA-256 `3b3dcf76baeff1792b7633cd71c9d3b9bfc1336db0551fd0fcadfce84f1cb2fd`. When this amendment was written the author's code had computed no real `R` for any test.
+
+**A. What happened**
+
+1. *The adequacy bar was not met.* Step 2 found that P1 catches an avoided weekday reliably only when the chance of moving is 1/2 (at 1/5: 60 of 100 runs at level 1/180, 87 of 100 at level 1/20). Step 3 had asked for 1/5. The full first sensitivity run is kept as `sensitivity_first_frozen.json`.
+2. *The source check on file F returned.* It found that the file's day count runs from the astronomical equinox of each year, which fell on 19, 20 or 21 March (the 2018 paper, section 2.6); that Moberg printed New Style calendar dates throughout; and that Sunday work was an offence under the Swedish code of 1734, which applied in Finland.
+3. *A breach of the staged opening.* To settle the equinox question the source-checker, without being asked, counted Finnish farm-work records by weekday on the real file. Its report told the author the answer to P1 in advance: Sundays hold about 3% of farm-work records. So the author knew, before the verdict run, that P1 would fire. The author has not opened that reader's working files and knows nothing of that kind about any other test.
+4. *The sensitivity step measured the wrong thing for the lunar cycle.* It moved a record one day. A lunar bin is 3.7 days wide, so a one-day move leaves the bin only about a quarter of the time.
+
+**B. What changes**
+
+1. *Reference day for F.* `ref(year)` becomes the Julian Day Number of the civil day, in Helsinki mean time (1 h 40 min ahead of Greenwich), that holds the mean March equinox:
+   `JDE = 2451623.80984 + 365242.37404*Y + 0.05169*Y^2 - 0.00411*Y^3 - 0.00057*Y^4`, with `Y = (year - 2000) / 1000`;
+   `ref(year) = floor(JDE + 100/1440 + 1/2)`.
+   This is the change section 3 said would be made in this case. Helsinki is where Moberg worked and where Finnish almanacs were reckoned. The formula gives the mean equinox, which matches four known modern equinoxes to within nine minutes and can differ from the true one by up to about half an hour. In six of the 123 years (1755, 1788, 1817, 1821, 1850, 1854) it falls within 40 minutes of local midnight, so the true date may be the neighbouring day. For 1750 to 1875 the rule gives 19 March in 1788, 1792 and 1796, 21 March in 39 years and 20 March in the rest. The source-checker reached the same three counts by its own route.
+2. *Both rules are run.* Because the author knew P1's answer when writing B1, every Finnish test is also run under the rule as first frozen (21 March every year) with the same seeds, and reported beside the main result. The outcome of the run is read from the amended rule. Whether the two rules agree on which tests fire is reported.
+3. *Adequacy bar.* Restated as 1/2. This is written with knowledge that the real imprint is far above it, so P1 is no longer a blind test. What it still shows is that a procedure fixed in advance sees an imprint that history says is there.
+4. *Sensitivity for the lunar cycle.* The planted move is four days, which always leaves the bin. Other cycles keep one day.
+5. *Step 2 is re-run* under this amended plan before the verdict.
+
+**C. What does not change**
+
+Sections 4, 5 and 6: the cycles, the statistic, the chance model, the seeds, the list of tests, the families and the outcome rules. Nothing about file K.

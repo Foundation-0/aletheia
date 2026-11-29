@@ -57,7 +57,8 @@ SENS_CHANCES = ((1, 10), (1, 5), (1, 2), (1, 1))
 SENS_NEEDED = 80
 SENS_SEED_BASE = 7000000000
 STRICT_LEVEL = Fraction(1, 180)
-ADEQUATE_CHANCE = Fraction(1, 5)
+LUNAR_STEP = 4   # Amendment 1, B5: a lunar bin is 3.7 days wide, so a move of 4 days always leaves it
+ADEQUATE_CHANCE = Fraction(1, 2)   # Amendment 1, B3 (first frozen as 1/5)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -93,7 +94,16 @@ def compute_counts(groups: dict) -> dict:
             "last_year": max(clusters),
             "halves": halves,
         }
-    return {"plan_sha256": sha256_bytes(PLAN.read_bytes()), "inputs": input_hashes(), "groups": out}
+    march_day = {}
+    for year in range(R.F_FIRST, R.F_LAST + 1):
+        day = R.ref_finland(year) - I.jdn(year, 3, 1) + 1
+        march_day.setdefault(str(day), []).append(year)
+    return {
+        "plan_sha256": sha256_bytes(PLAN.read_bytes()),
+        "inputs": input_hashes(),
+        "groups": out,
+        "finland_reference_day_of_march": march_day,
+    }
 
 
 def compute_sensitivity(groups: dict) -> dict:
@@ -113,7 +123,7 @@ def compute_sensitivity(groups: dict) -> dict:
                 seed = SENS_SEED_BASE + number * 1000000 + index * 1000 + run
                 rng = I.Lcg(seed)
                 redated = I.redate_clusters(clusters, rng)
-                bundles = I.plant_avoidance(redated, ref, cycle, run % size, num, den, rng)
+                bundles = I.plant_avoidance(redated, ref, cycle, run % size, num, den, rng, LUNAR_STEP if cycle == "L" else 1)
                 result = I.split_half_test(bundles, ref, cycle, SENS_PERM, seed + 500)
                 I.require(result["ran"], f"{name}: sensitivity run too small to test")
                 caught_loose += result["p"] <= I.ALPHA
@@ -164,6 +174,31 @@ def compute_verdict(groups: dict) -> dict:
             tests[name]["fires"] = value <= I.ALPHA
     for t in tests.values():
         t.setdefault("fires", False)
+    # Amendment 1, B2: the Finnish tests again under the reference day as first frozen (21 March).
+    first_frozen = {}
+    for number, name, group, cycle, role in TESTS:
+        if not group.startswith("F_"):
+            continue
+        bundles = I.clusters_to_bundles(groups[group])
+        result = I.split_half_test(bundles, R.reference(group, True), cycle, N_PERM, SEED_BASE + number)
+        entry = {"number": number, "group": group, "cycle": cycle, "role": role}
+        for key, value in result.items():
+            entry[key] = frac_str(value) if isinstance(value, Fraction) else value
+        first_frozen[name] = entry
+        sys.stderr.write(f"{name} (first frozen rule) done\n")
+        sys.stderr.flush()
+    combined = {name: dict(t) for name, t in tests.items()}
+    for name, entry in first_frozen.items():
+        combined[name] = entry
+    for family, roles in families.items():
+        p_values = {name: Fraction(t["p"]) for name, t in combined.items() if t["role"] in roles and t["ran"]}
+        adjusted = I.holm(p_values)
+        for name in first_frozen:
+            if name in adjusted:
+                first_frozen[name]["p_holm"] = frac_str(adjusted[name])
+                first_frozen[name]["fires"] = adjusted[name] <= I.ALPHA
+    for entry in first_frozen.values():
+        entry.setdefault("fires", False)
     control_fired = any(t["fires"] for t in tests.values() if t["role"] == "control")
     positive_fired = tests["P1"]["fires"]
     overall = I.outcome(control_fired, positive_fired)
@@ -181,6 +216,8 @@ def compute_verdict(groups: dict) -> dict:
         "permutations": N_PERM,
         "level": frac_str(I.ALPHA),
         "tests": tests,
+        "finnish_tests_under_first_frozen_rule": first_frozen,
+        "same_firing_under_both_rules": all(first_frozen[name]["fires"] == tests[name]["fires"] for name in first_frozen),
         "control_fired": control_fired,
         "positive_control_fired": positive_fired,
         "outcome": overall,

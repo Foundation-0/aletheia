@@ -240,14 +240,15 @@ def outcome(control_fired: bool, positive_fired: bool) -> str:
     return "PROCEDURE_VALID"
 
 
-def plant_avoidance(clusters: dict, ref, cycle: str, avoided_class: int, numerator: int, denominator: int, rng: Lcg) -> dict:
-    """Move clusters that fall on one class to the next day, each with chance numerator/denominator.
+def plant_avoidance(clusters: dict, ref, cycle: str, avoided_class: int, numerator: int, denominator: int, rng: Lcg, step: int = 1) -> dict:
+    """Move clusters that fall on one class `step` days later, each with chance numerator/denominator.
 
     clusters: year -> {(cluster_key, offset): count}. Records sharing a cluster key and
     offset move together. Returns bundles: year -> {offset: count}.
     """
     require(is_int(numerator) and is_int(denominator) and 0 <= numerator <= denominator and denominator >= 1, "bad chance")
     require(0 <= avoided_class < cycle_size(cycle), "avoided class out of range")
+    require(is_int(step) and 1 <= step <= 7, "step must be 1 to 7 days")
     bundles = {}
     for year in sorted(clusters):
         reference_day = ref(year)
@@ -256,7 +257,7 @@ def plant_avoidance(clusters: dict, ref, cycle: str, avoided_class: int, numerat
             offset = key[1]
             count = clusters[year][key]
             if cycle_class(cycle, reference_day + offset) == avoided_class and rng.below(denominator) < numerator:
-                offset += 1
+                offset += step
             out[offset] = out.get(offset, 0) + count
         bundles[year] = out
     return bundles
