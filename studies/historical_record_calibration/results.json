@@ -1,0 +1,922 @@
+{
+  "c1_state": "not_reject",
+  "c2_state": "not_reject",
+  "controls_fire": false,
+  "input_sha256": {
+    "B": "635ca10d65bf77bd508377067a15dfab40dc50abf39e91b7b79f198b08257477",
+    "E": "a2653cf1387b0f7a98ebe10e3ab1a2b0f46413661d1f9779c2148ba92a68366f",
+    "K": "dfb6a8f8ccc06af77fccaf80a07efd3265ac542daaa5e8c1f5c72c7d8f8516ae"
+  },
+  "outcome": "POSITIVE_CONTROL_MISSED",
+  "plan_sha256": "a3d3a3521153f5268746e88f95cc291b4a8a55b1adc271a7e99036e0bf3c6a9c",
+  "qualifying_years_all": [
+    529,
+    619,
+    901,
+    933,
+    1167,
+    1176,
+    1195,
+    1227,
+    1258,
+    1284,
+    1328,
+    1452,
+    1459,
+    1584,
+    1600,
+    1641,
+    1719,
+    1783,
+    1809,
+    1815,
+    1831,
+    1835,
+    1991
+  ],
+  "reference_year": 1991,
+  "sensitivity": {
+    "C1": {
+      "events_per_list": 10,
+      "found_by_planted_days": {
+        "1": {
+          "found": 11,
+          "lists_run": 200
+        },
+        "10": {
+          "found": 190,
+          "lists_run": 200
+        },
+        "2": {
+          "found": 27,
+          "lists_run": 200
+        },
+        "3": {
+          "found": 50,
+          "lists_run": 200
+        },
+        "4": {
+          "found": 70,
+          "lists_run": 200
+        },
+        "5": {
+          "found": 98,
+          "lists_run": 200
+        },
+        "6": {
+          "found": 125,
+          "lists_run": 200
+        },
+        "8": {
+          "found": 168,
+          "lists_run": 200
+        }
+      },
+      "lists": 200,
+      "needed": 160,
+      "smallest_reliably_detectable_shift_days": 8
+    },
+    "C2": {
+      "events_per_list": 11,
+      "found_by_planted_days": {
+        "1": {
+          "found": 8,
+          "lists_run": 163
+        },
+        "10": {
+          "found": 162,
+          "lists_run": 163
+        },
+        "2": {
+          "found": 18,
+          "lists_run": 163
+        },
+        "3": {
+          "found": 35,
+          "lists_run": 163
+        },
+        "4": {
+          "found": 63,
+          "lists_run": 163
+        },
+        "5": {
+          "found": 103,
+          "lists_run": 163
+        },
+        "6": {
+          "found": 132,
+          "lists_run": 163
+        },
+        "8": {
+          "found": 157,
+          "lists_run": 163
+        }
+      },
+      "lists": 200,
+      "needed": 160,
+      "smallest_reliably_detectable_shift_days": 10
+    }
+  },
+  "tests": {
+    "C1": {
+      "direction": "later",
+      "event_years": [
+        1452,
+        1459,
+        1584,
+        1600,
+        1641,
+        1719,
+        1783,
+        1809,
+        1815,
+        1831
+      ],
+      "events": "V",
+      "family": "confirmatory",
+      "mean_shift_days": "3.404",
+      "mean_shift_days_exact": "851/250",
+      "meets_level": false,
+      "p_earlier": "484/527",
+      "p_holm": "88/527",
+      "p_holm_decimal": "0.1670",
+      "p_later": "44/527",
+      "p_two_sided": "88/527",
+      "p_used": "44/527",
+      "per_event": [
+        {
+          "shift_days": "-6.70",
+          "valid": true,
+          "year": 1452
+        },
+        {
+          "shift_days": "2.50",
+          "valid": true,
+          "year": 1459
+        },
+        {
+          "shift_days": "2.20",
+          "valid": true,
+          "year": 1584
+        },
+        {
+          "shift_days": "13.20",
+          "valid": true,
+          "year": 1600
+        },
+        {
+          "shift_days": "19.60",
+          "valid": true,
+          "year": 1641
+        },
+        {
+          "shift_days": "-7.45",
+          "valid": true,
+          "year": 1719
+        },
+        {
+          "shift_days": "-5.40",
+          "valid": true,
+          "year": 1783
+        },
+        {
+          "shift_days": "6.66",
+          "valid": true,
+          "year": 1809
+        },
+        {
+          "shift_days": "9.69",
+          "valid": true,
+          "year": 1815
+        },
+        {
+          "shift_days": "-0.26",
+          "valid": true,
+          "year": 1831
+        }
+      ],
+      "ran": true,
+      "record": "B",
+      "shifts_at_least_observed": 43,
+      "shifts_at_most_observed": 483,
+      "shifts_counted": 526,
+      "valid_events": 10,
+      "values_in_window": 531,
+      "window": [
+        1370,
+        1900
+      ],
+      "window_years": 531
+    },
+    "C2": {
+      "direction": "either",
+      "event_years": [
+        1258,
+        1284,
+        1328,
+        1452,
+        1459,
+        1584,
+        1600,
+        1641,
+        1719,
+        1783,
+        1809,
+        1815,
+        1831
+      ],
+      "events": "V",
+      "family": "confirmatory",
+      "mean_shift_days": "1.777",
+      "mean_shift_days_exact": "391/220",
+      "meets_level": false,
+      "p_earlier": "525/641",
+      "p_holm": "234/641",
+      "p_holm_decimal": "0.3651",
+      "p_later": "117/641",
+      "p_two_sided": "234/641",
+      "p_used": "234/641",
+      "per_event": [
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1258
+        },
+        {
+          "shift_days": "6.50",
+          "valid": true,
+          "year": 1284
+        },
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1328
+        },
+        {
+          "shift_days": "5.00",
+          "valid": true,
+          "year": 1452
+        },
+        {
+          "shift_days": "3.70",
+          "valid": true,
+          "year": 1459
+        },
+        {
+          "shift_days": "2.50",
+          "valid": true,
+          "year": 1584
+        },
+        {
+          "shift_days": "-8.40",
+          "valid": true,
+          "year": 1600
+        },
+        {
+          "shift_days": "8.75",
+          "valid": true,
+          "year": 1641
+        },
+        {
+          "shift_days": "-0.50",
+          "valid": true,
+          "year": 1719
+        },
+        {
+          "shift_days": "3.30",
+          "valid": true,
+          "year": 1783
+        },
+        {
+          "shift_days": "0.00",
+          "valid": true,
+          "year": 1809
+        },
+        {
+          "shift_days": "-3.50",
+          "valid": true,
+          "year": 1815
+        },
+        {
+          "shift_days": "2.20",
+          "valid": true,
+          "year": 1831
+        }
+      ],
+      "ran": true,
+      "record": "K",
+      "shifts_at_least_observed": 116,
+      "shifts_at_most_observed": 524,
+      "shifts_counted": 640,
+      "valid_events": 11,
+      "values_in_window": 526,
+      "window": [
+        1250,
+        1900
+      ],
+      "window_years": 651
+    },
+    "N1": {
+      "direction": "either",
+      "event_years": [
+        1385,
+        1405,
+        1424,
+        1444,
+        1464,
+        1484,
+        1504,
+        1524,
+        1544,
+        1563,
+        1583,
+        1603,
+        1623,
+        1643,
+        1663,
+        1683,
+        1702,
+        1722,
+        1742,
+        1762,
+        1782,
+        1802,
+        1822,
+        1841,
+        1861,
+        1881
+      ],
+      "events": "A",
+      "family": "control",
+      "mean_shift_days": "-2.396",
+      "mean_shift_days_exact": "-623/260",
+      "meets_level": false,
+      "p_earlier": "44/527",
+      "p_holm": "352/527",
+      "p_holm_decimal": "0.6679",
+      "p_later": "484/527",
+      "p_two_sided": "88/527",
+      "p_used": "88/527",
+      "per_event": [
+        {
+          "shift_days": "-0.21",
+          "valid": true,
+          "year": 1385
+        },
+        {
+          "shift_days": "8.22",
+          "valid": true,
+          "year": 1405
+        },
+        {
+          "shift_days": "-2.57",
+          "valid": true,
+          "year": 1424
+        },
+        {
+          "shift_days": "6.60",
+          "valid": true,
+          "year": 1444
+        },
+        {
+          "shift_days": "4.30",
+          "valid": true,
+          "year": 1464
+        },
+        {
+          "shift_days": "4.90",
+          "valid": true,
+          "year": 1484
+        },
+        {
+          "shift_days": "4.90",
+          "valid": true,
+          "year": 1504
+        },
+        {
+          "shift_days": "1.70",
+          "valid": true,
+          "year": 1524
+        },
+        {
+          "shift_days": "-14.00",
+          "valid": true,
+          "year": 1544
+        },
+        {
+          "shift_days": "14.20",
+          "valid": true,
+          "year": 1563
+        },
+        {
+          "shift_days": "-11.60",
+          "valid": true,
+          "year": 1583
+        },
+        {
+          "shift_days": "-10.40",
+          "valid": true,
+          "year": 1603
+        },
+        {
+          "shift_days": "-17.00",
+          "valid": true,
+          "year": 1623
+        },
+        {
+          "shift_days": "-2.20",
+          "valid": true,
+          "year": 1643
+        },
+        {
+          "shift_days": "3.10",
+          "valid": true,
+          "year": 1663
+        },
+        {
+          "shift_days": "-9.30",
+          "valid": true,
+          "year": 1683
+        },
+        {
+          "shift_days": "-7.34",
+          "valid": true,
+          "year": 1702
+        },
+        {
+          "shift_days": "1.68",
+          "valid": true,
+          "year": 1722
+        },
+        {
+          "shift_days": "0.00",
+          "valid": true,
+          "year": 1742
+        },
+        {
+          "shift_days": "5.20",
+          "valid": true,
+          "year": 1762
+        },
+        {
+          "shift_days": "2.75",
+          "valid": true,
+          "year": 1782
+        },
+        {
+          "shift_days": "-9.45",
+          "valid": true,
+          "year": 1802
+        },
+        {
+          "shift_days": "-14.05",
+          "valid": true,
+          "year": 1822
+        },
+        {
+          "shift_days": "-11.77",
+          "valid": true,
+          "year": 1841
+        },
+        {
+          "shift_days": "-4.47",
+          "valid": true,
+          "year": 1861
+        },
+        {
+          "shift_days": "-5.49",
+          "valid": true,
+          "year": 1881
+        }
+      ],
+      "ran": true,
+      "record": "B",
+      "shifts_at_least_observed": 483,
+      "shifts_at_most_observed": 43,
+      "shifts_counted": 526,
+      "valid_events": 26,
+      "values_in_window": 531,
+      "window": [
+        1370,
+        1900
+      ],
+      "window_years": 531
+    },
+    "N2": {
+      "direction": "either",
+      "event_years": [
+        1266,
+        1285,
+        1305,
+        1325,
+        1345,
+        1365,
+        1385,
+        1405,
+        1424,
+        1444,
+        1464,
+        1484,
+        1504,
+        1524,
+        1544,
+        1563,
+        1583,
+        1603,
+        1623,
+        1643,
+        1663,
+        1683,
+        1702,
+        1722,
+        1742,
+        1762,
+        1782,
+        1802,
+        1822,
+        1841,
+        1861,
+        1881
+      ],
+      "events": "A",
+      "family": "control",
+      "mean_shift_days": "-0.208",
+      "mean_shift_days_exact": "-181/870",
+      "meets_level": false,
+      "p_earlier": "248/647",
+      "p_holm": "1/1",
+      "p_holm_decimal": "1.0000",
+      "p_later": "400/647",
+      "p_two_sided": "496/647",
+      "p_used": "496/647",
+      "per_event": [
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1266
+        },
+        {
+          "shift_days": "8.67",
+          "valid": true,
+          "year": 1285
+        },
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1305
+        },
+        {
+          "shift_days": "-0.50",
+          "valid": true,
+          "year": 1325
+        },
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1345
+        },
+        {
+          "shift_days": "-2.00",
+          "valid": true,
+          "year": 1365
+        },
+        {
+          "shift_days": "-0.75",
+          "valid": true,
+          "year": 1385
+        },
+        {
+          "shift_days": "-1.17",
+          "valid": true,
+          "year": 1405
+        },
+        {
+          "shift_days": "-4.70",
+          "valid": true,
+          "year": 1424
+        },
+        {
+          "shift_days": "5.25",
+          "valid": true,
+          "year": 1444
+        },
+        {
+          "shift_days": "-5.90",
+          "valid": true,
+          "year": 1464
+        },
+        {
+          "shift_days": "-9.30",
+          "valid": true,
+          "year": 1484
+        },
+        {
+          "shift_days": "-0.80",
+          "valid": true,
+          "year": 1504
+        },
+        {
+          "shift_days": "9.00",
+          "valid": true,
+          "year": 1524
+        },
+        {
+          "shift_days": "-9.90",
+          "valid": true,
+          "year": 1544
+        },
+        {
+          "shift_days": "9.90",
+          "valid": true,
+          "year": 1563
+        },
+        {
+          "shift_days": "4.17",
+          "valid": true,
+          "year": 1583
+        },
+        {
+          "shift_days": "-2.80",
+          "valid": true,
+          "year": 1603
+        },
+        {
+          "shift_days": "1.00",
+          "valid": true,
+          "year": 1623
+        },
+        {
+          "shift_days": "-7.40",
+          "valid": true,
+          "year": 1643
+        },
+        {
+          "shift_days": "-1.17",
+          "valid": true,
+          "year": 1663
+        },
+        {
+          "shift_days": "3.60",
+          "valid": true,
+          "year": 1683
+        },
+        {
+          "shift_days": "0.60",
+          "valid": true,
+          "year": 1702
+        },
+        {
+          "shift_days": "-0.70",
+          "valid": true,
+          "year": 1722
+        },
+        {
+          "shift_days": "-2.60",
+          "valid": true,
+          "year": 1742
+        },
+        {
+          "shift_days": "2.20",
+          "valid": true,
+          "year": 1762
+        },
+        {
+          "shift_days": "1.80",
+          "valid": true,
+          "year": 1782
+        },
+        {
+          "shift_days": "3.40",
+          "valid": true,
+          "year": 1802
+        },
+        {
+          "shift_days": "1.80",
+          "valid": true,
+          "year": 1822
+        },
+        {
+          "shift_days": "-10.40",
+          "valid": true,
+          "year": 1841
+        },
+        {
+          "shift_days": "6.00",
+          "valid": true,
+          "year": 1861
+        },
+        {
+          "shift_days": "-3.33",
+          "valid": true,
+          "year": 1881
+        }
+      ],
+      "ran": true,
+      "record": "K",
+      "shifts_at_least_observed": 399,
+      "shifts_at_most_observed": 247,
+      "shifts_counted": 646,
+      "valid_events": 29,
+      "values_in_window": 526,
+      "window": [
+        1250,
+        1900
+      ],
+      "window_years": 651
+    },
+    "N3": {
+      "direction": "either",
+      "event_years": [
+        1442,
+        1449,
+        1574,
+        1590,
+        1631,
+        1709,
+        1773,
+        1799,
+        1805,
+        1821
+      ],
+      "events": "S",
+      "family": "control",
+      "mean_shift_days": "-3.327",
+      "mean_shift_days_exact": "-3327/1000",
+      "meets_level": false,
+      "p_earlier": "56/527",
+      "p_holm": "352/527",
+      "p_holm_decimal": "0.6679",
+      "p_later": "472/527",
+      "p_two_sided": "112/527",
+      "p_used": "112/527",
+      "per_event": [
+        {
+          "shift_days": "-6.10",
+          "valid": true,
+          "year": 1442
+        },
+        {
+          "shift_days": "-11.80",
+          "valid": true,
+          "year": 1449
+        },
+        {
+          "shift_days": "0.40",
+          "valid": true,
+          "year": 1574
+        },
+        {
+          "shift_days": "-11.40",
+          "valid": true,
+          "year": 1590
+        },
+        {
+          "shift_days": "-6.40",
+          "valid": true,
+          "year": 1631
+        },
+        {
+          "shift_days": "5.00",
+          "valid": true,
+          "year": 1709
+        },
+        {
+          "shift_days": "-3.55",
+          "valid": true,
+          "year": 1773
+        },
+        {
+          "shift_days": "5.01",
+          "valid": true,
+          "year": 1799
+        },
+        {
+          "shift_days": "9.89",
+          "valid": true,
+          "year": 1805
+        },
+        {
+          "shift_days": "-14.32",
+          "valid": true,
+          "year": 1821
+        }
+      ],
+      "ran": true,
+      "record": "B",
+      "shifts_at_least_observed": 471,
+      "shifts_at_most_observed": 55,
+      "shifts_counted": 526,
+      "valid_events": 10,
+      "values_in_window": 531,
+      "window": [
+        1370,
+        1900
+      ],
+      "window_years": 531
+    },
+    "N4": {
+      "direction": "either",
+      "event_years": [
+        1274,
+        1318,
+        1442,
+        1449,
+        1574,
+        1590,
+        1631,
+        1709,
+        1773,
+        1799,
+        1805,
+        1821
+      ],
+      "events": "S",
+      "family": "control",
+      "mean_shift_days": "0.682",
+      "mean_shift_days_exact": "409/600",
+      "meets_level": false,
+      "p_earlier": "369/617",
+      "p_holm": "1/1",
+      "p_holm_decimal": "1.0000",
+      "p_later": "249/617",
+      "p_two_sided": "498/617",
+      "p_used": "498/617",
+      "per_event": [
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1274
+        },
+        {
+          "shift_days": "11.75",
+          "valid": true,
+          "year": 1318
+        },
+        {
+          "shift_days": "6.80",
+          "valid": true,
+          "year": 1442
+        },
+        {
+          "shift_days": "-4.50",
+          "valid": true,
+          "year": 1449
+        },
+        {
+          "shift_days": "0.00",
+          "valid": true,
+          "year": 1574
+        },
+        {
+          "shift_days": "-9.40",
+          "valid": true,
+          "year": 1590
+        },
+        {
+          "shift_days": "-4.33",
+          "valid": true,
+          "year": 1631
+        },
+        {
+          "shift_days": null,
+          "valid": false,
+          "year": 1709
+        },
+        {
+          "shift_days": "-3.50",
+          "valid": true,
+          "year": 1773
+        },
+        {
+          "shift_days": "-1.40",
+          "valid": true,
+          "year": 1799
+        },
+        {
+          "shift_days": "11.40",
+          "valid": true,
+          "year": 1805
+        },
+        {
+          "shift_days": "0.00",
+          "valid": true,
+          "year": 1821
+        }
+      ],
+      "ran": true,
+      "record": "K",
+      "shifts_at_least_observed": 248,
+      "shifts_at_most_observed": 368,
+      "shifts_counted": 616,
+      "valid_events": 10,
+      "values_in_window": 526,
+      "window": [
+        1250,
+        1900
+      ],
+      "window_years": 651
+    }
+  },
+  "threshold_nh_injection_tg": "301/20",
+  "threshold_nh_injection_tg_decimal": "15.05"
+}
