@@ -25,17 +25,21 @@ And there is one thing that is not a contribution: **a name**. If a historical n
 
 A second reader, not told what to expect, classified how historical material enters every study in the three repositories, working from code and data files (`evidence/second_reader_classification_of_existing_studies.md`). An advocate then argued the authors' side on each finding. The findings, the advocate's rulings and the corrections are in `AUDIT_OF_EXISTING_STUDIES.md`. In brief:
 
-- Of the parts classified, 10 use a historical name only, 7 recheck a known classical result, 5 read a historical text as data, 2 run a historical procedure against a present-day one, and 6 are something else (lineage tables, a corpus census, personas).
-- The second reader removed about 80 historical names from the code of seven certifiers and reran them. No numeric output changed.
-- By the repositories' own labels, no result that depends on a historical source is rated above `N1`. The two results an outside check left at or near `N2` are in lattice geometry and use no historical source.
+All six findings survived the advocate; three were narrowed in the authors' favour.
+
+- **Names carry nothing.** In seven certifiers that were rerun with every historical name replaced, no integer, true/false or fraction value changed. Seven substantive parts are name only: a standard operation with a historical name on it and no historical input.
+- **Numbers from the record carry weight in a few places.** The advocate showed the other half of the test: keep the names, change a number that comes from the historical record (al-Bīrūnī's reported Earth radius, al-Kāshī's digits), and verdicts flip. Those parts rerun a classical calculation and check it against what its author reported. They are checks *of* the record, careful ones, and the authors label them `N0`.
+- **Texts are used as data** in five parts, for word statistics about the texts themselves.
+- **Only two parts** run a historical procedure head to head against a present-day one, both on inputs the present-day authors chose.
+- **By the repositories' own labels, no result that depends on a historical source is rated above `N1`.** The two results an outside check left at or near `N2` are lattice folds and use no historical source.
 
 So the statement that the three repositories converged on strong findings needs two qualifications that the repositories themselves already record. The outside check moved most of the ten internal `N2` labels down to `N1` or `N0`. And the historical material did not contribute to the ones that stayed.
 
-This is not a criticism of the checking, which is careful. It is a statement about where the history sits: so far, mostly in the names.
+This is not a criticism of the checking, which is careful. It is a statement about where the history sits so far: in names that can be deleted, and in classical numbers that are being confirmed. Nowhere yet does a historical source supply an observation, a tested practice or a procedure that yields something present-day methods did not already have.
 
 ## 3. What the outside evidence says
 
-Three surveys, each covering a fixed list of ten world regions, and one assigned skeptic (`evidence/`). The short version, with the numbers that matter:
+Three surveys, each covering a fixed list of ten world regions, and one assigned skeptic (`evidence/`). The skeptic was told to argue one side; read it with the surveys. The short version, with the numbers that matter:
 
 **Records work, when they are the right kind.** The cases with a clear, repeated record of supplying what present-day data could not are all of this type: eclipse timings from 720 BC give the long-term slowing of Earth's rotation, which decade-scale fluctuations hide from modern measurement; Japanese tsunami records fixed the date of the 1700 Cascadia earthquake; Chinese and Japanese records of a new star in 1181 point to a specific nebula. They share four features: a dated and located observation made at the time; a quantity a present-day model could contradict; an independent physical check; and specialists who threw out doubtful entries before analysis. Where those are missing the error rates are high. One critical catalogue of medieval European earthquakes lists 1,507 real events and 1,585 false ones inherited from earlier catalogues.
 
@@ -62,6 +66,8 @@ The session began with a working guess: old texts are mined out, and the unexplo
 - By the plan's own table the outcome is `POSITIVE_CONTROL_MISSED`, and the Kyoto result (1.8 days later, p about 0.37) therefore means nothing either way.
 
 The plan had predicted in writing that the yes case would succeed. It did not, and the reason is a planning error: sensitivity had been tested assuming 25 eruptions, and the frozen selection rule yielded 10. With ten, the procedure could reliably catch only a shift of 8 days or more. That error became rule H6 of the proposal: open the side that fixes the sample size first.
+
+A second program, written from the plan's text alone by a reader who could not see the first, agrees with it on every number. That reader also found that one of the plan's rules does not do what the plan says it is for; the flaw is recorded in that folder and was not repaired after the fact.
 
 Two things came out of the made-up-record tests that hold regardless. A test of the common form (compare event years with all other years, assume years are independent) raised false alarms three times as often as it claimed on drifting records with clustered events. And a test that slides the event list along the untouched record kept its stated rate in all eighteen settings tried.
 
@@ -112,6 +118,6 @@ Reported for the owner; nothing was changed.
 | `README.md` | This synthesis |
 | `AUDIT_OF_EXISTING_STUDIES.md` | How the existing studies use history: findings, advocate's rulings |
 | `REGISTRY.md` | Candidate sources ranked by a fixed rule, with regional coverage |
-| `evidence/` | The five readers' reports, word for word |
+| `evidence/` | The six readers' reports, word for word: three surveys, the skeptic, the second reader, the advocate |
 | `../historical_record_calibration/` | The frozen plan, code, results and ledger of the first real-data run |
 | `../../spec/proposals/HISTORICAL_SOURCES.md` | Twelve proposed rules, each tied to a documented failure |

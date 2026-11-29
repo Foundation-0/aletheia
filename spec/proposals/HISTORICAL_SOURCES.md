@@ -22,9 +22,13 @@ A historical source can add to present-day knowledge only by supplying something
 
 ## The rules
 
-**H1. Say which of the four it is, and run the deletion test.**
-Each study states which row of the table it claims. It then removes every historical proper name from its code and reruns. If no computed number or verdict changes, and no bytes from a historical source were read, the study is *name only* and may not describe itself as a synthesis with the historical source.
-*Failure it prevents:* In this organization's three repositories, a second reader found ten parts that are name only, and anonymized reruns of seven certifiers changed no numeric output (`studies/historical_sources/AUDIT_OF_EXISTING_STUDIES.md`).
+**H1. Say which of the four it is, and run the two-sided deletion test.**
+Each study states which row of the table it claims. It then runs two reruns.
+(i) *Rename.* Replace every historical proper name in the code with a neutral token. No computed value should change.
+(ii) *Perturb.* Keep the names and change one number, word or record that was taken from the historical source. Some computed value or verdict should change.
+A study where (i) changes nothing and (ii) has nothing to perturb is *name only* and may not describe itself as a synthesis with the historical source. A study that passes both is checking the historical record, which is a legitimate and different thing from drawing something new out of it.
+*Failure it prevents:* In this organization's three repositories, renaming every historical name in seven certifiers changed no integer, true/false or fraction value, and seven substantive parts were found to be name only (`studies/historical_sources/AUDIT_OF_EXISTING_STUDIES.md`).
+*Where part (ii) came from:* the advocate on that audit, who showed that changing al-Bīrūnī's reported figure by 100 cubits does flip a verdict, so the first version of this rule, which had only the renaming half, undercounted what the historical numbers do.
 *Limit:* The test measures what is in the result. It does not measure whether the source helped someone think of the question. That needs its own experiment (H12).
 
 **H2. Run the same procedure on a source that should be empty.**

@@ -2,25 +2,32 @@
 """Fetch the three input files named in PLAN.md section 2 and record what
 was fetched.
 
-With no arguments: download each file into ./data and write manifest.json
-(URL, retrieval time, byte size, SHA-256).
-With --verify: download nothing; check that the files in ./data match the
-committed manifest.json byte for byte. Exit 0 only if all three match.
+With no arguments: download each file into the data folder and check it
+against the committed manifest.json (URL, byte size, SHA-256). If there is no
+manifest yet, write one.
+With --verify: download nothing; check that the files in the data folder
+match the committed manifest.json byte for byte. Exit 0 only if all match.
 
-The raw files are not committed. Anyone can refetch them and check them
-against the manifest.
+The data folder is the environment variable HRC_DATA_DIR if set, otherwise a
+folder under the system temporary directory. The raw files are not committed.
+Anyone can refetch them and check them against the manifest.
 """
 from __future__ import annotations
 
 import datetime
 import hashlib
 import json
+import os
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE / "data"
+# The raw files are kept outside the repository. One of them has Windows line
+# endings, which the repository's own hygiene check refuses anywhere in the
+# tree, and its bytes must stay exactly as fetched to match the manifest.
+DATA = Path(os.environ.get("HRC_DATA_DIR") or (Path(tempfile.gettempdir()) / "aletheia_historical_record_calibration"))
 MANIFEST = HERE / "manifest.json"
 BASE = "https://www.ncei.noaa.gov/pub/data/paleo/"
 SOURCES = {
@@ -44,7 +51,7 @@ def sha256_file(path: Path) -> str:
 
 
 def fetch() -> int:
-    DATA.mkdir(exist_ok=True)
+    DATA.mkdir(parents=True, exist_ok=True)
     entries = {}
     for key in sorted(SOURCES):
         url = SOURCES[key]
@@ -63,6 +70,10 @@ def fetch() -> int:
             "sha256": hashlib.sha256(body).hexdigest(),
             "retrieved_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+    if MANIFEST.is_file():
+        # A manifest is already committed: never overwrite it. The fetched
+        # bytes must match it, or the upstream files have changed.
+        return verify()
     MANIFEST.write_text(json.dumps(entries, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     sys.stdout.write(json.dumps(entries, indent=2, sort_keys=True) + "\n")
     return 0

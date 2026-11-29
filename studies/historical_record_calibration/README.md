@@ -75,7 +75,19 @@ Before any data was opened, `calibrate.py` ran the procedure on made-up records 
 
 ## Second implementation
 
-SECOND_IMPLEMENTATION_PLACEHOLDER
+A second program was written from `PLAN.md` and `PARSING.md` alone, by a reader working in a folder that held only those two files and the data, and told not to open the first program. Its code, its 142 hand-worked checks and its output are in `second_impl/`; its full report is `SECOND_IMPLEMENTATION.md`.
+
+**The two programs agree exactly on every number that enters a decision**: the threshold, the 23 qualifying years, and for all six tests the event years, the valid events, the mean shift as an exact fraction, the count of slid lists on each side of the observed value, all p-values, the Holm adjustment, and the outcome line. `compare_implementations.py` checks this field by field, confirms the second program imports nothing from the first and shares no file with it, and fails if one digit is changed.
+
+The second reader also tried five other reasonable readings of sentences in the plan that turned out to be unclear (for example, whether a slid list with fewer than eight usable years is skipped). None changes any decision or the outcome.
+
+**Flaws in the plan that the second reader found.** These are recorded, not repaired; repairing them after the verdict would be choosing the analysis after seeing the result.
+
+- *The rule for keeping eruptions apart does not do what the plan says it is for.* The plan drops an eruption year if another qualifying year lies in the five years before it, "so its 'before' years are not already depressed by another eruption". But an eruption six years earlier is allowed, and its response year then falls inside the five "before" years. This happens for 1815 (the eruption of 1809 puts its response year 1810 into 1815's baseline), which works against detecting an effect. It also happens in a control: the shifted-date year 1821 has 1816, the year after the 1815 eruption, in its baseline, and that single term (−14.3 days) is the largest in control N3. The control still did not fire.
+- *The smallest reachable p-values in section 6 are stated loosely.* The exact one-sided minimum is 1/527 for Burgundy and 1/617 to 1/647 for Kyoto, and a two-sided test can reach only twice that. Every test can still reach its level.
+- *Two letters are each used for two things* (`S` for a list and a count, `T` for a time and a statistic). No numerical effect.
+
+Both programs were written by models of one family. Agreement between them rules out a coding slip in either. It does not rule out a mistake both would make in reading the plan the same way.
 
 ## How to reproduce
 
@@ -84,12 +96,12 @@ Python 3 standard library only. From this folder:
 ```bash
 python3 -I -B test_sea.py && python3 -I -B test_parse.py   # known-answer and must-fail tests
 python3 -I -B calibrate.py                                  # made-up-record suite (about 25 s); exit 0
-python3 -I -B fetch.py                                      # downloads the three files into ./data
-python3 -I -B fetch.py --verify                             # bytes match manifest.json
+python3 -I -B fetch.py                                      # downloads the three files and checks them against manifest.json
 python3 -I -B run_verdict.py --recheck                      # regenerates results.json byte for byte, checks the ledger chain
+python3 -I -B compare_implementations.py                    # the two programs agree, exactly
 ```
 
-The tests give the same output under `python3 -I -B`, `-I -O -B` and `-I -B -W error`. The raw data files are not committed; `manifest.json` holds their addresses, sizes and SHA-256 digests.
+The tests give the same output under `python3 -I -B`, `-I -O -B` and `-I -B -W error`. The raw data files are not committed; `manifest.json` holds their addresses, sizes and SHA-256 digests. They are downloaded to a folder outside the repository (the environment variable `HRC_DATA_DIR`, or a folder under the system temporary directory), because one of them has Windows line endings, which this repository's own hygiene check refuses anywhere in its tree.
 
 ## Files
 
@@ -103,12 +115,16 @@ The tests give the same output under `python3 -I -B`, `-I -O -B` and `-I -B -W e
 | `run_verdict.py` | The one verdict run, the sensitivity estimate, the recheck |
 | `results.json`, `ledger.jsonl`, `manifest.json` | Outputs: results, hash-chained run log (one parse check, one verdict), input digests |
 | `test_sea.py`, `test_parse.py` | Tests with no `assert` statements |
+| `second_impl/`, `SECOND_IMPLEMENTATION.md` | The independently written program, its checks, its output, and its report |
+| `compare_implementations.py` | Field-by-field exact comparison of the two programs' results |
 
 ## Checks on the checks
 
 - `aletheia audit-check --safety-scan --strict-unseeded` on the committed files: pass.
 - `aletheia mutate` (remove or shift each guard, expect a test to fail): on the first run 23 of 29 changes to `sea.py` and 17 of 25 to `parse.py` were caught. The uncaught ones were guards no test defended. Tests were added, and one redundant guard in `parse.py` was removed; now 29 of 29 and 23 of 23. `results.json` regenerates byte for byte after those changes.
-- `calibrate.py` and `run_verdict.py` were not mutation-tested.
+- `calibrate.py`, `run_verdict.py`, `fetch.py` and `compare_implementations.py` were not mutation-tested. `compare_implementations.py` has one tamper control: changing one count in a copy of the second result makes it fail.
+
+**Changed after the verdict run** (commit `956f7bf`), none of it touching a rule of the plan, and `results.json` regenerates byte for byte after each: tests added for undefended guards; one redundant guard removed from `parse.py`; the data folder moved outside the repository tree.
 
 ## Limits
 
