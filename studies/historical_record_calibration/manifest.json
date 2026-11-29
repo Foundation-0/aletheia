@@ -1,0 +1,23 @@
+{
+  "B": {
+    "bytes": 23454,
+    "file": "burgundy2004.txt",
+    "retrieved_utc": "2026-11-29T06:39:36Z",
+    "sha256": "635ca10d65bf77bd508377067a15dfab40dc50abf39e91b7b79f198b08257477",
+    "url": "https://www.ncei.noaa.gov/pub/data/paleo/historical/france/burgundy2004.txt"
+  },
+  "E": {
+    "bytes": 60118,
+    "file": "IVI2TotalInjection_501-2000Version2.txt",
+    "retrieved_utc": "2026-11-29T06:39:36Z",
+    "sha256": "a2653cf1387b0f7a98ebe10e3ab1a2b0f46413661d1f9779c2148ba92a68366f",
+    "url": "https://www.ncei.noaa.gov/pub/data/paleo/climate_forcing/volcanic_aerosols/gao2008ivi2/IVI2TotalInjection_501-2000Version2.txt"
+  },
+  "K": {
+    "bytes": 38944,
+    "file": "kyoto2010flower.txt",
+    "retrieved_utc": "2026-11-29T06:39:37Z",
+    "sha256": "dfb6a8f8ccc06af77fccaf80a07efd3265ac542daaa5e8c1f5c72c7d8f8516ae",
+    "url": "https://www.ncei.noaa.gov/pub/data/paleo/historical/phenology/japan/kyoto2010flower.txt"
+  }
+}
