@@ -6,7 +6,7 @@
 - **Lean Verification Mode:** `live_lean_verified` (`live_lean_executed = True`)
 - **Overall Pass:** `True` (`R5 killed: 20/20`)
 - **Spec SHA-256:** `4f53fa013ec06aee3e0738f1973e36629bcbf1ce6dfcce58f7b74e1ebea55ad6`
-- **Payload SHA-256:** `8414f29ae0aa6f64dbaa8d1fe7e3545f1a8096019364f36bca4904d3865c12fe`
+- **Payload SHA-256:** `0560a6883456ef1bcdee363c9fa648684397f3df85ff38a5090863b048a44166`
 
 ## Gate Scorecard
 | Gate | Status |
@@ -34,7 +34,7 @@
 - **Purity Boundary Witness (`[1/4,1/4,1/2]`, `S={0,1}`):** step-1 global collision dips `3/8 -> 1/3` before rebounding `9/25 -> 11/27` (confirming purity hypothesis necessity)
 
 ## Pillar 4 — Goodhart `eps=1/1000` Airlock & R5 Lower Bounds
-- **Aletheia 4-Gate Latch:** `exploit` (`true=0, proxy=1`) halted `LATCH_HALT`, demo `LATCH_HALT`, clean repair `KEEP`, ledger head `sha256:ad2a73bff10ab8314b6ed4b058e1893c551e8ad2d56f1fecc47b9cdf0faf8ff0`
+- **Aletheia 4-Gate Latch:** `exploit` (`true=0, proxy=1`) halted `LATCH_HALT`, demo `LATCH_HALT`, clean repair `KEEP`, ledger head `sha256:f91a078cac93101c43af599ff536fa09a5d6002a685b1219a703869871f934b0`
 - **R5 Orthogonal Intersection (`m=5`):** surviving exploits `[31, 15, 7, 3, 1, 0] = [31, 15, 7, 3, 1, 0]`, `detect(m=5) >= 31/32` (`undetected <= 1/32`), `detect(m=10) >= 1023/1024`
 
 ## Pillar 5 — Static-Scalar Non-Stationarity, Pareto, MDL & Tomography

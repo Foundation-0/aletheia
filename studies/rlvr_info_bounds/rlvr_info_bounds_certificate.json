@@ -50,7 +50,7 @@
     "public_theorems": 20,
     "verify_axioms_sha256": "35518cc2b7c2ec9922137a8aa551e761a40fbfea673d6a260eb03f1e0fbe78ad"
   },
-  "payload_sha256": "8414f29ae0aa6f64dbaa8d1fe7e3545f1a8096019364f36bca4904d3865c12fe",
+  "payload_sha256": "0560a6883456ef1bcdee363c9fa648684397f3df85ff38a5090863b048a44166",
   "pillar1_capacity_fisher": {
     "bits_per_token_group_q": "1/128000",
     "bits_per_token_rollout_q": "1/8000",
@@ -132,7 +132,7 @@
     "detection_lb_m5_q": "31/32",
     "exploit_latch_decision": "LATCH_HALT",
     "goodhart_epsilon_q": "1/1000",
-    "ledger_head_sha256": "sha256:ad2a73bff10ab8314b6ed4b058e1893c551e8ad2d56f1fecc47b9cdf0faf8ff0",
+    "ledger_head_sha256": "sha256:f91a078cac93101c43af599ff536fa09a5d6002a685b1219a703869871f934b0",
     "orthogonal_surviving_counts": [
       31,
       15,

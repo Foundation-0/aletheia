@@ -1088,7 +1088,7 @@ def check_ring0_lock_q(base_cfg: dict[str, Any], cand_cfg: dict[str, Any]) -> bo
 def ast_canonical_digest_q(py_source: str) -> str:
     require_ok(type(py_source) is str and bool(py_source.strip()), "EMPTY_SOURCE", "empty Python source")
     tree = ast.parse(py_source)
-    return "sha256:" + sha256_bytes(ast.dump(tree, include_attributes=False).encode("utf-8"))
+    return "sha256:" + sha256_bytes(ast.unparse(tree).encode("utf-8"))
 
 
 def exact_pythagorean_latch_check_q(
