@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import itertools
 from pathlib import Path
 import sys
 import unittest
@@ -92,6 +93,49 @@ def _oracle_biconnectivity(nodes: list[str], edges: list[tuple[str, str]]) -> di
     }
 
 
+def _oracle_bcc_count(nodes: list[str], edges: list[tuple[str, str]]) -> int:
+    """Brute-force BCC count: union edges sharing any enumerated simple cycle.
+
+    Independent of Tarjan/lowlink: two edges are in the same biconnected
+    component iff they are equal or lie on a common simple cycle; each
+    isolated vertex is its own component (matching `tarjan_biconnectivity`).
+    """
+    canon_edges = sorted({(u, v) if u < v else (v, u) for u, v in edges if u != v})
+    edge_set = set(canon_edges)
+    parent = list(range(len(canon_edges)))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(x: int, y: int) -> None:
+        rx, ry = find(x), find(y)
+        if rx != ry:
+            parent[ry] = rx
+
+    node_list = sorted(set(nodes))
+    for k in range(3, len(node_list) + 1):
+        for cyc in itertools.permutations(node_list, k):
+            cyc_edges = []
+            ok = True
+            for i in range(k):
+                u, v = cyc[i], cyc[(i + 1) % k]
+                e = (u, v) if u < v else (v, u)
+                if e not in edge_set:
+                    ok = False
+                    break
+                cyc_edges.append(canon_edges.index(e))
+            if ok:
+                for idx in cyc_edges[1:]:
+                    union(cyc_edges[0], idx)
+    edge_classes = len({find(i) for i in range(len(canon_edges))})
+    touched = {n for e in canon_edges for n in e}
+    isolated = len([n for n in node_list if n not in touched])
+    return edge_classes + isolated
+
+
 def _oracle_retraction_check(
     status_map: dict[str, str],
     deps_map: dict[str, list[str]],
@@ -149,6 +193,7 @@ class TestAtlasRetractionGate(unittest.TestCase):
         self.assertEqual(t_res["articulation_points"], o_res["articulation_points"])
         self.assertEqual(t_res["components"], 1)
         self.assertEqual(t_res["bcc_count"], 1)
+        self.assertEqual(t_res["bcc_count"], _oracle_bcc_count(nodes, edges))
 
         nodes2 = ["a", "b", "c", "d"]
         edges2 = [("a", "b"), ("b", "c"), ("c", "d"), ("b", "d")]
@@ -160,6 +205,7 @@ class TestAtlasRetractionGate(unittest.TestCase):
         self.assertEqual(t2["bridges"], o2["bridges"])
         self.assertEqual(t2["articulation_points"], o2["articulation_points"])
         self.assertEqual(t2["bcc_count"], 2)
+        self.assertEqual(t2["bcc_count"], _oracle_bcc_count(nodes2, edges2))
 
         t3 = tarjan_biconnectivity(["a", "b", "c"], [("a", "b")])
         o3 = _oracle_biconnectivity(["a", "b", "c"], [("a", "b")])
@@ -222,6 +268,92 @@ class TestAtlasRetractionGate(unittest.TestCase):
             propagate_retractions({"n1": "BOGUS"}, {"n1": []})
         with self.assertRaises(ValueError):
             propagate_retractions({"n1": "PROVED"}, {"n1": ["missing"]})
+
+
+class TestCrossModelReview142(unittest.TestCase):
+    TRI_NODES = ["a", "b", "c"]
+    TRI_EDGES = [("a", "b"), ("b", "c"), ("a", "c")]
+
+    def test_bcc_count_bruteforce_oracle_parity(self) -> None:
+        cases = [
+            (["a", "b", "c"], [("a", "b"), ("b", "c"), ("a", "c")]),
+            (["a", "b", "c", "d"], [("a", "b"), ("b", "c"), ("c", "d")]),
+            (["a", "b", "c", "d"], [("a", "b"), ("b", "c"), ("c", "d"), ("d", "a"), ("a", "c")]),
+            (["a", "b", "c", "d", "e"], [("a", "b"), ("b", "c"), ("a", "c"), ("c", "d"), ("d", "e"), ("c", "e")]),
+            (["a", "b", "c"], [("a", "b")]),
+            (["a"], []),
+            (["a", "b"], [("a", "b")]),
+        ]
+        for nodes, edges in cases:
+            t_res = tarjan_biconnectivity(nodes, edges)
+            self.assertEqual(t_res["bcc_count"], _oracle_bcc_count(nodes, edges), (nodes, edges))
+
+    def test_dependency_cycles_must_fail(self) -> None:
+        with self.assertRaises(ValueError) as ctx:
+            propagate_retractions(
+                {"a": "OPEN", "b": "OPEN"}, {"a": ["b"], "b": ["a"]}
+            )
+        self.assertIn("DEPENDENCY_CYCLE_DETECTED", str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx:
+            propagate_retractions({"a": "OPEN"}, {"a": ["a"]})
+        self.assertIn("DEPENDENCY_CYCLE_DETECTED", str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx:
+            propagate_retractions(
+                {"a": "OPEN", "b": "OPEN", "c": "RETRACTED"},
+                {"a": ["b"], "b": ["c"], "c": ["a"]},
+            )
+        self.assertIn("DEPENDENCY_CYCLE_DETECTED", str(ctx.exception))
+
+    def test_alias_self_loop_idempotence(self) -> None:
+        self.assertEqual(resolve_alias_canonical("c", {"c": "c"}), "c")
+        once = resolve_alias_canonical("a2", {"a2": "a1", "a1": "a", "a": "a"})
+        self.assertEqual(resolve_alias_canonical(once, {"a2": "a1", "a1": "a", "a": "a"}), once)
+        norm = normalize_atlas_graph(["c", "a", "b"], [["c", "a"], ["a", "b"], ["b", "c"]], {"c": "c"})
+        self.assertEqual(norm["nodes"], ["a", "b", "c"])
+
+    def test_unknown_node_in_deps_must_fail(self) -> None:
+        with self.assertRaises(ValueError) as ctx:
+            propagate_retractions({"a": "OPEN"}, {"ghost": ["a"]})
+        self.assertIn("UNKNOWN_NODE_IN_DEPS", str(ctx.exception))
+
+    def test_empty_partial_unknown_status_map_gate_must_fail(self) -> None:
+        full = {"a": "OPEN", "b": "OPEN", "c": "OPEN"}
+        for bad_status, fragment in (
+            ({}, "STATUS_MAP_MISSING_NODES"),
+            ({"a": "OPEN"}, "STATUS_MAP_MISSING_NODES"),
+            ({"a": "OPEN", "b": "OPEN", "c": "OPEN", "ghost": "OPEN"}, "STATUS_MAP_UNKNOWN_NODES"),
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                evaluate_atlas_retraction_gate(
+                    self.TRI_NODES, list(self.TRI_EDGES), {}, bad_status, {}
+                )
+            self.assertIn(fragment, str(ctx.exception))
+        ok = evaluate_atlas_retraction_gate(self.TRI_NODES, list(self.TRI_EDGES), {}, full, {})
+        self.assertTrue(ok["gate_passed"])
+
+    def test_biconnected_gate_enforced_by_default(self) -> None:
+        nodes = ["a", "b", "c", "d"]
+        edges = [("a", "b"), ("b", "c"), ("c", "d"), ("b", "d")]  # connected, not biconnected
+        status = {n: "OPEN" for n in nodes}
+        gate = evaluate_atlas_retraction_gate(nodes, edges, {}, status, {})
+        self.assertTrue(gate["biconnectivity"]["is_connected"])
+        self.assertFalse(gate["biconnectivity"]["is_biconnected"])
+        self.assertFalse(gate["gate_passed"])
+        relaxed = evaluate_atlas_retraction_gate(
+            nodes, edges, {}, status, {}, require_biconnected=False
+        )
+        self.assertTrue(relaxed["gate_passed"])
+
+    def test_gate_canonicalizes_alias_status_and_deps(self) -> None:
+        gate = evaluate_atlas_retraction_gate(
+            ["a1", "b", "c"],
+            [("a1", "b"), ("b", "c"), ("a1", "c")],
+            {"a1": "a"},
+            {"a1": "OPEN", "b": "OPEN", "c": "OPEN"},
+            {"a1": ["b"]},
+        )
+        self.assertTrue(gate["gate_passed"])
+        self.assertEqual(gate["retraction"]["effective_status"]["a"], "OPEN")
 
 
 if __name__ == "__main__":
