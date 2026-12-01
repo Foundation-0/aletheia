@@ -240,13 +240,27 @@ class TestPsdCertCore(unittest.TestCase):
             core.verify_ramsey_dual_tokens(toks + ["EXTRA"])
         self.assertEqual(ctx.exception.code, "FAIL_TRAILING_TOKENS")
 
-        # R5-26: non-positive Farkas gap (gap == 0 and gap < 0)
+        # R5-26: non-positive Farkas gap (gap == 0 exactly, then gap < 0).
+        # Exact derivation for the valid stream (all values read off `toks`):
+        #   bounds: col0 [0/1, 1/1], col1 [0/1, 2/1]
+        #   EQ:  b=5/1 (mutated below), y=1/1, col0 += 1 * 1/1
+        #   LE:  b=2/1, y=1/2, col1 -= (1/2) * 1/1
+        #   SDP: f0=1/4, col0 += 1/2, col1 += 3/2
+        #   a = [1 + 1/2, -1/2 + 3/2] = [3/2, 1]
+        #   upper = (3/2)*ub0 + 1*ub1 = 3/2 + 2 = 7/2
+        # With b_eq = 19/4: rhs = 19/4 - (1/2)*2 - 1/4 = 7/2, so gap == 0.
+        a_exact = [Fraction(1) + Fraction(1, 2), -Fraction(1, 2) + Fraction(3, 2)]
+        upper_exact = a_exact[0] * Fraction(1) + a_exact[1] * Fraction(2)
+        rhs_exact = Fraction(19, 4) - Fraction(1, 2) * Fraction(2) - Fraction(1, 4)
+        self.assertEqual(upper_exact, Fraction(7, 2))
+        self.assertEqual(rhs_exact - upper_exact, Fraction(0))
         b = list(toks)
         b[16] = "19"
         b[17] = "4"
         with self.assertRaises(core.CertError) as ctx:
             core.verify_ramsey_dual_tokens(b)
         self.assertEqual(ctx.exception.code, "FAIL_NONPOS_GAP")
+        self.assertEqual(ctx.exception.detail, "0/1")
 
         b = list(toks)
         b[16] = "-10"
@@ -254,11 +268,17 @@ class TestPsdCertCore(unittest.TestCase):
             core.verify_ramsey_dual_tokens(b)
         self.assertEqual(ctx.exception.code, "FAIL_NONPOS_GAP")
 
-        # Boundary pass: lo == hi and y_le == 0
+        # Boundary pass: lo == hi and y_le == 0.
+        # Exact: y_le=0/2, so a = [1 + 1/2, 0 + 3/2] = [3/2, 3/2];
+        # rhs = 5 - 0*2 - 1/4 = 19/4; upper = (3/2)*1 + (3/2)*2 = 9/2;
+        # gap = 19/4 - 9/2 = 1/4 > 0.
         tight_toks = list(toks)
         tight_toks[7] = "1"  # lo == hi == 1 for col 0
-        tight_toks[27] = "0"  # y_le == 0 (rhs=19/4, upper=9/2, gap=1/4>0)
-        self.assertGreater(core.verify_ramsey_dual_tokens(tight_toks)["gap"], Fraction(0))
+        tight_toks[27] = "0"  # y_le == 0
+        tight_res = core.verify_ramsey_dual_tokens(tight_toks)
+        self.assertEqual(tight_res["rhs"], Fraction(19, 4))
+        self.assertEqual(tight_res["upper"], Fraction(9, 2))
+        self.assertEqual(tight_res["gap"], Fraction(1, 4))
 
         # Boundary pass: n_vars == 1
         one_var = [
@@ -272,6 +292,47 @@ class TestPsdCertCore(unittest.TestCase):
         res_1 = core.verify_ramsey_dual_tokens(one_var)
         self.assertEqual(res_1["n_vars"], 1)
         self.assertEqual(res_1["gap"], Fraction(1))
+
+
+class TestCrossModelReview141(unittest.TestCase):
+    def test_r5_oversized_bits_rejected_without_shift(self) -> None:
+        for bits in (core.MAX_CHOLESKY_BITS + 1, 10**9, 10**100):
+            with self.assertRaises(core.CertError) as ctx:
+                core.verify_cholesky_dd_block(1, 1, bits, [1], [0], "bits")
+            self.assertEqual(ctx.exception.code, "FAIL_BAD_BLOCK_HDR")
+        # Boundary: bits == MAX is accepted by the header check.
+        core.verify_cholesky_dd_block(1, 1, core.MAX_CHOLESKY_BITS, [1], [0], "bits_ok")
+        # Token-stream path: oversized bits in a DD block is a CertError.
+        toks = _make_valid_dual_tokens()
+        toks[48] = str(core.MAX_CHOLESKY_BITS + 1)
+        with self.assertRaises(core.CertError) as ctx:
+            core.verify_ramsey_dual_tokens(toks)
+        self.assertEqual(ctx.exception.code, "FAIL_BAD_BLOCK_HDR")
+
+    def test_r5_ragged_rows_raise_certerror_not_indexerror(self) -> None:
+        for mat in ([[1, 0], []], [[1, 0], [0]], [[], [0, 1]], [[1, 0, 0], [0, 1]]):
+            with self.assertRaises(core.CertError) as ctx:
+                core.verify_diag_dom_int(2, mat, "ragged")
+            self.assertEqual(ctx.exception.code, "FAIL_BAD_DIM")
+            with self.assertRaises(core.CertError) as ctx:
+                core.verify_bareiss_psd_int(2, mat, "ragged")
+            self.assertEqual(ctx.exception.code, "FAIL_BAD_DIM")
+
+    def test_r5_huge_digit_nonpos_gap_is_certerror_not_valueerror(self) -> None:
+        big_neg = "-1" + "0" * 4094  # 4096-char token: -10^4094
+        big_pos = "1" + "0" * 4094  # 10^4094; product gap ~ -10^8188
+        huge = [
+            "RAMSEY_DUAL_V1", "HUGE_GAP", "1", "1", "0", "0",
+            "BOUNDS", "0", "1", "1", "1",
+            "EQ_ROWS", big_neg, "1", big_pos, "1", "1", "0", "0", "1",
+            "LE_ROWS",
+            "SDP_SUM", "0", "1", "0",
+            "BLOCKS",
+        ]
+        with self.assertRaises(core.CertError) as ctx:
+            core.verify_ramsey_dual_tokens(huge)
+        self.assertEqual(ctx.exception.code, "FAIL_NONPOS_GAP")
+        self.assertIn("num_bits=", ctx.exception.detail)
 
 
 if __name__ == "__main__":

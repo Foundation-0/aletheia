@@ -11,6 +11,25 @@ import re
 _RE_INT = re.compile(r"0|-?[1-9][0-9]*")
 _RE_NAT = re.compile(r"0|[1-9][0-9]*")
 _MAX_INT_DIGITS = 4096
+MAX_CHOLESKY_BITS = 1024
+_SAFE_INT_BITS = 3320  # ~1000 decimal digits; safely below the 4300-digit int-to-str limit
+
+
+def _format_int_safe(val: int) -> str:
+    if val.bit_length() > _SAFE_INT_BITS:
+        sign = "-" if val < 0 else ""
+        return sign + "<int bits=" + str(val.bit_length()) + ">"
+    return str(val)
+
+
+def _format_fraction_safe(val: Fraction) -> str:
+    if val.numerator.bit_length() > _SAFE_INT_BITS or val.denominator.bit_length() > _SAFE_INT_BITS:
+        return (
+            "<frac num_bits=" + str(val.numerator.bit_length())
+            + " den_bits=" + str(val.denominator.bit_length())
+            + " negative=" + str(val < 0) + ">"
+        )
+    return str(val.numerator) + "/" + str(val.denominator)
 
 
 class CertError(Exception):
@@ -57,11 +76,14 @@ def verify_diag_dom_int(dim: int, mat: list[list[int]], name: str = "dd") -> int
     require_int(dim, "dim")
     if dim < 1 or len(mat) != dim:
         raise CertError("FAIL_BAD_DIM", name)
+    # Validate every row length BEFORE any mat[j][i] indexing (ragged rows
+    # must raise CertError, never IndexError).
+    for row in mat:
+        if not isinstance(row, list) or len(row) != dim:
+            raise CertError("FAIL_BAD_DIM", name)
     min_margin = -1
     for i in range(dim):
         row = mat[i]
-        if len(row) != dim:
-            raise CertError("FAIL_BAD_DIM", name)
         diag = require_int(row[i], "diag")
         off_abs = 0
         for j in range(dim):
@@ -91,7 +113,7 @@ def verify_cholesky_dd_block(
     require_int(dim, "dim")
     require_int(denom_int, "denom_int")
     require_int(bits, "bits")
-    if dim < 1 or denom_int <= 0 or bits < 0:
+    if dim < 1 or denom_int <= 0 or bits < 0 or bits > MAX_CHOLESKY_BITS:
         raise CertError("FAIL_BAD_BLOCK_HDR", name)
     tri_len = dim * (dim + 1) // 2
     if len(z_upper) != tri_len or len(l_lower) != tri_len:
@@ -188,10 +210,13 @@ def verify_bareiss_psd_int(dim: int, mat: list[list[int]], name: str = "bareiss"
     require_int(dim, "dim")
     if dim < 1 or len(mat) != dim:
         raise CertError("FAIL_BAD_DIM", name)
+    # Validate every row length BEFORE any mat[j][i] indexing (ragged rows
+    # must raise CertError, never IndexError).
+    for row in mat:
+        if not isinstance(row, list) or len(row) != dim:
+            raise CertError("FAIL_BAD_DIM", name)
     work: list[list[int]] = []
     for i in range(dim):
-        if len(mat[i]) != dim:
-            raise CertError("FAIL_BAD_DIM", name)
         row: list[int] = []
         for j in range(dim):
             v = require_int(mat[i][j], "entry")
@@ -332,7 +357,7 @@ def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
             verify_ldlt_block(dim, denom_int, z_upper, d_vec, l_strict, bname)
             ldlt_blocks += 1
         else:
-            raise CertError("FAIL_BAD_BITS", f"{bname}:{bits}")
+            raise CertError("FAIL_BAD_BITS", bname + ":" + _format_int_safe(bits))
 
     if idx != n_tok:
         raise CertError("FAIL_TRAILING_TOKENS", str(n_tok - idx))
@@ -347,7 +372,7 @@ def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
 
     gap = rhs - u_bound
     if gap <= 0:
-        raise CertError("FAIL_NONPOS_GAP", f"{gap.numerator}/{gap.denominator}")
+        raise CertError("FAIL_NONPOS_GAP", _format_fraction_safe(gap))
 
     return {
         "theorem": thm_id,
