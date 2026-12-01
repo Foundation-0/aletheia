@@ -34,6 +34,8 @@ FORBIDDEN_LEAN_TOKENS = frozenset({
     "sorryAx", "Lean.ofReduceBool", "Lean.ofReduceNat", "Lean.trustCompiler",
     "ofReduceBool", "ofReduceNat", "trustCompiler",
     "set_option", "run_cmd", "elab", "syntax", "addDecl",
+    "macro", "macro_rules", "notation", "infix", "infixl", "infixr",
+    "prefix", "postfix", "declare_syntax_cat",
     "#eval", "IO.println", "IO.eprintln",
 })
 MAX_MANIFEST_BYTES = 1 << 20
@@ -88,8 +90,8 @@ def _match_char_literal_end(text: str, pos: int, _n: int) -> int | None:
     return m.end() if m else None
 
 
-def _tokenize_lean_pos(source: str) -> list[tuple[str, str, int]]:
-    """Lex Lean 4 source with line tracking; handles nested `/- -/`, raw/interp strings, char literals, `«...»`, primes."""
+def _tokenize_lean_spans(source: str) -> list[tuple[str, str, int, int, int]]:
+    """Lex Lean 4 source into `(kind, value, line, start, end)`; handles nested `/- -/`, raw/interp strings, char literals, `«...»`, primes."""
     raw_toks: list[tuple[str, str, int, int, int]] = []
     i = 0
     n = len(source)
@@ -254,14 +256,19 @@ def _tokenize_lean_pos(source: str) -> list[tuple[str, str, int]]:
 
     merged: list[list] = []
     for kind, value, tok_line, start, end in raw_toks:
-        if merged and merged[-1][0] == "IDENT" and merged[-1][3] == start and (
+        if merged and merged[-1][0] == "IDENT" and merged[-1][4] == start and (
             (kind == "SYM" and value == ".") or (kind == "IDENT" and merged[-1][1].endswith("."))
         ):
             merged[-1][1] += value
-            merged[-1][3] = end
+            merged[-1][4] = end
         else:
-            merged.append([kind, value, tok_line, end])
-    return [(kind, value, tok_line) for kind, value, tok_line, _end in merged]
+            merged.append([kind, value, tok_line, start, end])
+    return [(kind, value, tok_line, start, end) for kind, value, tok_line, start, end in merged]
+
+
+def _tokenize_lean_pos(source: str) -> list[tuple[str, str, int]]:
+    """Lex Lean 4 source into `(kind, value, line)` tokens (span-free view of `_tokenize_lean_spans`)."""
+    return [(kind, value, tok_line) for kind, value, tok_line, _start, _end in _tokenize_lean_spans(source)]
 
 
 def tokenize_lean(source: str) -> list[tuple[str, str]]:
@@ -1384,16 +1391,23 @@ def _run_lean_stdin(source: str, cwd: str, lean_bin: str, timeout_s: int) -> str
 
 
 def _strip_own_axiom_prints(source: str) -> str:
-    """Drop lines holding the audited file's own `#print axioms` commands (token-aware)."""
-    toks = _tokenize_lean_pos(source)
-    drop_lines: set[int] = set()
-    for idx, (kind, val, line) in enumerate(toks):
+    """Blank only each `#print axioms <ident>` directive (token/span-aware), preserving other code on the line."""
+    toks = _tokenize_lean_spans(source)
+    spans: list[tuple[int, int]] = []
+    for idx, (kind, val, _line, start, _end) in enumerate(toks):
         if kind == "SYM" and val == "#print" and idx + 1 < len(toks) and toks[idx + 1][1] == "axioms":
-            drop_lines.add(line)
-    if not drop_lines:
+            span_end = toks[idx + 1][4]
+            if idx + 2 < len(toks) and toks[idx + 2][0] == "IDENT":
+                span_end = toks[idx + 2][4]
+            spans.append((start, span_end))
+    if not spans:
         return source
-    kept = [text for lineno, text in enumerate(source.split("\n"), start=1) if lineno not in drop_lines]
-    return "\n".join(kept)
+    chars = list(source)
+    for start, span_end in spans:
+        for pos in range(start, span_end):
+            if chars[pos] != "\n":
+                chars[pos] = " "
+    return "".join(chars)
 
 
 def _run_axiom_harness(

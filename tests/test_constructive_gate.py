@@ -1003,6 +1003,31 @@ class TestR5Review140R2(unittest.TestCase):
             "pure_constructive",
         )
 
+    def test_r5_notation_and_macro_tokens_rejected(self) -> None:
+        self._expect_gate_fail(
+            "FAIL_FORBIDDEN_TOKEN",
+            gate.check_self_assumption,
+            'notation:50 "⊕" => Nat.add\ntheorem t : 1 = 1 := rfl\n',
+        )
+        self._expect_gate_fail(
+            "FAIL_FORBIDDEN_TOKEN",
+            gate.check_self_assumption,
+            'macro "sneaky" : term => `(1)\ntheorem t : 1 = 1 := rfl\n',
+        )
+
+    def test_strip_own_axiom_prints_preserves_same_line_code(self) -> None:
+        src = (
+            "def keepBefore : Nat := 1 #print axioms someThm def keepAfter : Nat := 2\n"
+            "theorem t : 1 = 1 := rfl\n"
+            "#print axioms t\n"
+        )
+        stripped = gate._strip_own_axiom_prints(src)
+        self.assertIn("def keepBefore : Nat := 1", stripped)
+        self.assertIn("def keepAfter : Nat := 2", stripped)
+        self.assertIn("theorem t : 1 = 1 := rfl", stripped)
+        self.assertNotIn("#print", stripped)
+        self.assertNotIn("someThm", stripped)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
