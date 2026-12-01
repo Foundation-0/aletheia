@@ -387,6 +387,34 @@ class TestCS32UpstreamReciprocity(unittest.TestCase):
             with self.subTest(benign=benign):
                 self.assertEqual(ur.scan_outbound_hygiene(benign), [])
 
+    def test_15_short_session_separatorless_exp_and_finding_id_hygiene(self) -> None:
+        for variant in (
+            "S" + "1",
+            "S" + "12",
+            "s" + "246",
+            "S-" + "12",
+            "s_" + "168",
+            "E" + "XP1",
+            "e" + "xpQ7",
+            "EXP" + "123",
+        ):
+            with self.subTest(variant=variant):
+                self.assertIn("INTERNAL_ID_LEAK", ur.scan_outbound_hygiene("see " + variant + " here"))
+        for clean in ("S^3", "s = 1", "expected 3 values", "example1", "docs 32 and pcs-1"):
+            with self.subTest(clean=clean):
+                self.assertEqual(ur.scan_outbound_hygiene(clean), [])
+        for bad_id, code in (
+            (_INTERNAL_ID_PROBE, "INTERNAL_ID_LEAK"),
+            ("S" + "246", "INTERNAL_ID_LEAK"),
+            ("EXP" + "Q7", "INTERNAL_ID_LEAK"),
+            (_HOST_PATH_PROBE, "HOST_PATH_LEAK"),
+            (_SECRET_PROBE, "SECRET_LEAK"),
+        ):
+            rec = _valid_record()
+            rec["findings"][2]["id"] = bad_id
+            with self.subTest(bad_id=bad_id):
+                self._assert_err(code, rec)
+
 
 if __name__ == "__main__":
     unittest.main()

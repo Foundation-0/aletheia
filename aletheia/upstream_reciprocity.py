@@ -31,7 +31,8 @@ specification codes defined by this repository itself (continuing the existing
 `METHODOLOGY_ID_LEAK` rule applies strictly to outbound payloads posted to
 third-party external repositories (`allow_framework_ids=False`, the default):
 those must not leak Aletheia framework codes or workspace tracking IDs
-(`Track S*`, `EXP-*`, `KG-*`, `AUDIT-*`).
+(`Track S*`, `S<digits>`, `EXP*`, `KG-*`, `AUDIT-*`). `finding.id` values are
+also screened by outbound hygiene.
 
 Stdlib-only, pure `int` / `fractions.Fraction`, zero bare asserts, safe across
 all R4 isolated Python modes (`-I -B`, `-I -O -B`, `-I -B -W error`).
@@ -129,7 +130,8 @@ _HOST_PATH_RES = (
 # Private / internal tracking identifiers of the excavating workspace.
 _INTERNAL_ID_RES = (
     ("INTERNAL_ID_LEAK", re.compile(_NB + r"track" + _SEP + r"s[0-9]+", _I)),
-    ("INTERNAL_ID_LEAK", re.compile(_NB + r"exp[\s_.:-]+[a-z]{0,3}[0-9]+", _I)),
+    ("INTERNAL_ID_LEAK", re.compile(_NB + r"s" + _SEP + r"[0-9]+", _I)),
+    ("INTERNAL_ID_LEAK", re.compile(_NB + r"exp" + _SEP + r"(?:[a-z]{1,3}" + _SEP + r")?[0-9]+", _I)),
     ("INTERNAL_ID_LEAK", re.compile(_NB + r"kg" + _SEP + r"[0-9]+", _I)),
     ("INTERNAL_ID_LEAK", re.compile(_NB + r"audit[\s_.:#-]*[0-9]+", _I)),
     ("INTERNAL_ID_LEAK", re.compile(r"(?<![A-Za-z&#])#45[0-9]{2}(?![0-9])")),
@@ -356,6 +358,7 @@ def evaluate_upstream_reciprocity(
         _require(type(finding) is dict, "INVALID_FINDING", f"{label} must be a dict")
         _require_known_keys(finding, _FINDING_KEYS, label)
         fid = _require_nonempty_str(finding.get("id"), f"{label}.id")
+        _require_clean(fid, f"{label}.id")
         _require(fid not in ids, "DUPLICATE_FINDING", f"duplicate finding id {fid!r}")
         ids.add(fid)
         kind = _require_nonempty_str(finding.get("kind"), f"{label}.kind")
