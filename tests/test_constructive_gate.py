@@ -874,5 +874,135 @@ class TestCrossModelReview140(unittest.TestCase):
             self.assertFalse(res["semantic_checks"]["theorem_coverage_checked"])
 
 
+class TestR5Review140R2(unittest.TestCase):
+    def _expect_gate_fail(self, code: str, fn, *args, **kwargs) -> None:
+        with self.assertRaises(gate.GateError) as ctx:
+            fn(*args, **kwargs)
+        self.assertEqual(ctx.exception.code, code)
+
+    def test_r5_empty_and_empty_inductive_nonvacuity_bypass_rejected(self) -> None:
+        for ty in ("Empty", "PEmpty", "Fin 0", "Unit", "PUnit"):
+            src = f"theorem vacuous (x : {ty}) : 1 = 2 := x.elim\n"
+            info = gate._extract_declarations(src)
+            self._expect_gate_fail(
+                "FAIL_NONVACUITY_MISSING",
+                gate.check_axiom_profile,
+                {"vacuous": ()},
+                info["theorems"],
+                "pure_constructive",
+                info["data_types"],
+            )
+        for decl, ty in (
+            ("structure S : Type where\n  h : False\n", "S"),
+            ("structure S2 where\n  h : Empty\n", "S2"),
+            ("inductive E1 : Type where\n", "E1"),
+            ("inductive E2 : Type where\n  | mk : Empty -> E2\n", "E2"),
+            ("def MyEmpty : Type := Empty\n", "MyEmpty"),
+        ):
+            src = decl + f"theorem vacuous (x : {ty}) : 1 = 2 := False.elim x.h\n"
+            info = gate._extract_declarations(src)
+            self.assertNotIn(ty, info["data_types"])
+            self._expect_gate_fail(
+                "FAIL_NONVACUITY_MISSING",
+                gate.check_axiom_profile,
+                {"vacuous": ()},
+                info["theorems"],
+                "pure_constructive",
+                info["data_types"],
+            )
+        # Manifestly inhabited structure / inductive still count as data.
+        for decl, ty in (
+            ("structure GoodS : Type where\n  x : Nat\n", "GoodS"),
+            ("inductive GoodI : Type where\n  | mk : Nat -> GoodI\n", "GoodI"),
+        ):
+            src = decl + f"theorem ok (x : {ty}) : x = x := rfl\n"
+            info = gate._extract_declarations(src)
+            self.assertIn(ty, info["data_types"])
+            self.assertEqual(gate.check_self_assumption(src)["status"], "PASS")
+            self.assertEqual(
+                gate.check_axiom_profile(
+                    {"ok": ()}, info["theorems"], "pure_constructive", info["data_types"]
+                )["status"],
+                "PASS",
+            )
+
+    def test_r5_untyped_def_audited_not_silently_skipped(self) -> None:
+        self._expect_gate_fail(
+            "FAIL_FORBIDDEN_TOKEN",
+            gate.check_self_assumption,
+            "def bad := sorryAx\ntheorem t : 1 = 1 := rfl\n",
+        )
+        src = "def foo (x : Nat) := x + 1\ndef bar := 1\ntheorem t : 1 = 1 := rfl\n"
+        info = gate._extract_declarations(src)
+        self.assertIn("foo", info["audit_defs"])
+        self.assertIn("bar", info["audit_defs"])
+        self.assertEqual(gate.check_self_assumption(src)["status"], "PASS")
+        self._expect_gate_fail(
+            "FAIL_SIGNATURE_PARSE", gate._extract_declarations, "def nope\ntheorem t : 1 = 1 := rfl\n"
+        )
+        self._expect_gate_fail("FAIL_SIGNATURE_PARSE", gate._extract_declarations, "def f : Nat\n")
+        self._expect_gate_fail("FAIL_SIGNATURE_PARSE", gate._extract_declarations, "instance instX\n")
+
+    def test_r5_audit_lean_spec_static_vs_live_distinction(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "Spec.lean")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("def d1 : Nat := 1\ntheorem ok : 1 = 1 := rfl\n")
+            static_res = gate.audit_lean_spec_module(p, "pure_constructive", None)
+            self.assertEqual(static_res["status"], "STATIC_PASS")
+            self.assertEqual(static_res["axiom_verification_mode"], "static_only")
+            self.assertEqual(static_res["live_lean_verified"], False)
+            self.assertEqual(static_res["defs_audited"], 0)
+            self.assertEqual(static_res["defs_declared"], 1)
+
+            def fake_run(*args, **kwargs):
+                inp = str(kwargs.get("input", ""))
+                if "#print axioms d1" in inp:
+                    out = "'d1' does not depend on any axioms\n"
+                else:
+                    out = "'ok' does not depend on any axioms\n"
+                return subprocess.CompletedProcess(["lean"], 0, out, "")
+
+            with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_run):
+                live_res = gate.audit_lean_spec_module(p, "pure_constructive", "/mock/lean")
+            self.assertEqual(live_res["status"], "PASS")
+            self.assertEqual(live_res["axiom_verification_mode"], "live_lean")
+            self.assertEqual(live_res["live_lean_verified"], True)
+            self.assertEqual(live_res["defs_audited"], 1)
+
+    def test_r5_manifest_size_and_read_io_fail_closed(self) -> None:
+        big = " " * (gate.MAX_MANIFEST_BYTES + 1)
+        self._expect_gate_fail("FAIL_MANIFEST_TOO_LARGE", gate.loads_strict, big)
+        self._expect_gate_fail(
+            "FAIL_MANIFEST_TOO_LARGE",
+            gate.check_comparator_manifest,
+            big, True, "pure_constructive",
+        )
+        with mock.patch.object(gate.json, "loads", side_effect=RecursionError("deep")):
+            self._expect_gate_fail("FAIL_JSON_STRICT", gate.loads_strict, "[]")
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "x.lean")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("theorem t : 1 = 1 := rfl\n")
+            with mock.patch.object(gate.os, "fstat", side_effect=OSError("boom")):
+                self._expect_gate_fail("FAIL_IO", gate.read_text_strict, p)
+            with mock.patch.object(gate.os, "read", side_effect=OSError("boom")):
+                self._expect_gate_fail("FAIL_IO", gate.read_text_strict, p)
+
+    def test_r5_bare_false_trivial_nonvacuity_rejected(self) -> None:
+        self.assertEqual(gate._is_trivial_nonvacuity_concl(("False",)), True)
+        src = (
+            "theorem foo (h : MyPred 1) (n : Nat) : n + 1 = 1 + n := Nat.add_comm n 1\n"
+            "theorem nonvacuity_foo : False := trivial\n"
+        )
+        self._expect_gate_fail(
+            "FAIL_NONVACUITY_WITNESS",
+            gate.check_axiom_profile,
+            {"foo": (), "nonvacuity_foo": ()},
+            gate.extract_theorems(src),
+            "pure_constructive",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -19,11 +19,13 @@ PROFILES = {
 }
 FORBIDDEN_AXIOMS = frozenset({"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"})
 PROP_MARKERS = frozenset({"=", "≠", "<", ">", "≤", "≥", "∣", "∈", "∧", "∨", "¬", "↔", "∀", "∃", "False", "True"})
-TYPE_NAMES = frozenset({
-    "Int", "Nat", "Bool", "Rat", "Fin", "String", "Char", "Type", "Sort", "Prop", "Unit",
-    "List", "Option", "Prod", "Sum", "Array", "ByteArray", "Float", "UInt8", "UInt16",
-    "UInt32", "UInt64", "Int8", "Int16", "Int32", "Int64", "USize", "ISize", "Empty", "PUnit",
-})
+# Only known inhabited, non-trivial base types seed the data-type allowlist.
+# Uninhabited/trivial heads (Empty, PEmpty, Fin -- `Fin 0` is empty --, Unit,
+# PUnit) are deliberately excluded: a binder `(x : Empty)` must be treated as
+# a propositional hypothesis so the non-vacuity companion requirement fires.
+INHABITED_TYPE_NAMES = frozenset({"Nat", "Int", "Bool", "String", "List", "Array", "BitVec"})
+TYPE_NAMES = INHABITED_TYPE_NAMES
+UNINHABITED_OR_TRIVIAL_TYPES = frozenset({"Empty", "PEmpty", "Fin", "PUnit", "Unit", "False"})
 SORT_NAMES = frozenset({"Prop", "Type", "Sort"})
 THEOREM_KEYWORDS = frozenset({"theorem", "lemma"})
 LOCAL_SIG_BINDERS = frozenset({"let", "letI", "have", "haveI", "suffices", "open"})
@@ -639,6 +641,8 @@ def _find_decl_body_sep(toks: list[tuple[str, str, int]], start: int, name: str)
         elif val in CLOSE_BRACKETS:
             depth -= 1
         elif depth == 0:
+            if kind == "IDENT" and val in _DECL_STOP_KEYWORDS:
+                return -1
             if val == ":" and k + 1 < n and toks[k + 1][1] == "=":
                 return k
             if val in ("where", "|"):
@@ -704,6 +708,134 @@ def _is_nonprop_type_decl(body_toks: tuple[str, ...]) -> bool:
         return True
     if target[0] == "Sort" and len(target) == 2 and target[1].isdigit() and int(target[1]) >= 1:
         return True
+    return False
+
+
+def _head_name(tok: str) -> str:
+    name = tok
+    while name.startswith("_root_."):
+        name = name[7:]
+    return name.rsplit(".", 1)[-1]
+
+
+def _is_inhabited_type_expr(seq: tuple[str, ...], data_types: set[str]) -> bool:
+    """True iff `seq` is manifestly inhabited: an allowlisted base/verified type head.
+
+    Fail-closed: unknown heads, type parameters, Prop-valued or uninhabited /
+    trivial heads, and any propositional marker make the answer False. Arrow
+    types are inhabited iff their codomain is. Container heads (`List`,
+    `Array`) are inhabited regardless of their element type.
+    """
+    cur = _normalize_prop_expr(seq)
+    if not cur:
+        return False
+    parts = [_normalize_prop_expr(p) for p in _split_top(cur, frozenset({"→"}))]
+    cod = parts[-1]
+    if not cod:
+        return False
+    if _is_sort_expr(cod):
+        return cod != ("Prop",)
+    if PROP_MARKERS.intersection(cod):
+        return False
+    head = _head_name(cod[0])
+    if head in UNINHABITED_OR_TRIVIAL_TYPES or cod[0] in UNINHABITED_OR_TRIVIAL_TYPES:
+        return False
+    if head in ("List", "Array"):
+        return True
+    if any(_head_name(tok) in UNINHABITED_OR_TRIVIAL_TYPES for tok in cod):
+        return False
+    return head in {_head_name(d) for d in data_types} or cod[0] in data_types
+
+
+def _field_type_segments(body: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """Split a structure `where` body into field-type segments at top-level `name :` starts."""
+    segments: list[tuple[str, ...]] = []
+    cur: list[str] | None = None
+    depth = 0
+    i = 0
+    while i < len(body):
+        tok = body[i]
+        is_field_start = (
+            depth == 0 and i + 1 < len(body) and body[i + 1] == ":"
+            and not (i + 2 < len(body) and body[i + 2] == "=")
+            and tok not in OPEN_BRACKETS and tok not in CLOSE_BRACKETS
+        )
+        if is_field_start:
+            if cur is not None:
+                segments.append(tuple(cur))
+            cur = []
+            i += 2
+            continue
+        if tok in OPEN_BRACKETS:
+            depth += 1
+        elif tok in CLOSE_BRACKETS:
+            depth -= 1
+        if cur is not None:
+            cur.append(tok)
+        i += 1
+    if cur is not None:
+        segments.append(tuple(cur))
+    return segments
+
+
+def _is_inhabited_type_decl(
+    kind_decl: str, short: str, body_toks: tuple[str, ...], data_types: set[str]
+) -> bool:
+    """True iff a `structure`/`inductive` is non-Prop AND manifestly inhabited.
+
+    A sort annotation alone never suffices: structures need >= 1 field and
+    every field type inhabited (so `structure S : Type where h : False` is
+    rejected); inductives need >= 1 constructor whose argument types are all
+    inhabited (so empty inductives are rejected).
+    """
+    if not _is_nonprop_type_decl(body_toks):
+        return False
+    body = _canon_seq(body_toks)
+    where_idx = _find_top(body, "where")
+    rest = body[where_idx + 1 :] if where_idx != -1 else body
+    if kind_decl == "structure":
+        if where_idx == -1 or not rest:
+            return False
+        segments = _field_type_segments(rest)
+        if not segments:
+            return False
+        return all(_is_inhabited_type_expr(seg, data_types) for seg in segments)
+    # inductive
+    if "|" not in rest:
+        return False
+    ctors = [c for c in _split_top(rest, frozenset({"|"})) if c]
+    if rest[:1] != ("|",):
+        ctors = ctors[1:]
+    for ctor in ctors:
+        ctor = _normalize_prop_expr(ctor)
+        if not ctor:
+            continue
+        colon = _find_top(ctor, ":")
+        if colon == -1:
+            # Nullary or binder-only constructor: binder types must be inhabited.
+            binders = _parse_binder_group(ctor[1:])
+            if all(_is_inhabited_type_expr(bt, data_types) for _n, bt in binders if bt):
+                return True
+            continue
+        pre = ctor[1:colon]
+        binders = _parse_binder_group(pre) if pre and pre[0] in BINDER_CLOSERS else []
+        if any(not _is_inhabited_type_expr(bt, data_types) for _n, bt in binders if bt):
+            continue
+        arg_parts = [_normalize_prop_expr(p) for p in _split_top(ctor[colon + 1 :], frozenset({"→"}))]
+        if not arg_parts or not arg_parts[-1] or _head_name(arg_parts[-1][0]) != short:
+            continue
+        args = arg_parts[:-1]
+        ok = True
+        for arg in args:
+            inner = arg
+            bcolon = _find_top(_strip_parens(arg), ":")
+            if arg[:1] == ("(",) and bcolon != -1:
+                inner = _strip_parens(arg)[bcolon + 1 :]
+            if _head_name(inner[0]) == short or not _is_inhabited_type_expr(inner, data_types):
+                ok = False
+                break
+        if ok:
+            return True
     return False
 
 
@@ -773,7 +905,7 @@ def _extract_declarations(source: str) -> dict:
             for tok in body_toks:
                 if tok in LOCAL_SIG_BINDERS:
                     raise GateError("FAIL_TYPE_SIG_LOCAL_BINDING", short + ": " + tok)
-            if _is_nonprop_type_decl(body_toks):
+            if _is_inhabited_type_decl(val, short, body_toks, data_types):
                 data_types.add(short)
                 if ns:
                     data_types.add(".".join(ns + [short]))
@@ -800,27 +932,40 @@ def _extract_declarations(source: str) -> dict:
                 for tok in btype:
                     if tok in LOCAL_SIG_BINDERS:
                         raise GateError("FAIL_TYPE_SIG_LOCAL_BINDING", name + ": " + tok)
-            if j >= n or toks[j][1] != ":":
-                if is_thm:
+            is_assign_at_j = (
+                j + 1 < n and toks[j][1] == ":" and toks[j + 1][1] == "="
+            ) if j < n else False
+            if j >= n or toks[j][1] != ":" or is_assign_at_j:
+                # Untyped `def`/`abbrev`/`instance` (e.g. `def bad := sorryAx`
+                # or `def foo (x : Nat) := ...`): never skip silently. Audit
+                # the full declaration span fail-closed via `audit_defs` so
+                # the live harness `#print axioms` covers it; theorems and
+                # examples without a type colon are rejected outright.
+                if is_thm or is_example:
                     raise GateError("FAIL_SIGNATURE_PARSE", "missing type colon in " + name)
-                i = j + 1
+                if j >= n:
+                    raise GateError("FAIL_SIGNATURE_PARSE", "missing body in " + name)
+                sep = j if is_assign_at_j else _find_decl_body_sep(toks, j, name)
+                if sep < 0:
+                    raise GateError("FAIL_SIGNATURE_PARSE", "missing := in untyped " + name)
+                _body_toks, next_i = _scan_body_until_next_decl(toks, sep)
+                audit_defs.append(name)
+                prop_defs.append({
+                    "name": name,
+                    "binders": list(local_binders),
+                    "conclusion": (),
+                    "kind": val,
+                })
+                i = next_i if next_i > sep else sep + 1
                 continue
             k = _find_decl_body_sep(toks, j + 1, name)
             if k < 0:
-                if is_thm:
-                    raise GateError("FAIL_SIGNATURE_PARSE", "missing := in " + name)
-                i = j + 1
-                continue
+                raise GateError("FAIL_SIGNATURE_PARSE", "missing := in " + name)
             concl = _canon_seq(tuple(toks[m][1] for m in range(j + 1, k)))
-            omitted = {nm for _sk, _sn, _vl, om in scopes for nm in om}
-            active_vars = [
-                (tuple(nm for nm in bnames if nm not in omitted), btype)
-                for _sk, _sn, vlist, _om in scopes
-                for bnames, btype in vlist
-                if any(nm not in omitted for nm in bnames)
-            ]
             next_decl = k + 1
-            inherited = list(active_vars)
+            # `variable`/`include` are forbidden above, so no binders are
+            # ever inherited from scope; only local binders count.
+            inherited: list = []
             entry = {
                 "name": name,
                 "binders": inherited + local_binders,
@@ -843,11 +988,14 @@ def _extract_declarations(source: str) -> dict:
                         or _is_sort_expr(body_norm)
                         or any(tok in SORT_NAMES or tok in prop_alias_types for tok in body_norm)
                     )
-                    if aliases_prop_or_sort:
+                    if aliases_prop_or_sort or not _is_inhabited_type_expr(body_norm, data_types):
+                        # Only aliases of manifestly inhabited types join the
+                        # data allowlist; `def MyEmpty : Type := Empty` must not.
                         prop_alias_types.add(short_def)
                         prop_alias_types.add(name)
                     else:
                         data_types.add(short_def)
+                        data_types.add(name)
                 else:
                     prop_defs.append(entry)
             i = next_decl
@@ -1022,10 +1170,10 @@ _ARITH_OPS = frozenset({"+", "-", "*", "/", "%"})
 
 def _is_trivial_nonvacuity_concl(concl: tuple[str, ...]) -> bool:
     norm = _normalize_prop_expr(concl)
-    if norm in (("True",), ("¬", "False"), ("Not", "False")):
+    if norm in (("True",), ("False",), ("¬", "False"), ("Not", "False")):
         return True
     for conj in _split_conjuncts(norm):
-        if conj in (("True",), ("¬", "False"), ("Not", "False")):
+        if conj in (("True",), ("False",), ("¬", "False"), ("Not", "False")):
             return True
         eq_parts = _split_top(conj, frozenset({"="}))
         if len(eq_parts) == 2 and _normalize_prop_expr(eq_parts[0]) == _normalize_prop_expr(eq_parts[1]):
@@ -1334,7 +1482,23 @@ def audit_lean_spec_module(path: str, profile: str, lean_bin: str | None = None,
         else:
             run_lean(path, lean_bin, timeout_s)  # elaboration check only; output untrusted/ignored
         union.update(_audit_defs_live(source, path, info["audit_defs"], PROFILES[profile], lean_bin, timeout_s))
-    return {"status": "PASS", "defs_audited": len(info["audit_defs"]), "axiom_union": sorted(union)}
+    if lean_bin is None:
+        return {
+            "status": "STATIC_PASS",
+            "axiom_verification_mode": "static_only",
+            "live_lean_verified": False,
+            "defs_audited": 0,
+            "defs_declared": len(info["audit_defs"]),
+            "axiom_union": [],
+        }
+    return {
+        "status": "PASS",
+        "axiom_verification_mode": "live_lean",
+        "live_lean_verified": True,
+        "defs_audited": len(info["audit_defs"]),
+        "defs_declared": len(info["audit_defs"]),
+        "axiom_union": sorted(union),
+    }
 
 
 # ----------------------------------------------------------------------------- strict IO + M3
@@ -1358,6 +1522,8 @@ def read_text_strict(path: str) -> str:
             if not chunk:
                 break
             chunks.append(chunk)
+    except OSError as exc:
+        raise GateError("FAIL_IO", type(exc).__name__ + " " + os.path.basename(path)) from exc
     finally:
         os.close(fd)
     data = b"".join(chunks)
@@ -1383,8 +1549,18 @@ def _reject_constant(name: str) -> None:
 
 
 def loads_strict(text: str) -> object:
+    if type(text) is not str:
+        raise GateError("FAIL_JSON_STRICT", "manifest text must be str")
+    try:
+        n_bytes = len(text.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise GateError("FAIL_JSON_STRICT", type(exc).__name__) from exc
+    if n_bytes > MAX_MANIFEST_BYTES:
+        raise GateError("FAIL_MANIFEST_TOO_LARGE", str(n_bytes) + " > " + str(MAX_MANIFEST_BYTES))
     try:
         return json.loads(text, object_pairs_hook=_no_dup_pairs, parse_constant=_reject_constant)
+    except RecursionError as exc:
+        raise GateError("FAIL_JSON_STRICT", "RecursionError") from exc
     except ValueError as exc:
         raise GateError("FAIL_JSON_STRICT", type(exc).__name__) from exc
 
@@ -1419,6 +1595,10 @@ def check_comparator_manifest(
     """
     if profile not in PROFILES:
         raise GateError("FAIL_UNKNOWN_PROFILE", profile)
+    if type(text) is not str:
+        raise GateError("FAIL_MANIFEST_SHAPE", "manifest text must be str")
+    if len(text.encode("utf-8", "surrogatepass")) > MAX_MANIFEST_BYTES:
+        raise GateError("FAIL_MANIFEST_TOO_LARGE", "manifest exceeds " + str(MAX_MANIFEST_BYTES) + " bytes")
     doc = loads_strict(text)
     if type(doc) is not dict:
         raise GateError("FAIL_MANIFEST_SHAPE", "top level must be an object")
