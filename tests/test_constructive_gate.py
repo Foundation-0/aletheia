@@ -757,5 +757,122 @@ class TestConstructiveGateMustFailControls(unittest.TestCase):
         )
 
 
+class TestCrossModelReview140(unittest.TestCase):
+    def _expect_gate_fail(self, code: str, fn, *args, **kwargs) -> None:
+        with self.assertRaises(gate.GateError) as ctx:
+            fn(*args, **kwargs)
+        self.assertEqual(ctx.exception.code, code)
+
+    def test_r5_qualified_forbidden_tokens_rejected(self) -> None:
+        for src in (
+            "theorem bad : False := _root_.sorryAx _ true\n",
+            "theorem bad : False := _root_.Lean.ofReduceBool true rfl\n",
+            "theorem bad : False := _root_.Lean.trustCompiler _ true\n",
+            "theorem bad : False := Foo.sorryAx _ true\n",
+            "theorem bad : False := Lean.ofReduceBool true rfl\n",
+            "open Lean\ntheorem bad : False := ofReduceBool true rfl\n",
+        ):
+            self._expect_gate_fail("FAIL_FORBIDDEN_TOKEN", gate.check_self_assumption, src)
+
+    def test_r5_m2_conjunct_split_hypothesis_rejected(self) -> None:
+        self._expect_gate_fail(
+            "FAIL_SELF_ASSUMPTION",
+            gate.check_self_assumption,
+            "theorem t (P Q : Prop) (h : P ∧ Q) : Q ∧ P := And.intro h.2 h.1\n",
+        )
+        self._expect_gate_fail(
+            "FAIL_SELF_ASSUMPTION",
+            gate.check_self_assumption,
+            "theorem t (P Q R : Prop) (h : P ∧ (Q ∧ R)) : R := h.2.2\n",
+        )
+
+    def test_r5_gate_m1_live_harness_generated_not_file_printed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "NoPrint.lean")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("theorem ok : 1 = 1 := rfl\n")  # deliberately no `#print axioms`
+            captured: list[str] = []
+
+            def fake_run(*args, **kwargs):
+                captured.append(str(kwargs.get("input", "")))
+                return subprocess.CompletedProcess(
+                    ["lean"], 0, "'ok' does not depend on any axioms\n", ""
+                )
+
+            with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_run):
+                res = gate.gate_m1_live(p, "pure_constructive", "/mock/lean")
+            self.assertEqual(res["status"], "PASS")
+            self.assertTrue(captured)
+            self.assertIn("#print axioms ok", captured[0])
+            # Harness output missing a declared theorem fails closed.
+            with mock.patch(
+                "aletheia.constructive_gate.subprocess.run",
+                return_value=subprocess.CompletedProcess(["lean"], 0, "", ""),
+            ):
+                self._expect_gate_fail(
+                    "FAIL_MISSING_AXIOM_REPORT", gate.gate_m1_live, p, "pure_constructive", "/mock/lean"
+                )
+
+    def test_r5_gate_m1_live_forged_eval_axiom_line_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "Forged.lean")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(
+                    "theorem bad : False := _root_.sorryAx _ true\n"
+                    "#eval IO.println \"'bad' does not depend on any axioms\"\n"
+                )
+            self._expect_gate_fail(
+                "FAIL_FORBIDDEN_TOKEN", gate.gate_m1_live, p, "pure_constructive", "/mock/lean"
+            )
+
+    def test_live_harness_catches_hidden_classical_choice_if_lean(self) -> None:
+        lean_bin = _find_lean_bin()
+        if lean_bin is None:
+            self.skipTest("lean binary not available")
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "HiddenClassical.lean")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("theorem bad (P : Prop) : P ∨ ¬ P := Classical.em P\n")  # no `#print axioms`
+            self._expect_gate_fail(
+                "FAIL_CLASSICAL_CHOICE", gate.gate_m1_live, p, "pure_constructive", lean_bin
+            )
+            p_ok = os.path.join(td, "NoPrintOk.lean")
+            with open(p_ok, "w", encoding="utf-8") as f:
+                f.write("theorem ok_nat (n : Nat) : n + 0 = n := Nat.add_zero n\n")
+            self.assertEqual(gate.gate_m1_live(p_ok, "pure_constructive", lean_bin)["status"], "PASS")
+
+    def test_r5_comparator_cross_root_local_import_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            os.makedirs(os.path.join(td, "Pkg"))
+            os.makedirs(os.path.join(td, "Other"))
+            with open(os.path.join(td, "Pkg.lean"), "w", encoding="utf-8") as f:
+                f.write("import Other.Mid\ndef rootId : Nat := 1\n")
+            with open(os.path.join(td, "Pkg", "Challenge.lean"), "w", encoding="utf-8") as f:
+                f.write("def c : Nat := 2\n")
+            with open(os.path.join(td, "Other", "Mid.lean"), "w", encoding="utf-8") as f:
+                f.write("import Pkg.Challenge\ndef m : Nat := 3\n")
+            manifest = json.dumps({
+                "enable_nanoda": True,
+                "unpermitted_axiom_hard_error": True,
+                "permitted_axioms": ["propext", "Quot.sound"],
+                "theorem_names": ["Pkg.t"],
+                "challenge_module": "Pkg.Challenge",
+                "solution_module": "Pkg",
+            })
+            self._expect_gate_fail(
+                "FAIL_CHALLENGE_IMPORTED",
+                gate.check_comparator_manifest,
+                manifest, True, "pure_constructive", lean_dir=td,
+            )
+            # Cross-root local chain without the challenge import (plus an
+            # external import with no file under lean_dir) passes.
+            with open(os.path.join(td, "Other", "Mid.lean"), "w", encoding="utf-8") as f:
+                f.write("import Init.Data.Nat.Basic\ndef m : Nat := 3\n")
+            res = gate.check_comparator_manifest(manifest, True, "pure_constructive", lean_dir=td)
+            self.assertEqual(res["status"], "PASS")
+            self.assertTrue(res["semantic_checks"]["lean_modules_checked"])
+            self.assertFalse(res["semantic_checks"]["theorem_coverage_checked"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

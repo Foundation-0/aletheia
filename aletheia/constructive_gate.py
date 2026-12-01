@@ -30,7 +30,9 @@ LOCAL_SIG_BINDERS = frozenset({"let", "letI", "have", "haveI", "suffices", "open
 FORBIDDEN_LEAN_TOKENS = frozenset({
     "sorry", "admit", "axiom", "opaque", "unsafe", "native_decide", "bv_decide", "bv_check",
     "sorryAx", "Lean.ofReduceBool", "Lean.ofReduceNat", "Lean.trustCompiler",
+    "ofReduceBool", "ofReduceNat", "trustCompiler",
     "set_option", "run_cmd", "elab", "syntax", "addDecl",
+    "#eval", "IO.println", "IO.eprintln",
 })
 MAX_MANIFEST_BYTES = 1 << 20
 NO_AXIOMS_SUFFIX = "' does not depend on any axioms"
@@ -571,10 +573,25 @@ def _split_conjuncts(expr: tuple[str, ...]) -> list[tuple[str, ...]]:
     return [cur]
 
 
+_FORBIDDEN_LAST_SEGMENTS = frozenset(tok.rsplit(".", 1)[-1] for tok in FORBIDDEN_LEAN_TOKENS)
+
+
 def _scan_forbidden_tokens(toks: list[tuple[str, str, int]]) -> None:
     for idx, (kind, val, _line) in enumerate(toks):
         if val in FORBIDDEN_LEAN_TOKENS:
             raise GateError("FAIL_FORBIDDEN_TOKEN", val)
+        if kind == "IDENT":
+            # The lexer dot-merges qualified names (e.g. `_root_.sorryAx`,
+            # `_root_.Lean.ofReduceBool`) into one IDENT; match every dotted
+            # suffix and the final segment so qualification cannot bypass.
+            parts = val.split(".")
+            suffixes = [".".join(parts[i:]) for i in range(len(parts))]
+            if any(sfx in FORBIDDEN_LEAN_TOKENS for sfx in suffixes) or (
+                parts[-1] in _FORBIDDEN_LAST_SEGMENTS
+            ):
+                raise GateError("FAIL_FORBIDDEN_TOKEN", val)
+            if val == "open" and idx + 1 < len(toks) and toks[idx + 1][1] in ("Lean", "_root_.Lean"):
+                raise GateError("FAIL_FORBIDDEN_TOKEN", "open Lean")
         if kind == "IDENT" and val == "decide" and idx + 2 < len(toks):
             if toks[idx + 1][1] == "+" and toks[idx + 2][1] == "native":
                 raise GateError("FAIL_FORBIDDEN_TOKEN", "decide +native")
@@ -871,10 +888,19 @@ def _check_entry_m2(entry: dict, data_types: set[str]) -> None:
         sides = [_normalize_prop_expr(p) for p in _split_top(hyp, frozenset({"→"}))]
         if len(sides) >= 2 and sides[-1] in sides[:-1] and _is_propositional(sides[-1], prop_vars, type_vars, data_types):
             raise GateError("FAIL_TAUTOLOGICAL_HYPOTHESIS", entry["name"])
-    if ("False",) in hyps or ("False",) in antecedents:
+    # Recursively conjunct-split hypotheses/antecedents too (as M1 does), so
+    # e.g. `(h : P ∧ Q) : Q ∧ P` is caught: each conclusion conjunct is
+    # compared against both whole hypotheses and their `∧` conjuncts.
+    hyp_pool: list[tuple[str, ...]] = list(hyps) + list(antecedents)
+    for hyp in list(hyps) + list(antecedents):
+        for conj in _split_conjuncts(hyp):
+            norm_conj = _normalize_prop_expr(conj)
+            if norm_conj not in hyp_pool:
+                hyp_pool.append(norm_conj)
+    if ("False",) in hyp_pool:
         raise GateError("FAIL_SELF_ASSUMPTION", entry["name"] + " (ex falso)")
     for conj in _split_conjuncts(final):
-        if conj in hyps or conj in antecedents:
+        if _normalize_prop_expr(conj) in hyp_pool:
             raise GateError("FAIL_SELF_ASSUMPTION", entry["name"])
 
 
@@ -1209,15 +1235,48 @@ def _run_lean_stdin(source: str, cwd: str, lean_bin: str, timeout_s: int) -> str
     return proc.stdout + proc.stderr
 
 
+def _strip_own_axiom_prints(source: str) -> str:
+    """Drop lines holding the audited file's own `#print axioms` commands (token-aware)."""
+    toks = _tokenize_lean_pos(source)
+    drop_lines: set[int] = set()
+    for idx, (kind, val, line) in enumerate(toks):
+        if kind == "SYM" and val == "#print" and idx + 1 < len(toks) and toks[idx + 1][1] == "axioms":
+            drop_lines.add(line)
+    if not drop_lines:
+        return source
+    kept = [text for lineno, text in enumerate(source.split("\n"), start=1) if lineno not in drop_lines]
+    return "\n".join(kept)
+
+
+def _run_axiom_harness(
+    source: str, path: str, names: list[str], lean_bin: str, timeout_s: int
+) -> dict[str, tuple[str, ...]]:
+    """Run a gate-generated `#print axioms <name>` harness; never trust the file's own output.
+
+    The audited source's own `#print axioms` lines are stripped and output-
+    forging tokens (`#eval`, `IO.println`, ...) are forbidden, so every axiom
+    line in the result is produced by the harness commands appended here.
+    Any forged/duplicate line fails closed in `parse_axiom_report`, and any
+    declared name without a printed axiom line fails closed downstream.
+    """
+    harness_src = _strip_own_axiom_prints(source)
+    extra_cmds = "\n".join("#print axioms " + name for name in names) + "\n"
+    return parse_axiom_report(
+        _run_lean_stdin(
+            harness_src + "\n" + extra_cmds,
+            os.path.dirname(os.path.abspath(path)),
+            lean_bin,
+            timeout_s,
+        )
+    )
+
+
 def _audit_defs_live(
     source: str, path: str, audit_defs: list[str], allowed: frozenset[str], lean_bin: str, timeout_s: int
 ) -> set[str]:
     if not audit_defs:
         return set()
-    extra_cmds = "\n".join("#print axioms " + d for d in audit_defs) + "\n"
-    def_report = parse_axiom_report(
-        _run_lean_stdin(source + "\n" + extra_cmds, os.path.dirname(os.path.abspath(path)), lean_bin, timeout_s)
-    )
+    def_report = _run_axiom_harness(source, path, list(audit_defs), lean_bin, timeout_s)
     def_only = {k: v for k, v in def_report.items() if k in set(audit_defs)}
     missing_defs = sorted(set(audit_defs) - set(def_only))
     if missing_defs:
@@ -1232,7 +1291,19 @@ def gate_m1_live(path: str, profile: str, lean_bin: str, timeout_s: int = 600) -
     if info["examples"] or info["unnamed_instances"] > 0:
         raise GateError("FAIL_UNAUDITABLE_DECL", "example or unnamed instance cannot be axiom-audited")
     theorems = info["theorems"]
-    report = parse_axiom_report(run_lean(path, lean_bin, timeout_s))
+    # Gate-generated harness: append our own `#print axioms <thm>` for every
+    # declared theorem instead of trusting the audited file to print (or
+    # forge) its own axiom lines. `check_axiom_profile` then requires the
+    # printed set to equal the declared set exactly (fail closed otherwise).
+    if theorems:
+        report = _run_axiom_harness(
+            source, path, [t["name"] for t in theorems], lean_bin, timeout_s
+        )
+        missing = sorted({t["name"] for t in theorems} - set(report))
+        if missing:
+            raise GateError("FAIL_MISSING_AXIOM_REPORT", missing[0])
+    else:
+        report = {}
     result = check_axiom_profile(report, theorems, profile, data_types=info["data_types"])
     def_union = _audit_defs_live(source, path, info["audit_defs"], PROFILES[profile], lean_bin, timeout_s)
     result["axiom_union"] = sorted(set(result["axiom_union"]) | def_union)
@@ -1252,13 +1323,16 @@ def audit_lean_spec_module(path: str, profile: str, lean_bin: str | None = None,
         _check_entry_m2(entry, info["data_types"])
     union: set[str] = set()
     if lean_bin is not None:
-        out = run_lean(path, lean_bin, timeout_s)
-        rep = parse_axiom_report(out)
         if info["theorems"]:
+            # Gate-generated harness only; the file's own printed axiom lines
+            # are never trusted (they could be forged via `#eval` output).
+            rep = _run_axiom_harness(
+                source, path, [t["name"] for t in info["theorems"]], lean_bin, timeout_s
+            )
             m1_res = check_axiom_profile(rep, info["theorems"], profile, data_types=info["data_types"])
             union.update(m1_res["axiom_union"])
-        elif rep:
-            union.update(_validate_axioms(rep, PROFILES[profile]))
+        else:
+            run_lean(path, lean_bin, timeout_s)  # elaboration check only; output untrusted/ignored
         union.update(_audit_defs_live(source, path, info["audit_defs"], PROFILES[profile], lean_bin, timeout_s))
     return {"status": "PASS", "defs_audited": len(info["audit_defs"]), "axiom_union": sorted(union)}
 
@@ -1334,7 +1408,15 @@ def check_comparator_manifest(
     declared_theorems: set[str] | None = None,
     lean_dir: str | None = None,
 ) -> dict:
-    """Gate M3: comparator.json hard-error policy + optional semantic Lean module & theorem validation."""
+    """Gate M3: comparator.json hard-error policy + conditional semantic validation.
+
+    Unconditional: hard-error policy, permitted-axiom/profile containment, and
+    theorem-name shape. Conditional (only when the caller opts in): module
+    existence/disjointness and the challenge-import closure run only when
+    `lean_dir` is supplied; theorem coverage only when `declared_theorems` is
+    supplied; the `enable_nanoda` requirement only when `require_nanoda=True`.
+    The result's `semantic_checks` reports which conditional checks ran.
+    """
     if profile not in PROFILES:
         raise GateError("FAIL_UNKNOWN_PROFILE", profile)
     doc = loads_strict(text)
@@ -1398,9 +1480,23 @@ def check_comparator_manifest(
                     imp = cur_toks[idx + 1][1]
                     if imp == chl or imp.startswith(chl + "."):
                         raise GateError("FAIL_CHALLENGE_IMPORTED", imp)
-                    if imp not in visited and imp.split(".", 1)[0] == sol.split(".", 1)[0]:
+                    if imp not in visited:
+                        # Follow ALL transitive local imports present under
+                        # `lean_dir`, whatever their root component: a
+                        # cross-root local module can itself import the
+                        # challenge module. Imports with no file under
+                        # `lean_dir` are external (e.g. Init) unless rooted
+                        # at the solution/challenge root, which must resolve.
+                        try:
+                            imp_path = _resolve_lean_module(lean_dir, imp)
+                        except GateError as exc:
+                            local_roots = {sol.split(".", 1)[0], chl.split(".", 1)[0]}
+                            if exc.code == "FAIL_MISSING_MODULE" and imp.split(".", 1)[0] not in local_roots:
+                                visited.add(imp)
+                                continue
+                            raise
                         visited.add(imp)
-                        queue.append((imp, _resolve_lean_module(lean_dir, imp)))
+                        queue.append((imp, imp_path))
 
     if declared_theorems is not None:
         unknown = sorted(set(names) - declared_theorems)
@@ -1417,4 +1513,9 @@ def check_comparator_manifest(
         "permitted_axioms": sorted(permitted),
         "theorem_names": len(names),
         "nanoda_executed": False,
+        "semantic_checks": {
+            "lean_modules_checked": lean_dir is not None,
+            "theorem_coverage_checked": declared_theorems is not None,
+            "nanoda_required": bool(require_nanoda),
+        },
     }
