@@ -12,8 +12,13 @@ any contribution leaves the workspace the gate requires:
     nothing publicly and any outbound contribution is a leak),
   - independent verification `PASS` on the finding being contributed,
   - Law-4 attribution and scope tags (oracle class plus scope limits),
-  - zero internal identifiers, zero raw host paths, and zero secrets in the
-    outbound title and body.
+  - a contribution URL bound to the originating repository
+    (`https://github.com/<owner>/<repo>/{pull|issues}/<n>`), and
+  - zero internal identifiers, zero methodology codes, zero raw host paths, zero
+    hidden Unicode, and zero secrets in the outbound title, body, scope, and URL.
+
+Unknown record / finding / contribution / waiver fields fail closed, and a
+supplied waiver is validated even on private-origin or non-`PASS` findings.
 
 Coverage is measured, not declared (`R7`): `reciprocity_q = contributed / owed`
 in exact `fractions.Fraction` arithmetic, and the gate fails closed with
@@ -26,6 +31,7 @@ from __future__ import annotations
 
 from fractions import Fraction
 import re
+import unicodedata
 from typing import Any
 
 from aletheia import _strict_zone_b as _zb
@@ -65,18 +71,65 @@ WAIVER_CODES = frozenset({
     "ALREADY_FIXED_UPSTREAM",
 })
 _VERIFICATION_PASS = "PASS"
-_REPO_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\Z")
-_HTTPS_URL_RE = re.compile(r"https://\S+\Z")
-
-# Outbound hygiene: raw host paths, internal track / experiment identifiers, secrets.
-_HOST_PATH_RES = (
-    ("HOST_PATH_LEAK", re.compile(r"(?<![\w.])/(?:home|Users|root)/[^\s/]+")),
-    ("HOST_PATH_LEAK", re.compile(r"\b[A-Za-z]:\\(?:Users|Documents and Settings)\\", re.IGNORECASE)),
-    ("HOST_PATH_LEAK", re.compile(r"(?<![\w$])~/[^\s]")),
+_OWNER = r"[A-Za-z0-9][A-Za-z0-9-]*"
+_REPO = r"[A-Za-z0-9._-]+"
+_REPO_SLUG_RE = re.compile(rf"({_OWNER})/({_REPO})\Z")
+# Contribution URLs are bound to the originating repository on github.com:
+# `https://github.com/<owner>/<repo>/{pull|issues}/<n>[#anchor]`, ASCII only, no
+# userinfo, port, query, percent-escapes, backslashes, or dot segments.
+_CONTRIB_URL_RE = re.compile(
+    rf"https://github\.com/({_OWNER})/({_REPO})/(pull|issues)/([1-9][0-9]*)(?:#[A-Za-z0-9_-]+)?\Z"
 )
+# Waiver evidence (archive notice, closed-contributions policy, upstream fix) must
+# also live under the originating repository: `https://github.com/<owner>/<repo>[/seg...]`.
+_WAIVER_URL_RE = re.compile(
+    rf"https://github\.com/({_OWNER})/({_REPO})((?:/[A-Za-z0-9._-]+)*)/?(?:#[A-Za-z0-9_-]+)?\Z"
+)
+_URL_KIND_FOR_TYPE = {"pull_request": "pull", "issue": "issues"}
+
+_RECORD_KEYS = frozenset({"origin_repo", "is_private", "findings"})
+_FINDING_KEYS = frozenset({"id", "kind", "verification", "contribution", "waiver"})
+_CONTRIBUTION_KEYS = frozenset({
+    "type",
+    "target_repo",
+    "url",
+    "follows_contributing",
+    "license_compatible",
+    "law4_attribution",
+    "oracle_class",
+    "scope_limits",
+    "title",
+    "body",
+})
+_WAIVER_KEYS = frozenset({"code", "evidence_url", "reason"})
+
+# Outbound hygiene. Text is NFKC-normalised and stripped of hidden format
+# characters (zero-width, bidi controls, soft hyphen, ...) before matching, so
+# full-width, zero-width-split, and case / separator variants cannot slip past.
+_I = re.IGNORECASE
+_SEP = r"[\s_.:-]*"
+_NB = r"(?<![A-Za-z0-9])"
+_HOST_PATH_RES = (
+    ("HOST_PATH_LEAK", re.compile(r"(?<![\w.\-/])/(?:home|users|root)/[^\s/]+", _I)),
+    ("HOST_PATH_LEAK", re.compile(r"(?<![\w.\-/])/(?:var/folders|private/var|mnt/[a-z]/users)/[^\s]", _I)),
+    ("HOST_PATH_LEAK", re.compile(r"\b[a-z]:[\\/]+(?:users|documents and settings)[\\/]", _I)),
+    ("HOST_PATH_LEAK", re.compile(r"\\\\[A-Za-z0-9.-]+\\[^\s\\]+")),
+    ("HOST_PATH_LEAK", re.compile(r"(?<![\w$.])~[\\/][^\s]")),
+    ("HOST_PATH_LEAK", re.compile(r"\bfile:/{2,3}[^\s]", _I)),
+)
+# Private / internal tracking identifiers of the excavating workspace.
 _INTERNAL_ID_RES = (
-    ("INTERNAL_ID_LEAK", re.compile(r"\bTrack\s+S\d+")),
-    ("INTERNAL_ID_LEAK", re.compile(r"\bEXP[-_][A-Za-z]*\d")),
+    ("INTERNAL_ID_LEAK", re.compile(_NB + r"track" + _SEP + r"s[0-9]+", _I)),
+    ("INTERNAL_ID_LEAK", re.compile(_NB + r"exp[\s_.:-]+[a-z]{0,3}[0-9]+", _I)),
+    ("INTERNAL_ID_LEAK", re.compile(_NB + r"kg" + _SEP + r"[0-9]+", _I)),
+    ("INTERNAL_ID_LEAK", re.compile(_NB + r"audit[\s_.:#-]*[0-9]+", _I)),
+    ("INTERNAL_ID_LEAK", re.compile(r"(?<![A-Za-z&#])#45[0-9]{2}(?![0-9])")),
+)
+# Published framework identifiers (`CS-nn`, `SOP-nn`) are public inside this
+# repository's own spec and modules, but are methodology jargon in a third-party
+# upstream payload; they are blocked unless `allow_framework_ids=True`.
+_METHODOLOGY_ID_RES = (
+    ("METHODOLOGY_ID_LEAK", re.compile(_NB + r"(?:cs|sop)" + _SEP + r"[0-9]+(?![0-9])", _I)),
 )
 _SECRET_RES = (
     ("SECRET_LEAK", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}")),
@@ -84,9 +137,19 @@ _SECRET_RES = (
     ("SECRET_LEAK", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("SECRET_LEAK", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")),
     ("SECRET_LEAK", re.compile(r"\bhf_[A-Za-z0-9]{20,}")),
-    ("SECRET_LEAK", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("SECRET_LEAK", re.compile(r"\bAIza[0-9A-Za-z_-]{35}")),
+    ("SECRET_LEAK", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("SECRET_LEAK", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.")),
+    ("SECRET_LEAK", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", _I)),
+    ("SECRET_LEAK", re.compile(r"\bbearer\s+[A-Za-z0-9._~+/-]{16,}", _I)),
+    (
+        "SECRET_LEAK",
+        re.compile(r"\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd)[\"']?\s*[:=]\s*[\"']?[^\s\"']{8,}", _I),
+    ),
 )
 _HYGIENE_RES = _HOST_PATH_RES + _INTERNAL_ID_RES + _SECRET_RES
+_HIDDEN_CATEGORIES = frozenset({"Cf", "Co", "Cs"})
+_ALLOWED_CONTROLS = frozenset({"\t", "\n", "\r"})
 
 
 class UpstreamReciprocityError(ValueError):
@@ -128,28 +191,95 @@ def _to_unit_fraction(val: Any, label: str) -> Fraction:
     return q
 
 
-def scan_outbound_hygiene(text: Any, label: str = "text") -> list[str]:
-    """Return sorted unique leak codes found in outbound `text` (empty list means clean)."""
+def _require_known_keys(obj: dict, allowed: frozenset, label: str) -> None:
+    extra = sorted(str(k) for k in obj if k not in allowed)
+    _require(len(extra) == 0, "UNKNOWN_FIELD", f"{label} has unknown fields: {extra}")
+
+
+def _normalize_outbound(text: str) -> tuple[str, bool]:
+    """NFKC-normalise and strip hidden code points; report whether any were present."""
+    norm = unicodedata.normalize("NFKC", text)
+    kept: list[str] = []
+    hidden = False
+    for ch in norm:
+        cat = unicodedata.category(ch)
+        if cat in _HIDDEN_CATEGORIES or (cat == "Cc" and ch not in _ALLOWED_CONTROLS):
+            hidden = True
+        else:
+            kept.append(ch)
+    return "".join(kept), hidden
+
+
+def scan_outbound_hygiene(text: Any, label: str = "text", *, allow_framework_ids: bool = False) -> list[str]:
+    """
+    Return sorted unique leak codes found in outbound `text` (empty list means clean).
+
+    Always blocked: raw host paths (`HOST_PATH_LEAK`), private tracking identifiers
+    (`INTERNAL_ID_LEAK`), credential-shaped strings (`SECRET_LEAK`), and hidden
+    format / control code points (`HIDDEN_UNICODE_LEAK`). Published framework
+    identifiers (`CS-nn`, `SOP-nn`) raise `METHODOLOGY_ID_LEAK` unless
+    `allow_framework_ids=True`; third-party upstream payloads never set it.
+    """
     _require(type(text) is str, "INVALID_STR", f"{label} must be str")
+    allow = _require_exact_bool(allow_framework_ids, "allow_framework_ids")
+    norm, hidden = _normalize_outbound(text)
     codes: set[str] = set()
-    for code, pattern in _HYGIENE_RES:
-        if pattern.search(text) is not None:
+    if hidden:
+        codes.add("HIDDEN_UNICODE_LEAK")
+    patterns = _HYGIENE_RES if allow else _HYGIENE_RES + _METHODOLOGY_ID_RES
+    for code, pattern in patterns:
+        if pattern.search(norm) is not None:
             codes.add(code)
     return sorted(codes)
 
 
-def _check_contribution(contrib: Any, origin_repo: str, label: str) -> str:
+def _require_clean(text: str, label: str) -> None:
+    leaks = scan_outbound_hygiene(text, label)
+    _require(len(leaks) == 0, leaks[0] if leaks else "OUTBOUND_LEAK", f"{label} outbound text leaks: {leaks}")
+
+
+def _same_repo(owner: str, repo: str, origin_owner: str, origin_name: str) -> bool:
+    return owner.lower() == origin_owner.lower() and repo.lower() == origin_name.lower()
+
+
+def _check_waiver(waiver: Any, origin_owner: str, origin_name: str, label: str) -> None:
+    _require(type(waiver) is dict, "INVALID_WAIVER", f"{label} must be a dict")
+    _require_known_keys(waiver, _WAIVER_KEYS, label)
+    wcode = _require_nonempty_str(waiver.get("code"), f"{label}.code")
+    _require(wcode in WAIVER_CODES, "INVALID_WAIVER_CODE", f"{label}.code invalid: {wcode!r}")
+    wurl = _require_nonempty_str(waiver.get("evidence_url"), f"{label}.evidence_url")
+    m = _WAIVER_URL_RE.match(wurl)
+    _require(m is not None, "INVALID_WAIVER_EVIDENCE", f"{label}.evidence_url must be an https github.com URL")
+    _require(
+        _same_repo(m.group(1), m.group(2), origin_owner, origin_name),
+        "WAIVER_EVIDENCE_REPO_MISMATCH",
+        f"{label}.evidence_url is not under the originating repository",
+    )
+    _require(".." not in m.group(3).split("/"), "INVALID_WAIVER_EVIDENCE", f"{label}.evidence_url has dot segments")
+    reason = _require_nonempty_str(waiver.get("reason"), f"{label}.reason")
+    _require_clean(wurl + "\n" + reason, label)
+
+
+def _check_contribution(contrib: Any, origin_owner: str, origin_name: str, label: str) -> str:
     _require(type(contrib) is dict, "INVALID_CONTRIBUTION", f"{label} must be a dict")
+    _require_known_keys(contrib, _CONTRIBUTION_KEYS, label)
     ctype = _require_nonempty_str(contrib.get("type"), f"{label}.type")
     _require(ctype in CONTRIBUTION_TYPES, "INVALID_CONTRIBUTION_TYPE", f"{label}.type invalid: {ctype!r}")
     target = _require_nonempty_str(contrib.get("target_repo"), f"{label}.target_repo")
     _require(
-        target.lower() == origin_repo.lower(),
+        target.lower() == f"{origin_owner}/{origin_name}".lower(),
         "WRONG_UPSTREAM_TARGET",
-        f"{label}.target_repo {target!r} is not the originating repository {origin_repo!r}",
+        f"{label}.target_repo {target!r} is not the originating repository",
     )
     url = _require_nonempty_str(contrib.get("url"), f"{label}.url")
-    _require(_HTTPS_URL_RE.match(url) is not None, "INVALID_CONTRIBUTION_URL", f"{label}.url must be an https URL")
+    m = _CONTRIB_URL_RE.match(url)
+    _require(m is not None, "INVALID_CONTRIBUTION_URL", f"{label}.url must be https://github.com/<owner>/<repo>/(pull|issues)/<n>")
+    _require(
+        _same_repo(m.group(1), m.group(2), origin_owner, origin_name),
+        "CONTRIBUTION_URL_REPO_MISMATCH",
+        f"{label}.url is not in the originating repository",
+    )
+    _require(m.group(3) == _URL_KIND_FOR_TYPE[ctype], "CONTRIBUTION_URL_TYPE_MISMATCH", f"{label}.url kind does not match type {ctype!r}")
     for flag, code in (
         ("follows_contributing", "CONTRIBUTING_MISMATCH"),
         ("license_compatible", "LICENSE_INCOMPATIBLE"),
@@ -165,8 +295,7 @@ def _check_contribution(contrib: Any, origin_repo: str, label: str) -> str:
         _require_nonempty_str(item, f"{label}.scope_limits[{sidx}]")
     title = _require_nonempty_str(contrib.get("title"), f"{label}.title")
     body = _require_nonempty_str(contrib.get("body"), f"{label}.body")
-    leaks = scan_outbound_hygiene(title + "\n" + body + "\n" + "\n".join(scope), label)
-    _require(len(leaks) == 0, leaks[0] if leaks else "OUTBOUND_LEAK", f"{label} outbound text leaks: {leaks}")
+    _require_clean("\n".join([title, body, url] + scope), label)
     return ctype
 
 
@@ -182,6 +311,7 @@ def evaluate_upstream_reciprocity(
       - `origin_repo`: `owner/name` slug of the excavated originating repository
       - `is_private`: exact bool, must be checked before any contribution
       - `findings`: list of `{id, kind, verification, contribution?, waiver?}`
+        (`waiver` = `{code, evidence_url, reason}`); unknown fields fail closed
 
     A finding is *owed* upstream when its independent `verification` is `PASS` and it
     carries no structural `waiver`. Every contribution must target the originating
@@ -189,10 +319,17 @@ def evaluate_upstream_reciprocity(
     scope, and leak no host paths, internal identifiers, or secrets.
     """
     _require(type(record) is dict, "INVALID_RECORD_TYPE", "record must be a dict")
+    _require_known_keys(record, _RECORD_KEYS, "record")
     min_q = _to_unit_fraction(min_reciprocity_q, "min_reciprocity_q")
 
     origin = _require_nonempty_str(record.get("origin_repo"), "origin_repo")
-    _require(_REPO_SLUG_RE.match(origin) is not None, "INVALID_ORIGIN_REPO", f"origin_repo must be 'owner/name': {origin!r}")
+    om = _REPO_SLUG_RE.match(origin)
+    _require(
+        om is not None and om.group(2) not in (".", ".."),
+        "INVALID_ORIGIN_REPO",
+        f"origin_repo must be 'owner/name': {origin!r}",
+    )
+    origin_owner, origin_name = om.group(1), om.group(2)
     _require("is_private" in record, "MISSING_PRIVACY_CHECK", "is_private must be verified before contributing")
     is_private = _require_exact_bool(record["is_private"], "is_private")
     findings = record.get("findings")
@@ -208,6 +345,7 @@ def evaluate_upstream_reciprocity(
     for idx, finding in enumerate(findings):
         label = f"findings[{idx}]"
         _require(type(finding) is dict, "INVALID_FINDING", f"{label} must be a dict")
+        _require_known_keys(finding, _FINDING_KEYS, label)
         fid = _require_nonempty_str(finding.get("id"), f"{label}.id")
         _require(fid not in ids, "DUPLICATE_FINDING", f"duplicate finding id {fid!r}")
         ids.add(fid)
@@ -217,6 +355,10 @@ def evaluate_upstream_reciprocity(
         has_contrib = "contribution" in finding
         has_waiver = "waiver" in finding
         _require(not (has_contrib and has_waiver), "CONTRIBUTION_WAIVER_CONFLICT", f"{label} has both contribution and waiver")
+        # A supplied waiver is validated on every branch (private origin, non-PASS
+        # verification, owed) before any branch can skip it.
+        if has_waiver:
+            _check_waiver(finding["waiver"], origin_owner, origin_name, f"{label}.waiver")
 
         if is_private:
             _require(not has_contrib, "PRIVATE_ORIGIN_CONTRIBUTION", f"{label}: origin is private; outbound contribution forbidden")
@@ -226,17 +368,11 @@ def evaluate_upstream_reciprocity(
             pending += 1
             continue
         if has_waiver:
-            waiver = finding["waiver"]
-            _require(type(waiver) is dict, "INVALID_WAIVER", f"{label}.waiver must be a dict")
-            wcode = _require_nonempty_str(waiver.get("code"), f"{label}.waiver.code")
-            _require(wcode in WAIVER_CODES, "INVALID_WAIVER_CODE", f"{label}.waiver.code invalid: {wcode!r}")
-            wurl = _require_nonempty_str(waiver.get("evidence_url"), f"{label}.waiver.evidence_url")
-            _require(_HTTPS_URL_RE.match(wurl) is not None, "INVALID_WAIVER_EVIDENCE", f"{label}.waiver.evidence_url must be https")
             waived += 1
             continue
         owed += 1
         if has_contrib:
-            by_type[_check_contribution(finding["contribution"], origin, f"{label}.contribution")] += 1
+            by_type[_check_contribution(finding["contribution"], origin_owner, origin_name, f"{label}.contribution")] += 1
             contributed += 1
         else:
             gaps.append(fid)

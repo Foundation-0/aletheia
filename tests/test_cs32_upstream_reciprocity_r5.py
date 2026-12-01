@@ -36,7 +36,7 @@ def _contribution(ctype: str = "pull_request") -> dict:
     return {
         "type": ctype,
         "target_repo": "Example-Org/origin-repo",
-        "url": "https://example.invalid/Example-Org/origin-repo/pull/1",
+        "url": "https://github.com/Example-Org/origin-repo/" + ("pull" if ctype == "pull_request" else "issues") + "/1",
         "follows_contributing": True,
         "license_compatible": True,
         "law4_attribution": True,
@@ -44,6 +44,14 @@ def _contribution(ctype: str = "pull_request") -> dict:
         "scope_limits": ["uncompiled_source", "Draft PR"],
         "title": "Fix off-by-one in boundary lemma premise",
         "body": "Counterexample n=3 and the repaired premise, checked with exact Fraction arithmetic.",
+    }
+
+
+def _waiver() -> dict:
+    return {
+        "code": "ALREADY_FIXED_UPSTREAM",
+        "evidence_url": "https://github.com/Example-Org/origin-repo/commit/abc123",
+        "reason": "The upstream maintainers fixed the premise in a later commit.",
     }
 
 
@@ -59,7 +67,7 @@ def _valid_record() -> dict:
                 "id": "f4",
                 "kind": "stub_catch",
                 "verification": "PASS",
-                "waiver": {"code": "ALREADY_FIXED_UPSTREAM", "evidence_url": "https://example.invalid/commit/abc"},
+                "waiver": _waiver(),
             },
         ],
     }
@@ -122,7 +130,7 @@ class TestCS32UpstreamReciprocity(unittest.TestCase):
     def test_04_contribution_target_law4_and_upstream_norms(self) -> None:
         cases = [
             ("target_repo", "Someone-Else/fork", "WRONG_UPSTREAM_TARGET"),
-            ("url", "http://example.invalid/pr/1", "INVALID_CONTRIBUTION_URL"),
+            ("url", "http://github.com/Example-Org/origin-repo/pull/1", "INVALID_CONTRIBUTION_URL"),
             ("type", "email", "INVALID_CONTRIBUTION_TYPE"),
             ("follows_contributing", False, "CONTRIBUTING_MISMATCH"),
             ("license_compatible", False, "LICENSE_INCOMPATIBLE"),
@@ -182,7 +190,7 @@ class TestCS32UpstreamReciprocity(unittest.TestCase):
             (lambda r: r["findings"].append(copy.deepcopy(r["findings"][0])), "DUPLICATE_FINDING"),
             (lambda r: r["findings"][0].update(kind="opinion"), "INVALID_FINDING_KIND"),
             (lambda r: r["findings"].append("x"), "INVALID_FINDING"),
-            (lambda r: r["findings"][0].update(waiver={"code": "UPSTREAM_ARCHIVED"}), "CONTRIBUTION_WAIVER_CONFLICT"),
+            (lambda r: r["findings"][0].update(waiver=_waiver()), "CONTRIBUTION_WAIVER_CONFLICT"),
             (lambda r: r["findings"][3]["waiver"].update(code="TOO_BUSY"), "INVALID_WAIVER_CODE"),
             (lambda r: r["findings"][3]["waiver"].update(evidence_url="ftp://x"), "INVALID_WAIVER_EVIDENCE"),
             (lambda r: r["findings"][3].update(waiver="archived"), "INVALID_WAIVER"),
@@ -209,6 +217,164 @@ class TestCS32UpstreamReciprocity(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "JSON_DUPLICATE_KEY")
             with self.assertRaises(ur.UpstreamReciprocityError):
                 ur.evaluate_upstream_reciprocity_file(Path(td))
+
+    def test_08_internal_id_case_separator_and_hidden_unicode_variants(self) -> None:
+        zw = "\u200b"
+        variants = [
+            "tr" + "ack_s" + "1",
+            "TRACK-S" + "3",
+            "Tr" + zw + "ack S" + "4",
+            "e" + "xp-q" + "1",
+            "Ex" + "p_Q" + "1",
+            "k" + "g_" + "1",
+            "K" + "G-" + "22",
+            "au" + "dit " + "99",
+            "AUD" + "IT-" + "7",
+            "board #" + "45" + "12",
+            "\uff34\uff52\uff41\uff43\uff4b S" + "5",  # full-width, NFKC-folded
+        ]
+        for v in variants:
+            with self.subTest(v=v):
+                self.assertIn("INTERNAL_ID_LEAK", ur.scan_outbound_hygiene("see " + v + " here"))
+        self.assertEqual(ur.scan_outbound_hygiene("Tr" + zw + "ack"), ["HIDDEN_UNICODE_LEAK"])
+        self.assertEqual(ur.scan_outbound_hygiene("bidi \u202e x"), ["HIDDEN_UNICODE_LEAK"])
+        self.assertEqual(ur.scan_outbound_hygiene("ctl \x07 x"), ["HIDDEN_UNICODE_LEAK"])
+        self.assertEqual(ur.scan_outbound_hygiene("tab\tnew\nline\r"), [])
+        for clean in ("soundtrack s", "expected 3 values", "issue #4", "issue #451", "issue #45123", "a&#4512;"):
+            with self.subTest(clean=clean):
+                self.assertEqual(ur.scan_outbound_hygiene(clean), [])
+
+    def test_09_methodology_ids_blocked_for_third_party_payloads(self) -> None:
+        for v in ("C" + "S-32", "s" + "op_23", "S" + "OP " + "1", "c" + "s32"):
+            with self.subTest(v=v):
+                self.assertEqual(ur.scan_outbound_hygiene("per " + v), ["METHODOLOGY_ID_LEAK"])
+                self.assertEqual(ur.scan_outbound_hygiene("per " + v, allow_framework_ids=True), [])
+        with self.assertRaises(ur.UpstreamReciprocityError) as ctx:
+            ur.scan_outbound_hygiene("x", allow_framework_ids=1)
+        self.assertEqual(ctx.exception.code, "INVALID_BOOL")
+        self.assertEqual(ur.scan_outbound_hygiene("docs 32 and pcs-1"), [])
+        rec = _valid_record()
+        rec["findings"][0]["contribution"]["body"] += " per S" + "OP-23"
+        self._assert_err("METHODOLOGY_ID_LEAK", rec)
+
+    def test_10_secret_and_host_path_classes(self) -> None:
+        secrets = [
+            "gh" + "o_" + "B2" * 12,
+            "github" + "_pat_" + "C3" * 12,
+            "AK" + "IA" + "ABCDEFGHIJKLMNOP",
+            "s" + "k-" + "proj" + "Z9" * 12,
+            "h" + "f_" + "Q1" * 12,
+            "AI" + "za" + "x" * 35,
+            "xo" + "xb-" + "1234567890ab",
+            "ey" + "Jabcdefghij.ey" + "Jabcdefghij.sig",
+            "-----BEGIN RSA PRIV" + "ATE KEY-----",
+            "Authorization: Bea" + "rer " + "abcdefghijklmnop1234",
+            "api" + "_key = " + "abcd1234efgh",
+            "pass" + "word: " + "hunter2hunter2",
+        ]
+        for v in secrets:
+            with self.subTest(v=v):
+                self.assertEqual(ur.scan_outbound_hygiene(v), ["SECRET_LEAK"])
+        paths = [
+            "/" + "Users/someone/x",
+            "/" + "root/x",
+            "C:" + "\\Users\\someone",
+            "c:/" + "users/someone",
+            "\\\\" + "fileserver\\share",
+            "~" + "/notes.md",
+            "fi" + "le:///etc/x",
+            "/" + "var/folders/ab/x",
+            "/" + "mnt/c/" + "Us" + "ers/someone",
+        ]
+        for v in paths:
+            with self.subTest(v=v):
+                self.assertEqual(ur.scan_outbound_hygiene("at " + v), ["HOST_PATH_LEAK"])
+        for clean in ("https://github.com/" + "us" + "ers/x", "a-/" + "ho" + "me/x", "x.~/y", "token: short", "bearer token"):
+            with self.subTest(clean=clean):
+                self.assertEqual(ur.scan_outbound_hygiene(clean), [])
+
+    def test_11_waiver_validated_on_private_and_non_pass_findings(self) -> None:
+        bad_waivers = [
+            ("archived", "INVALID_WAIVER"),
+            ({"code": "TOO_BUSY", "evidence_url": _waiver()["evidence_url"], "reason": "r"}, "INVALID_WAIVER_CODE"),
+            ({"code": "UPSTREAM_ARCHIVED", "evidence_url": "ftp://x", "reason": "r"}, "INVALID_WAIVER_EVIDENCE"),
+            ({"code": "UPSTREAM_ARCHIVED", "evidence_url": _waiver()["evidence_url"]}, "INVALID_STR"),
+            (dict(_waiver(), extra=1), "UNKNOWN_FIELD"),
+            (dict(_waiver(), reason="see " + "/" + "home/someone"), "HOST_PATH_LEAK"),
+        ]
+        for private, verdict in ((True, "PASS"), (False, "PENDING"), (False, "PASS")):
+            for waiver, code in bad_waivers:
+                rec = _valid_record()
+                rec["is_private"] = private
+                for f in rec["findings"]:
+                    f.pop("contribution", None)
+                rec["findings"][3]["verification"] = verdict
+                rec["findings"][3]["waiver"] = copy.deepcopy(waiver)
+                with self.subTest(private=private, verdict=verdict, code=code):
+                    self._assert_err(code, rec)
+        rec = _valid_record()
+        rec["findings"][2]["waiver"] = _waiver()
+        res = ur.evaluate_upstream_reciprocity(rec)
+        self.assertEqual((res["pending_verification"], res["waived"]), (1, 1))
+
+    def test_12_urls_bound_to_origin_repository(self) -> None:
+        base = "https://github.com/Example-Org/origin-repo"
+        bad_contrib = [
+            ("https://github.com/Someone-Else/origin-repo/pull/1", "CONTRIBUTION_URL_REPO_MISMATCH"),
+            ("https://github.com/Example-Org/fork-repo/pull/1", "CONTRIBUTION_URL_REPO_MISMATCH"),
+            (base + "/issues/1", "CONTRIBUTION_URL_TYPE_MISMATCH"),
+            ("https://gitlab.com/Example-Org/origin-repo/pull/1", "INVALID_CONTRIBUTION_URL"),
+            ("https://github.com.evil.example/Example-Org/origin-repo/pull/1", "INVALID_CONTRIBUTION_URL"),
+            ("https://user@github.com/Example-Org/origin-repo/pull/1", "INVALID_CONTRIBUTION_URL"),
+            (base + "/pull/1/../../../x/y/pull/1", "INVALID_CONTRIBUTION_URL"),
+            (base + "/pull/0", "INVALID_CONTRIBUTION_URL"),
+            (base + "/pull/1?x=1", "INVALID_CONTRIBUTION_URL"),
+            (base + "/pull/%31", "INVALID_CONTRIBUTION_URL"),
+            (base + "/pull/1\n", "INVALID_CONTRIBUTION_URL"),
+            (base + "/pull/1#" + "45" + "12", "INTERNAL_ID_LEAK"),
+        ]
+        for url, code in bad_contrib:
+            rec = _valid_record()
+            rec["findings"][0]["contribution"]["url"] = url
+            with self.subTest(url=url):
+                self._assert_err(code, rec)
+        rec = _valid_record()
+        rec["findings"][0]["contribution"]["url"] = "https://github.com/example-org/ORIGIN-REPO/pull/7#discussion"
+        self.assertTrue(ur.evaluate_upstream_reciprocity(rec)["passed"])
+        bad_waiver = [
+            ("https://github.com/Someone-Else/origin-repo/commit/abc", "WAIVER_EVIDENCE_REPO_MISMATCH"),
+            ("https://github.com/Example-Org/other/issues/2", "WAIVER_EVIDENCE_REPO_MISMATCH"),
+            (base + "/../../Someone-Else/x", "INVALID_WAIVER_EVIDENCE"),
+            ("https://example.invalid/Example-Org/origin-repo", "INVALID_WAIVER_EVIDENCE"),
+            ("http://github.com/Example-Org/origin-repo", "INVALID_WAIVER_EVIDENCE"),
+        ]
+        for url, code in bad_waiver:
+            rec = _valid_record()
+            rec["findings"][3]["waiver"]["evidence_url"] = url
+            with self.subTest(waiver_url=url):
+                self._assert_err(code, rec)
+        for ok in (base, base + "/", base + "/blob/main/CONTRIBUTING.md", base + "/issues/3#top"):
+            rec = _valid_record()
+            rec["findings"][3]["waiver"]["evidence_url"] = ok
+            with self.subTest(ok=ok):
+                self.assertTrue(ur.evaluate_upstream_reciprocity(rec)["passed"])
+        for origin in ("Example-Org/..", "Example-Org/.", "-bad/x", "a/b/c"):
+            rec = _valid_record()
+            rec["origin_repo"] = origin
+            with self.subTest(origin=origin):
+                self._assert_err("INVALID_ORIGIN_REPO", rec)
+
+    def test_13_unknown_extra_fields_fail_closed(self) -> None:
+        for mutate in (
+            lambda r: r.update(note="x"),
+            lambda r: r["findings"][0].update(note="x"),
+            lambda r: r["findings"][0]["contribution"].update(labels=["x"]),
+            lambda r: r["findings"][3]["waiver"].update(approved_by="x"),
+        ):
+            rec = _valid_record()
+            mutate(rec)
+            with self.subTest():
+                self._assert_err("UNKNOWN_FIELD", rec)
 
 
 if __name__ == "__main__":
