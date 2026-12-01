@@ -335,5 +335,84 @@ class TestCrossModelReview141(unittest.TestCase):
         self.assertIn("num_bits=", ctx.exception.detail)
 
 
+class TestR5Review141R2(unittest.TestCase):
+    def test_r5_ldlt_float_bool_str_entries_rejected(self) -> None:
+        for bad_d, bad_l in (
+            ([0.5, Fraction(1)], [Fraction(0)]),
+            ([Fraction(1), True], [Fraction(0)]),
+            ([Fraction(1), Fraction(1)], [0.25]),
+            ([Fraction(1), Fraction(1)], ["1/2"]),
+            (["2", Fraction(1)], [Fraction(0)]),
+        ):
+            with self.assertRaises(core.CertError) as ctx:
+                core.verify_ldlt_block(2, 1, [1, 0, 1], bad_d, bad_l, "bad_type")
+            self.assertEqual(ctx.exception.code, "FAIL_NOT_FRACTION")
+        # Exact ints are accepted as exact rationals.
+        core.verify_ldlt_block(2, 1, [1, 0, 1], [1, 1], [0], "int_ok")
+        self.assertEqual(core.require_fraction(3, "x"), Fraction(3))
+        with self.assertRaises(core.CertError) as ctx:
+            core.require_fraction(1.0, "x")
+        self.assertEqual(ctx.exception.code, "FAIL_NOT_FRACTION")
+        with self.assertRaises(core.CertError) as ctx:
+            core.require_fraction(False, "x")
+        self.assertEqual(ctx.exception.code, "FAIL_NOT_FRACTION")
+
+    def test_r5_scope_discloses_block_sdp_gap_only_and_block_weights_binding(self) -> None:
+        toks = _make_valid_dual_tokens()
+        res = core.verify_ramsey_dual_tokens(toks)
+        self.assertEqual(res["scope"], "psd_blocks_and_farkas_gap_only")
+        self.assertEqual(res["block_sdp_sum_binding_verified"], False)
+        self.assertEqual(res["block_weighted_trace"], None)
+        # blk_dd: Z=[[4,2],[2,5]]/1 trace 9; blk_ldlt: Z=[[4,2],[2,6]]/2 trace 5
+        self.assertEqual(res["block_traces"], {"blk_dd": Fraction(9), "blk_ldlt": Fraction(5)})
+        weighted = toks + [
+            "BLOCK_WEIGHTS", "2",
+            "blk_dd", "1", "2", "9", "2",
+            "blk_ldlt", "2", "1", "10", "1",
+        ]
+        wres = core.verify_ramsey_dual_tokens(weighted)
+        self.assertEqual(wres["block_sdp_sum_binding_verified"], True)
+        self.assertEqual(wres["block_weighted_trace"], Fraction(29, 2))
+        # Tampered claimed inner product fails closed.
+        bad = list(weighted)
+        bad[-2] = "11"
+        with self.assertRaises(core.CertError) as ctx:
+            core.verify_ramsey_dual_tokens(bad)
+        self.assertEqual(ctx.exception.code, "FAIL_BLOCK_WEIGHT_BINDING")
+        # Weight for an unknown block / incomplete coverage fails closed.
+        unknown = toks + ["BLOCK_WEIGHTS", "1", "nope", "1", "1", "0", "1"]
+        with self.assertRaises(core.CertError) as ctx:
+            core.verify_ramsey_dual_tokens(unknown)
+        self.assertEqual(ctx.exception.code, "FAIL_BLOCK_WEIGHT_BINDING")
+        partial = toks + ["BLOCK_WEIGHTS", "1", "blk_dd", "1", "1", "9", "1"]
+        with self.assertRaises(core.CertError) as ctx:
+            core.verify_ramsey_dual_tokens(partial)
+        self.assertEqual(ctx.exception.code, "FAIL_BLOCK_WEIGHT_BINDING")
+
+    def test_r5_nonstring_and_oversized_tokens_rejected(self) -> None:
+        toks = _make_valid_dual_tokens()
+        for pos, bad_tok, code in (
+            (1, 123, "FAIL_BAD_TOKEN"),          # thm_id non-str (upfront scan)
+            (1, "x" * 257, "FAIL_BAD_IDENTIFIER"),
+            (1, "x" * 4097, "FAIL_BAD_TOKEN"),
+            (45, None, "FAIL_BAD_TOKEN"),        # bname non-str
+            (45, "b" * 257, "FAIL_BAD_IDENTIFIER"),
+            (2, 2, "FAIL_BAD_TOKEN"),            # numeric token non-str
+            (2, "1" * 4097, "FAIL_BAD_TOKEN"),   # numeric token oversized
+        ):
+            bad = list(toks)
+            bad[pos] = bad_tok
+            with self.assertRaises(core.CertError) as ctx:
+                core.verify_ramsey_dual_tokens(bad)
+            self.assertEqual(ctx.exception.code, code)
+            self.assertLessEqual(len(ctx.exception.detail), 128)
+        with self.assertRaises(core.CertError) as ctx:
+            core.verify_ramsey_dual_tokens("RAMSEY_DUAL_V1")
+        self.assertEqual(ctx.exception.code, "FAIL_BAD_TOKEN")
+        with self.assertRaises(core.CertError) as ctx:
+            core.parse_canonical_int(7)
+        self.assertEqual(ctx.exception.code, "FAIL_BAD_TOKEN")
+
+
 if __name__ == "__main__":
     unittest.main()

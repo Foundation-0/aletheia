@@ -11,6 +11,8 @@ import re
 _RE_INT = re.compile(r"0|-?[1-9][0-9]*")
 _RE_NAT = re.compile(r"0|[1-9][0-9]*")
 _MAX_INT_DIGITS = 4096
+MAX_TOKEN_LEN = 4096
+MAX_IDENTIFIER_LEN = 256
 MAX_CHOLESKY_BITS = 1024
 _SAFE_INT_BITS = 3320  # ~1000 decimal digits; safely below the 4300-digit int-to-str limit
 
@@ -48,8 +50,37 @@ def require_int(val: object, label: str) -> int:
     return val
 
 
+def require_fraction(val: object, label: str) -> Fraction:
+    """Require an exact Fraction or exact int (rejecting bool, float, str fail-closed)."""
+    if isinstance(val, Fraction):
+        return val
+    if type(val) is int:
+        return Fraction(val)
+    raise CertError("FAIL_NOT_FRACTION", label)
+
+
+def _require_token_str(tok: object, label: str) -> str:
+    """Require a bounded `str` token; never echo unbounded/non-str input into errors."""
+    if not isinstance(tok, str):
+        raise CertError("FAIL_BAD_TOKEN", label + ":not_str")
+    if len(tok) > MAX_TOKEN_LEN:
+        raise CertError("FAIL_BAD_TOKEN", label + ":too_long")
+    return tok
+
+
+def _require_identifier(tok: object, label: str) -> str:
+    """Require a bounded identifier token (`str`, non-empty, <= 256 chars)."""
+    if not isinstance(tok, str):
+        raise CertError("FAIL_BAD_IDENTIFIER", label + ":not_str")
+    if not tok or len(tok) > MAX_IDENTIFIER_LEN:
+        raise CertError("FAIL_BAD_IDENTIFIER", label + ":bad_length")
+    return tok
+
+
 def parse_canonical_int(tok: str) -> int:
     """Parse canonical integer token with digit-length bound."""
+    if not isinstance(tok, str):
+        raise CertError("FAIL_BAD_TOKEN", "int_token:not_str")
     if len(tok) > _MAX_INT_DIGITS or _RE_INT.fullmatch(tok) is None:
         raise CertError("FAIL_BAD_INT_TOKEN", tok[:64])
     return int(tok)
@@ -57,6 +88,8 @@ def parse_canonical_int(tok: str) -> int:
 
 def parse_canonical_nat(tok: str) -> int:
     """Parse canonical non-negative integer token with digit-length bound."""
+    if not isinstance(tok, str):
+        raise CertError("FAIL_BAD_TOKEN", "nat_token:not_str")
     if len(tok) > _MAX_INT_DIGITS or _RE_NAT.fullmatch(tok) is None:
         raise CertError("FAIL_BAD_NAT_TOKEN", tok[:64])
     return int(tok)
@@ -177,7 +210,9 @@ def verify_ldlt_block(
     if len(d_vec) != dim or len(l_strict) != dim * (dim - 1) // 2:
         raise CertError("FAIL_BAD_LDLT_LEN", name)
 
-    for k, dk in enumerate(d_vec):
+    d_exact = [require_fraction(dk, f"d_vec[{k}]") for k, dk in enumerate(d_vec)]
+    l_exact = [require_fraction(lk, f"l_strict[{k}]") for k, lk in enumerate(l_strict)]
+    for k, dk in enumerate(d_exact):
         if dk < 0:
             raise CertError("FAIL_LDLT_NEG_PIVOT", f"{name}[{k}]")
 
@@ -185,14 +220,14 @@ def verify_ldlt_block(
     pos = 0
     for i in range(1, dim):
         for j in range(i):
-            l_mat[i][j] = l_strict[pos]
+            l_mat[i][j] = l_exact[pos]
             pos += 1
 
     up = 0
     for i in range(dim):
         for j in range(i, dim):
             zij = require_int(z_upper[up], "z_upper")
-            got = sum(l_mat[i][k] * d_vec[k] * l_mat[j][k] for k in range(i + 1))
+            got = sum(l_mat[i][k] * d_exact[k] * l_mat[j][k] for k in range(i + 1))
             if got != Fraction(zij, denom_int):
                 raise CertError("FAIL_LDLT_MISMATCH", f"{name}[{i},{j}]")
             up += 1
@@ -246,9 +281,25 @@ def verify_bareiss_psd_int(dim: int, mat: list[list[int]], name: str = "bareiss"
 
 
 def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
-    """Independent pure-int / Fraction verifier for RAMSEY_DUAL_V1 token stream."""
+    """Independent pure-int / Fraction verifier for RAMSEY_DUAL_V1 token stream.
+
+    Scope (zero overclaim): this verifies exactly (a) every `BLOCK` matrix is
+    PSD by its exact DD/LDL^T witness, and (b) the Farkas gap `rhs - upper`
+    computed solely from the `EQ_ROWS`/`LE_ROWS`/`SDP_SUM` linear data and
+    `BOUNDS` is positive. RAMSEY_DUAL_V1 encodes no mapping from block
+    entries to `SDP_SUM` coefficients/`f0`, so block-to-`SDP_SUM` linkage is
+    NOT verified unless the optional trailing `BLOCK_WEIGHTS` section is
+    present (`BLOCK_WEIGHTS <count> (<bname> <w_num> <w_den> <ip_num>
+    <ip_den>)*`), in which case each claimed inner product must equal the
+    exact `weight * trace(Z_block) / denom` of a verified PSD block. The
+    returned `scope`/`block_sdp_sum_binding_verified` fields state which.
+    """
+    if isinstance(tokens, (str, bytes)) or not hasattr(tokens, "__len__") or not hasattr(tokens, "__getitem__"):
+        raise CertError("FAIL_BAD_TOKEN", "tokens:not_sequence")
     idx = 0
     n_tok = len(tokens)
+    for t_i in range(n_tok):
+        _require_token_str(tokens[t_i], "tokens[" + str(t_i) + "]")
 
     def nxt() -> str:
         nonlocal idx
@@ -263,7 +314,7 @@ def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
 
     if nxt() != "RAMSEY_DUAL_V1":
         raise CertError("FAIL_BAD_MAGIC", "expected RAMSEY_DUAL_V1")
-    thm_id = nxt()
+    thm_id = _require_identifier(nxt(), "thm_id")
     n_vars = parse_canonical_nat(nxt())
     if n_vars < 1:
         raise CertError("FAIL_BAD_NVARS", str(n_vars))
@@ -338,15 +389,23 @@ def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
         raise CertError("FAIL_MISSING_SECTION", "BLOCKS")
     dd_blocks = 0
     ldlt_blocks = 0
+    block_traces: dict[str, Fraction] = {}
     for _ in range(n_blocks):
         if nxt() != "BLOCK":
             raise CertError("FAIL_BAD_BLOCK_TAG", "expected BLOCK")
-        bname = nxt()
+        bname = _require_identifier(nxt(), "bname")
+        if bname in block_traces:
+            raise CertError("FAIL_DUPLICATE_BLOCK", bname[:64])
         dim = parse_canonical_nat(nxt())
         denom_int = parse_canonical_nat(nxt())
         bits = parse_canonical_int(nxt())
         tri_len = dim * (dim + 1) // 2
         z_upper = [parse_canonical_int(nxt()) for _ in range(tri_len)]
+        if denom_int > 0:
+            diag_sum = sum(z_upper[i * dim - i * (i - 1) // 2] for i in range(dim))
+            block_traces[bname] = Fraction(diag_sum, denom_int)
+        else:
+            block_traces[bname] = Fraction(0)
         if bits >= 0:
             l_lower = [parse_canonical_int(nxt()) for _ in range(tri_len)]
             verify_cholesky_dd_block(dim, denom_int, bits, z_upper, l_lower, bname)
@@ -358,6 +417,29 @@ def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
             ldlt_blocks += 1
         else:
             raise CertError("FAIL_BAD_BITS", bname + ":" + _format_int_safe(bits))
+
+    block_binding_verified = False
+    block_weighted_trace = Fraction(0)
+    if idx < n_tok and tokens[idx] == "BLOCK_WEIGHTS":
+        idx += 1
+        n_weights = parse_canonical_nat(nxt())
+        seen_weights: set[str] = set()
+        for _ in range(n_weights):
+            wname = _require_identifier(nxt(), "block_weight_bname")
+            weight = read_rat()
+            claimed_ip = read_rat()
+            if wname not in block_traces or wname in seen_weights:
+                raise CertError("FAIL_BLOCK_WEIGHT_BINDING", wname[:64])
+            seen_weights.add(wname)
+            if weight < 0:
+                raise CertError("FAIL_BLOCK_WEIGHT_BINDING", wname[:64] + ":neg_weight")
+            exact_ip = weight * block_traces[wname]
+            if claimed_ip != exact_ip:
+                raise CertError("FAIL_BLOCK_WEIGHT_BINDING", wname[:64] + ":inner_product_mismatch")
+            block_weighted_trace += exact_ip
+        if seen_weights != set(block_traces):
+            raise CertError("FAIL_BLOCK_WEIGHT_BINDING", "weights_do_not_cover_all_blocks")
+        block_binding_verified = True
 
     if idx != n_tok:
         raise CertError("FAIL_TRAILING_TOKENS", str(n_tok - idx))
@@ -385,4 +467,8 @@ def verify_ramsey_dual_tokens(tokens: list[str]) -> dict[str, object]:
         "rhs": rhs,
         "upper": u_bound,
         "gap": gap,
+        "scope": "psd_blocks_and_farkas_gap_only",
+        "block_sdp_sum_binding_verified": block_binding_verified,
+        "block_traces": dict(block_traces),
+        "block_weighted_trace": block_weighted_trace if block_binding_verified else None,
     }
