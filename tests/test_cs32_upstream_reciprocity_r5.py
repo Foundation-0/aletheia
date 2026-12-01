@@ -376,6 +376,17 @@ class TestCS32UpstreamReciprocity(unittest.TestCase):
             with self.subTest():
                 self._assert_err("UNKNOWN_FIELD", rec)
 
+    def test_14_bare_credential_assignments_are_secret_leaks(self) -> None:
+        for key in ("token", "auth_token", "access_token", "api_key", "secret", "password"):
+            for sep in ("=", ":", " = ", ": "):
+                probe = key + sep + "abcd1234567890"
+                with self.subTest(probe=probe):
+                    self.assertEqual(ur.scan_outbound_hygiene(probe), ["SECRET_LEAK"])
+        self.assertEqual(ur.scan_outbound_hygiene("token=abcd1234567890"), ["SECRET_LEAK"])
+        for benign in ("token=short", "tokens are counted", "the token limit"):
+            with self.subTest(benign=benign):
+                self.assertEqual(ur.scan_outbound_hygiene(benign), [])
+
 
 if __name__ == "__main__":
     unittest.main()

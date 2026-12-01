@@ -24,6 +24,15 @@ Coverage is measured, not declared (`R7`): `reciprocity_q = contributed / owed`
 in exact `fractions.Fraction` arithmetic, and the gate fails closed with
 `UPSTREAM_RECIPROCITY_GAP` when it is below the configured rational threshold.
 
+Scope of identifiers: `CS-01`..`CS-32` and `SOP-1`..`SOP-23` are public Aletheia
+specification codes defined by this repository itself (continuing the existing
+`CS-01`..`CS-29` / `SOP-1`..`SOP-20` in `AGENTS.md` and `spec/proposals/` on
+`main`), so this module, its spec, and the changelog name them freely. The
+`METHODOLOGY_ID_LEAK` rule applies strictly to outbound payloads posted to
+third-party external repositories (`allow_framework_ids=False`, the default):
+those must not leak Aletheia framework codes or workspace tracking IDs
+(`Track S*`, `EXP-*`, `KG-*`, `AUDIT-*`).
+
 Stdlib-only, pure `int` / `fractions.Fraction`, zero bare asserts, safe across
 all R4 isolated Python modes (`-I -B`, `-I -O -B`, `-I -B -W error`).
 """
@@ -144,7 +153,7 @@ _SECRET_RES = (
     ("SECRET_LEAK", re.compile(r"\bbearer\s+[A-Za-z0-9._~+/-]{16,}", _I)),
     (
         "SECRET_LEAK",
-        re.compile(r"\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd)[\"']?\s*[:=]\s*[\"']?[^\s\"']{8,}", _I),
+        re.compile(r"\b(?:api[_-]?key|(?:access[_-]?|auth[_-]?)?token|secret|password|passwd)[\"']?\s*[:=]\s*[\"']?[^\s\"']{8,}", _I),
     ),
 )
 _HYGIENE_RES = _HOST_PATH_RES + _INTERNAL_ID_RES + _SECRET_RES
