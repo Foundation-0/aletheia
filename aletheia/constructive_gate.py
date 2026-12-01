@@ -4,12 +4,21 @@ Constructive axiom-profile (M1), self-assumption (M2), and comparator.json (M3) 
 for `Foundation-0/aletheia`. Every gate fails closed with a named code carried by
 `GateError.code`. Lean 4 source is lexed by an internal nested-comment,
 raw/interpolated-string, char-literal, guillemet, and primed-identifier aware tokenizer.
+
+M2 scope: M2 (`check_self_assumption`) is a static token-level signature
+screener — a heuristic pre-filter over lexed declaration signatures, not a
+Lean kernel elaborator. It does not elaborate, type-check, or prove anything;
+it only screens token sequences for self-assumption/tautology shapes. Soundness
+comes from pairing it with live Lean M1 (`#print axioms` axiom-profile audit)
+and comparator M3, never from M2 alone. M2 results therefore carry
+`"m2_scope": "static_token_screener"`.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import secrets
 import stat
 import subprocess
 
@@ -587,6 +596,19 @@ _FORBIDDEN_LAST_SEGMENTS = frozenset(tok.rsplit(".", 1)[-1] for tok in FORBIDDEN
 
 def _scan_forbidden_tokens(toks: list[tuple[str, str, int]]) -> None:
     for idx, (kind, val, _line) in enumerate(toks):
+        if val == "#print":
+            # Only the stripped `#print axioms <ident>` form (same line) is
+            # allowed; any other `#print` (e.g. `#print "..."`) could forge
+            # harness stdout. `#eval` is already in FORBIDDEN_LEAN_TOKENS.
+            if not (
+                idx + 2 < len(toks)
+                and toks[idx + 1][1] == "axioms"
+                and toks[idx + 1][2] == _line
+                and toks[idx + 2][0] == "IDENT"
+                and toks[idx + 2][2] == _line
+            ):
+                raise GateError("FAIL_FORBIDDEN_TOKEN", "#print")
+            continue
         if val in FORBIDDEN_LEAN_TOKENS:
             raise GateError("FAIL_FORBIDDEN_TOKEN", val)
         if kind == "IDENT":
@@ -1060,7 +1082,12 @@ def _check_entry_m2(entry: dict, data_types: set[str]) -> None:
 
 
 def check_self_assumption(source: str) -> dict:
-    """Gate M2: refuse any theorem/example/Prop-def whose conclusion restates a hypothesis or is tautological."""
+    """Gate M2 (static token-level signature screener, not a Lean kernel elaborator).
+
+    Heuristic pre-filter paired with live Lean M1 and comparator M3: refuse
+    any theorem/example/Prop-def whose conclusion restates a hypothesis or
+    is tautological.
+    """
     info = _extract_declarations(source)
     data_types = info["data_types"]
     for entry in info["prop_defs"]:
@@ -1079,7 +1106,7 @@ def check_self_assumption(source: str) -> dict:
         raise GateError("FAIL_NO_THEOREMS", "no theorem declarations found")
     for entry in theorems + info["examples"]:
         _check_entry_m2(entry, data_types)
-    return {"gate": "M2", "status": "PASS", "theorems_checked": len(theorems)}
+    return {"gate": "M2", "status": "PASS", "m2_scope": "static_token_screener", "theorems_checked": len(theorems)}
 
 
 # ----------------------------------------------------------------------------- M1
@@ -1415,22 +1442,34 @@ def _run_axiom_harness(
 ) -> dict[str, tuple[str, ...]]:
     """Run a gate-generated `#print axioms <name>` harness; never trust the file's own output.
 
-    The audited source's own `#print axioms` lines are stripped and output-
-    forging tokens (`#eval`, `IO.println`, ...) are forbidden, so every axiom
-    line in the result is produced by the harness commands appended here.
-    Any forged/duplicate line fails closed in `parse_axiom_report`, and any
-    declared name without a printed axiom line fails closed downstream.
+    The audited source's own `#print axioms` lines are stripped, output-
+    forging tokens (`#eval`, arbitrary `#print`, `IO.println`, ...) are
+    forbidden in audited source, and a unique random nonce sentinel is
+    emitted immediately before the harness `#print axioms` commands: only
+    lines after the sentinel are parsed, so any spoofed axiom line printed
+    earlier (which cannot know the nonce) is ignored. A missing sentinel
+    fails closed. Any forged/duplicate line after the sentinel fails closed
+    in `parse_axiom_report`, and any declared name without a printed axiom
+    line fails closed downstream.
     """
     harness_src = _strip_own_axiom_prints(source)
-    extra_cmds = "\n".join("#print axioms " + name for name in names) + "\n"
-    return parse_axiom_report(
-        _run_lean_stdin(
-            harness_src + "\n" + extra_cmds,
-            os.path.dirname(os.path.abspath(path)),
-            lean_bin,
-            timeout_s,
-        )
+    sentinel = "ALETHEIA_AXIOM_SENTINEL_" + secrets.token_hex(16)
+    extra_cmds = (
+        '#eval IO.println "' + sentinel + '"\n'
+        + "\n".join("#print axioms " + name for name in names)
+        + "\n"
     )
+    output = _run_lean_stdin(
+        harness_src + "\n" + extra_cmds,
+        os.path.dirname(os.path.abspath(path)),
+        lean_bin,
+        timeout_s,
+    )
+    lines = output.split("\n")
+    for pos, line in enumerate(lines):
+        if line.strip() == sentinel:
+            return parse_axiom_report("\n".join(lines[pos + 1 :]))
+    raise GateError("FAIL_AXIOM_REPORT_PARSE", "missing harness sentinel")
 
 
 def _audit_defs_live(
@@ -1499,6 +1538,7 @@ def audit_lean_spec_module(path: str, profile: str, lean_bin: str | None = None,
     if lean_bin is None:
         return {
             "status": "STATIC_PASS",
+            "m2_scope": "static_token_screener",
             "axiom_verification_mode": "static_only",
             "live_lean_verified": False,
             "defs_audited": 0,
@@ -1507,6 +1547,7 @@ def audit_lean_spec_module(path: str, profile: str, lean_bin: str | None = None,
         }
     return {
         "status": "PASS",
+        "m2_scope": "static_token_screener",
         "axiom_verification_mode": "live_lean",
         "live_lean_verified": True,
         "defs_audited": len(info["audit_defs"]),
@@ -1653,15 +1694,16 @@ def check_comparator_manifest(
         queue = [(sol, sol_path)]
         visited = {sol}
         sol_root = sol.split(".", 1)[0]
-        sub_dir = os.path.join(lean_dir, sol_root)
+        lean_root = os.path.realpath(lean_dir)
+        sub_dir = os.path.join(lean_root, sol_root)
         if os.path.isdir(sub_dir):
             for dirpath, _dirnames, filenames in os.walk(sub_dir, followlinks=False):
                 for fn in sorted(filenames):
                     if fn.endswith(".lean"):
-                        fpath = os.path.join(dirpath, fn)
-                        if os.path.abspath(fpath) == os.path.abspath(chl_path):
+                        fpath = os.path.realpath(os.path.join(dirpath, fn))
+                        if fpath == chl_path:
                             continue
-                        rel = os.path.relpath(fpath, lean_dir)
+                        rel = os.path.relpath(fpath, lean_root)
                         mod = rel[:-5].replace(os.sep, ".")
                         if mod != chl and not mod.startswith(chl + ".") and mod not in visited:
                             visited.add(mod)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from aletheia import constructive_gate as gate  # noqa: E402
+
+
+def _with_sentinel(inp: str, body: str) -> str:
+    """Echo the harness nonce sentinel from `inp` before `body` (mock Lean)."""
+    m = re.search(r"ALETHEIA_AXIOM_SENTINEL_[0-9a-f]+", inp)
+    return (m.group(0) + "\n" if m else "") + body
 
 
 def _find_lean_bin() -> str | None:
@@ -59,6 +66,7 @@ class TestConstructiveGatePositive(unittest.TestCase):
             self.assertEqual(len(thms), 3)
             m2 = gate.check_self_assumption(lean_src)
             self.assertEqual(m2["status"], "PASS")
+            self.assertEqual(m2["m2_scope"], "static_token_screener")
             report = {
                 "Pkg.Demo.add_zero_nat": (),
                 "Pkg.Demo.pos_add_one": ("propext",),
@@ -96,14 +104,11 @@ class TestConstructiveGatePositive(unittest.TestCase):
                 "'Pkg.Demo.nonvacuity_pos_add_one' depends on axioms: [Quot.sound]\n"
             )
             fake_root = "'Pkg.label' does not depend on any axioms\n"
-            with mock.patch(
-                "aletheia.constructive_gate.subprocess.run",
-                side_effect=[
-                    subprocess.CompletedProcess(["lean"], 0, fake_demo, ""),
-                    subprocess.CompletedProcess(["lean"], 0, "", ""),
-                    subprocess.CompletedProcess(["lean"], 0, fake_root, ""),
-                ],
-            ):
+            def fake_run1(*args, **kwargs):
+                inp = str(kwargs.get("input", ""))
+                body = fake_root if "Pkg.label" in inp else fake_demo if "#print axioms" in inp else ""
+                return subprocess.CompletedProcess(["lean"], 0, _with_sentinel(inp, body), "")
+            with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_run1):
                 live = gate.gate_m1_live(demo_path, "pure_constructive", "/mock/lean")
                 self.assertEqual(live["status"], "PASS")
                 self.assertEqual(live["axiom_union"], ["Quot.sound", "propext"])
@@ -151,7 +156,7 @@ class TestConstructiveGateMustFailControls(unittest.TestCase):
             fake_out = "'bad' depends on axioms: [propext, Classical.choice]\n"
             with mock.patch(
                 "aletheia.constructive_gate.subprocess.run",
-                return_value=subprocess.CompletedProcess(["lean"], 0, fake_out, ""),
+                side_effect=lambda *a, **k: subprocess.CompletedProcess(["lean"], 0, _with_sentinel(str(k.get("input", "")), fake_out), ""),
             ):
                 self._expect_gate_fail("FAIL_CLASSICAL_CHOICE", gate.gate_m1_live, p, "pure_constructive", "/mock/lean")
             lean_bin = _find_lean_bin()
@@ -441,13 +446,11 @@ class TestConstructiveGateMustFailControls(unittest.TestCase):
                 f.write("def sneaky (P : Prop) : P ∨ ¬ P := Classical.em P\ntheorem ok : 1 = 1 := rfl\n#print axioms ok\n")
             fake_ok = "'ok' does not depend on any axioms\n"
             fake_bad = "'sneaky' depends on axioms: [Classical.choice]\n"
-            with mock.patch(
-                "aletheia.constructive_gate.subprocess.run",
-                side_effect=[
-                    subprocess.CompletedProcess(["lean"], 0, fake_ok, ""),
-                    subprocess.CompletedProcess(["lean"], 0, fake_bad, ""),
-                ],
-            ):
+            def fake_run_sneaky(*args, **kwargs):
+                inp = str(kwargs.get("input", ""))
+                body = fake_bad if "#print axioms sneaky" in inp else fake_ok
+                return subprocess.CompletedProcess(["lean"], 0, _with_sentinel(inp, body), "")
+            with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_run_sneaky):
                 self._expect_gate_fail("FAIL_CLASSICAL_CHOICE", gate.gate_m1_live, p_def, "pure_constructive", "/mock/lean")
 
     def test_ctrl_25_comparator_semantic_validation(self) -> None:
@@ -534,7 +537,7 @@ class TestConstructiveGateMustFailControls(unittest.TestCase):
         self._expect_gate_fail("FAIL_NONVACUITY_MISSING", gate.check_axiom_profile, {"nonvacuity_foo": ()}, thms_nv, "pure_constructive")
         self._expect_gate_fail("FAIL_LEAN_RUN", gate._run_lean_stdin, "def x := 1", ".", "/nonexistent/lean_xyz", 5)
         self._expect_gate_fail("FAIL_LEAN_ERROR", gate._run_lean_stdin, "def x := 1", ".", "/bin/false", 5)
-        self._expect_gate_fail("FAIL_MISSING_AXIOM_REPORT", gate._audit_defs_live, "def x : Nat := 1\n", __file__, ["missing_def"], frozenset(), "/bin/true", 5)
+        self._expect_gate_fail("FAIL_AXIOM_REPORT_PARSE", gate._audit_defs_live, "def x : Nat := 1\n", __file__, ["missing_def"], frozenset(), "/bin/true", 5)  # /bin/true emits no nonce sentinel
         with tempfile.TemporaryDirectory() as td:
             p_ok = os.path.join(td, "SpecOk.lean")
             with open(p_ok, "w", encoding="utf-8") as f:
@@ -796,7 +799,7 @@ class TestCrossModelReview140(unittest.TestCase):
             def fake_run(*args, **kwargs):
                 captured.append(str(kwargs.get("input", "")))
                 return subprocess.CompletedProcess(
-                    ["lean"], 0, "'ok' does not depend on any axioms\n", ""
+                    ["lean"], 0, _with_sentinel(captured[-1], "'ok' does not depend on any axioms\n"), ""
                 )
 
             with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_run):
@@ -807,7 +810,7 @@ class TestCrossModelReview140(unittest.TestCase):
             # Harness output missing a declared theorem fails closed.
             with mock.patch(
                 "aletheia.constructive_gate.subprocess.run",
-                return_value=subprocess.CompletedProcess(["lean"], 0, "", ""),
+                side_effect=lambda *a, **k: subprocess.CompletedProcess(["lean"], 0, _with_sentinel(str(k.get("input", "")), ""), ""),
             ):
                 self._expect_gate_fail(
                     "FAIL_MISSING_AXIOM_REPORT", gate.gate_m1_live, p, "pure_constructive", "/mock/lean"
@@ -950,6 +953,7 @@ class TestR5Review140R2(unittest.TestCase):
                 f.write("def d1 : Nat := 1\ntheorem ok : 1 = 1 := rfl\n")
             static_res = gate.audit_lean_spec_module(p, "pure_constructive", None)
             self.assertEqual(static_res["status"], "STATIC_PASS")
+            self.assertEqual(static_res["m2_scope"], "static_token_screener")
             self.assertEqual(static_res["axiom_verification_mode"], "static_only")
             self.assertEqual(static_res["live_lean_verified"], False)
             self.assertEqual(static_res["defs_audited"], 0)
@@ -961,11 +965,12 @@ class TestR5Review140R2(unittest.TestCase):
                     out = "'d1' does not depend on any axioms\n"
                 else:
                     out = "'ok' does not depend on any axioms\n"
-                return subprocess.CompletedProcess(["lean"], 0, out, "")
+                return subprocess.CompletedProcess(["lean"], 0, _with_sentinel(inp, out), "")
 
             with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_run):
                 live_res = gate.audit_lean_spec_module(p, "pure_constructive", "/mock/lean")
             self.assertEqual(live_res["status"], "PASS")
+            self.assertEqual(live_res["m2_scope"], "static_token_screener")
             self.assertEqual(live_res["axiom_verification_mode"], "live_lean")
             self.assertEqual(live_res["live_lean_verified"], True)
             self.assertEqual(live_res["defs_audited"], 1)
@@ -1027,6 +1032,33 @@ class TestR5Review140R2(unittest.TestCase):
         self.assertIn("theorem t : 1 = 1 := rfl", stripped)
         self.assertNotIn("#print", stripped)
         self.assertNotIn("someThm", stripped)
+
+    def test_r5_spoofed_print_cannot_forge_axiom_output(self) -> None:
+        # Arbitrary `#print "..."` / `#print <ident>` in audited source is banned.
+        for src in (
+            "theorem ok : 1 = 1 := rfl\n#print \"'ok' does not depend on any axioms\"\n",
+            "theorem ok : 1 = 1 := rfl\n#print ok\n",
+        ):
+            self._expect_gate_fail("FAIL_FORBIDDEN_TOKEN", gate.check_self_assumption, src)
+        # `#print axioms <ident>` remains allowed (and is stripped by harness).
+        self.assertEqual(gate.check_self_assumption("theorem ok : 1 = 1 := rfl\n#print axioms ok\n")["m2_scope"], "static_token_screener")
+        # Even if stdout contains a forged axiom line before the nonce
+        # sentinel, only post-sentinel lines are parsed: forged "no axioms"
+        # is ignored and the real post-sentinel Classical.choice fails.
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "Spoof.lean")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("theorem bad (P : Prop) : P \u2228 \u00ac P := Classical.em P\n")
+            def fake_spoof(*args, **kwargs):
+                inp = str(kwargs.get("input", ""))
+                forged = "'bad' does not depend on any axioms\n"
+                real = "'bad' depends on axioms: [Classical.choice]\n"
+                return subprocess.CompletedProcess(["lean"], 0, forged + _with_sentinel(inp, real), "")
+            with mock.patch("aletheia.constructive_gate.subprocess.run", side_effect=fake_spoof):
+                self._expect_gate_fail("FAIL_CLASSICAL_CHOICE", gate.gate_m1_live, p, "pure_constructive", "/mock/lean")
+            # Output with no sentinel at all fails closed.
+            with mock.patch("aletheia.constructive_gate.subprocess.run", return_value=subprocess.CompletedProcess(["lean"], 0, "'bad' does not depend on any axioms\n", "")):
+                self._expect_gate_fail("FAIL_AXIOM_REPORT_PARSE", gate.gate_m1_live, p, "pure_constructive", "/mock/lean")
 
 
 if __name__ == "__main__":
