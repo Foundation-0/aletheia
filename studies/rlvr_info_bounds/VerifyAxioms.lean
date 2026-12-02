@@ -1,0 +1,31 @@
+import RLVRInfoBounds
+
+-- Pillar 1: 1-Bit Channel Capacity & Fisher-Information Collapse (4 theorems)
+#print axioms RLVRInfoBounds.p1_binary_channel_capacity_and_bits_per_token_collapse
+#print axioms RLVRInfoBounds.p1_bernoulli_fisher_collapse_and_cramer_rao_universal
+#print axioms RLVRInfoBounds.p1_smooth_logprob_sensitivity_nonvanishing_universal
+#print axioms RLVRInfoBounds.p1_multi_token_trace_vs_1bit_localization_bound
+
+-- Pillar 2: Long-Horizon Collective-Punishment Variance Explosion (4 theorems)
+#print axioms RLVRInfoBounds.p2_collective_punishment_misattribution_universal
+#print axioms RLVRInfoBounds.p2_reinforce_variance_omega_T_universal
+#print axioms RLVRInfoBounds.p2_localized_credit_O1_variance_separation_universal
+#print axioms RLVRInfoBounds.p2_nfpo_truncated_ratio_envelope_universal
+
+-- Pillar 3: Exploration Deadlock & Entropy-Collapse Monotonicity (4 theorems)
+#print axioms RLVRInfoBounds.p3_pass_at_k_zero_gradient_deadlock_universal
+#print axioms RLVRInfoBounds.p3_positive_reinforcement_subset_mass_and_renyi2_growth_universal
+#print axioms RLVRInfoBounds.p3_global_collision_increase_and_diversity_drop_universal
+#print axioms RLVRInfoBounds.p3_passk_to_pass1_gap_monotonic_collapse_universal
+
+-- Pillar 4: Constructive Goodhart Loophole Amplification & R5/Latch Airlock (4 theorems)
+#print axioms RLVRInfoBounds.p4_goodhart_loophole_eps_hijack_constructive
+#print axioms RLVRInfoBounds.p4_latch_airlock_and_ring0_soundness_universal
+#print axioms RLVRInfoBounds.p4_orthogonal_r5_loophole_intersection_zero_universal
+#print axioms RLVRInfoBounds.p4_r5_detection_exponential_lower_bound_universal
+
+-- Pillar 5: Static-Objective Non-Stationarity Obstruction & Tomography (4 theorems)
+#print axioms RLVRInfoBounds.p5_static_scalar_impossibility_across_shift_universal
+#print axioms RLVRInfoBounds.p5_nonconvex_pareto_linear_scalarization_impossibility_universal
+#print axioms RLVRInfoBounds.p5_mdl_compression_regularization_beats_unconstrained_reward
+#print axioms RLVRInfoBounds.p5_multi_basis_tomography_separability_universal
