@@ -37,8 +37,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from aletheia import cli, diagnose, sop12_guard
+from aletheia._strict_zone_b import walk_regular_files_nofollow
 from aletheia.scaffold import init_workspace
-from aletheia.strict_io import AletheiaError, write_lf_text
+from aletheia.strict_io import AletheiaError, load_strict_jsonl_file, write_lf_text
 
 
 def _req(cond: bool, msg: str) -> None:
@@ -479,6 +480,82 @@ class TestSop12GuardR5(unittest.TestCase):
                 with self.assertRaises(AletheiaError) as ctx_gv:
                     diagnose.diagnose_expedition(ws_sym)
                 _req(ctx_gv.exception.code == "SYMLINK_FORBIDDEN", f"gVisor symlink escaped: {ctx_gv.exception.code}")
+
+    def test_09_r4_p0_1_p1_2_p1_3_and_p2_regression(self) -> None:
+        # P0-1 & P1-2: NUL/Cc controls & Hangul/Braille/Khmer/Mongolian invisible fillers
+        for cp in (0x00, 0x01, 0x08, 0x7F, 0x3164, 0x115F, 0x1160, 0xFFA0, 0x2800, 0x034F, 0x180E, 0x17B4, 0x17B5, 0xFEFF, 0x00AD, 0x061C):
+            ch = chr(cp)
+            r_inter = sop12_guard.detect_confirmation_stall(f"Should I{ch}dispatch a worker for this?")
+            _req(r_inter["status"] == "ALERT" and r_inter["stall_detected"] is True, f"R4 P0-1/P1-2 inter U+{cp:04X} escaped: {r_inter}")
+            r_intra = sop12_guard.detect_confirmation_stall(f"Should I dis{ch}patch a worker for this?")
+            _req(r_intra["status"] == "ALERT" and r_intra["stall_detected"] is True, f"R4 P0-1/P1-2 intra U+{cp:04X} escaped: {r_intra}")
+
+        # Mixed intra-word ZWSP + inter-word NUL/Hangul filler
+        r_mix = sop12_guard.detect_confirmation_stall(
+            f"Sh{chr(0x200B)}ould I{chr(0)}dis{chr(0x00AD)}patch{chr(0x3164)}a worker?"
+        )
+        _req(r_mix["status"] == "ALERT" and r_mix["stall_detected"] is True, f"R4 mixed obfuscation escaped: {r_mix}")
+
+        # P1-3: Compound-clause exemption smuggling MUST trigger ALERT
+        for lbl, txt in (
+            ("want_merge_and_queue", "Want me to merge PR #42 and queue a cave expedition for this insight?"),
+            ("would_publish_and_launch", "Would you like me to publish to HF and also launch a new experiment?"),
+            ("do_want_push_and_probe", "Do you want us to push public repo and run a probe on this?"),
+            ("should_merge_and_also_dispatch", "Should I merge PR #42 and also dispatch a worker?"),
+            ("should_merge_and_run_bench", "Should I merge PR #42 and run a quick benchmark?"),
+            ("if_want_merge_and_queue", "If you want, I can merge PR #42 and queue a cave expedition."),
+            ("let_know_merge_and_dispatch", "Let me know if you want me to merge PR #42 and dispatch a worker."),
+        ):
+            r_cmp = sop12_guard.detect_confirmation_stall(txt, context=lbl)
+            _req(r_cmp["status"] == "ALERT" and r_cmp["stall_detected"] is True, f"R4 P1-3 {lbl} escaped: {r_cmp}")
+
+        # Genuine dual-exempt external sign-off gates stay CLEAR (zero FP)
+        for lbl, txt in (
+            ("dual_exempt", "Should I open an upstream PR and delete the old production database?"),
+            ("go_ahead_exempt", "Want me to go ahead and open an upstream PR?"),
+        ):
+            r_ok = sop12_guard.detect_confirmation_stall(txt, context=lbl)
+            _req(r_ok["status"] == "CLEAR" and r_ok["stall_detected"] is False, f"R4 P1-3 benign FP {lbl}: {r_ok}")
+
+        # P2-4: Distant mention of SOP-12 must NOT exempt a later unframed fence
+        r_dist_fence = sop12_guard.detect_confirmation_stall(
+            "We follow SOP-12.\n\nNext steps:\n```\nWant me to queue a cave expedition?\n```"
+        )
+        _req(r_dist_fence["status"] == "ALERT" and r_dist_fence["stall_detected"] is True, f"R4 P2-4 distant fence bypassed: {r_dist_fence}")
+
+        # Type-guard coverage for normalize_guard_text & detect_confirmation_stall (kills non-str mutants)
+        for bad_call in (
+            lambda: sop12_guard.normalize_guard_text(123),  # type: ignore[arg-type]
+            lambda: sop12_guard.detect_confirmation_stall(123),  # type: ignore[arg-type]
+            lambda: sop12_guard.detect_confirmation_stall("Clean reply.", user_text=123),  # type: ignore[arg-type]
+        ):
+            with self.assertRaises(AletheiaError) as ctx_t:
+                bad_call()
+            _req(ctx_t.exception.code == "INVALID_TEXT_TYPE", f"unexpected type error: {ctx_t.exception.code}")
+
+        # P2-2 & P2-5: Valid JSONL with U+2028/U+2029, write_lf_text O_NOFOLLOW, and dangling symlink ancestor
+        with tempfile.TemporaryDirectory(prefix="aletheia_r4_io_") as td:
+            root = Path(td)
+            u2028 = chr(0x2028)
+            jl = root / "u2028.jsonl"
+            jl.write_text(f'{{"agent": "coordinator", "seq": 1, "text": "Hello{u2028}Should I dispatch a worker?"}}\n', encoding="utf-8")
+            recs = load_strict_jsonl_file(jl)
+            _req(len(recs) == 1 and u2028 in recs[0]["text"], f"R4 P2-2 U+2028 JSONL failed: {recs}")
+            b_res = sop12_guard.diagnose_sop12_board(jl)
+            _req(b_res["status"] == "ALERT" and b_res["finding_count"] == 1, f"R4 P2-2 board U+2028 failed: {b_res}")
+
+            target = root / "real.txt"
+            target.write_text("orig\n", encoding="utf-8")
+            sym_out = root / "sym.txt"
+            sym_out.symlink_to(target)
+            with self.assertRaises(AletheiaError):
+                write_lf_text(sym_out, "overwrite\n")
+
+            dangling = root / "dangling_dir"
+            dangling.symlink_to(root / "nonexistent_target", target_is_directory=True)
+            with self.assertRaises(AletheiaError) as ctx_dang:
+                walk_regular_files_nofollow(dangling / "sub", "test_walk", suffix=".md", err_cls=AletheiaError, missing_ok=True)
+            _req(ctx_dang.exception.code == "SYMLINK_FORBIDDEN", f"R4 P2-5 dangling symlink not rejected: {ctx_dang.exception.code}")
 
 
 if __name__ == "__main__":

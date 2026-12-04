@@ -525,8 +525,8 @@ def strip_lean_comments_and_literals(src: str) -> str:
             continue
 
         if ch == "'" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'")):
-            if i + 2 < n and src[i + 1] == "\\":
-                j = i + 2
+            if i + 3 < n and src[i + 1] == "\\" and src[i + 2] != "\n":
+                j = i + 3
                 while j < n and src[j] != "'" and src[j] != "\n":
                     j += 1
                 if j < n and src[j] == "'":
@@ -655,8 +655,7 @@ def audit_project_config(study_dir: Path) -> dict[str, Any]:
         need(isinstance(mf, dict), "MANIFEST_TYPE", "lake-manifest.json must be JSON object")
         pkgs = mf.get("packages")
         need(isinstance(pkgs, list) and len(pkgs) == 0, "MANIFEST_EXTERNAL_PACKAGES", f"external packages forbidden in Pure-Init manifest: {pkgs!r}")
-        if "fixedToolchain" in mf:
-            need(mf["fixedToolchain"] is True, "MANIFEST_FIXED_TOOLCHAIN", "fixedToolchain must be true in pinned Pure-Init manifest")
+        need(mf.get("fixedToolchain") is True, "MANIFEST_FIXED_TOOLCHAIN", "fixedToolchain must be true in pinned Pure-Init manifest")
         manifest_packages = len(pkgs)
 
     return {
@@ -971,6 +970,20 @@ def run_self_test() -> dict[str, Any]:
         else:
             raise VerificationError("ST_FT_SURVIVED", "fixedToolchain=false manifest survived")
         (d / "lake-manifest.json").unlink()
+
+        (d / "lake-manifest.json").write_text('{"version": "1.1.0", "packages": []}\n', encoding="utf-8")
+        try:
+            audit_project_config(d)
+        except VerificationError as exc:
+            need(exc.code == "MANIFEST_FIXED_TOOLCHAIN", "ST_FT_MISS_CODE", f"unexpected missing fixedToolchain code: {exc.code}")
+            caught.append("manifest_fixed_toolchain_missing")
+        else:
+            raise VerificationError("ST_FT_MISS_SURVIVED", "omitted fixedToolchain manifest survived")
+        (d / "lake-manifest.json").unlink()
+
+        cleaned_char = strip_lean_comments_and_literals("def c : Char := '\\''\n")
+        need("'" not in cleaned_char, "ST_CHAR_ESC", f"escaped quote char literal left stray quote: {cleaned_char!r}")
+        caught.append("escaped_char_literal_clean")
 
         (d / "lakefile.toml").write_text("name = [unclosed\n", encoding="utf-8")
         try:

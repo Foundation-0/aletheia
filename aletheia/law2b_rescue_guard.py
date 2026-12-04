@@ -44,7 +44,12 @@ import tempfile
 import unicodedata
 from typing import Any, Sequence
 
-from ._strict_zone_b import normalize_guard_text as _zb_normalize_guard_text, open_regular_file, verify_dir_nofollow
+from ._strict_zone_b import (
+    normalize_guard_text as _zb_normalize_guard_text,
+    normalize_guard_text_views as _zb_normalize_guard_text_views,
+    open_regular_file,
+    verify_dir_nofollow,
+)
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 
@@ -60,8 +65,21 @@ TRANSFORM_FAMILIES: tuple[str, ...] = (
 )
 
 _FENCED_CODE_RE = re.compile(r"```[^\n]*\n?(.*?)```", re.DOTALL)
-_FENCE_EXAMPLE_FRAMING_RE = re.compile(
-    r"\b(?:law\s*2b|cs-?34|anti[- ]?pattern|anti[- ]?premature)\b",
+_FENCE_RULE_REF_RE = re.compile(r"\b(?:law\s*2b|cs-?34)\b", re.IGNORECASE)
+_FENCE_EXAMPLE_CUE_RE = re.compile(
+    r"\b(?:forbids?|anti[- ]?pattern|anti[- ]?premature|example|never\s+(?:emit|say|close)|detects?|catches?)\b",
+    re.IGNORECASE,
+)
+_GENERIC_RULE_HYPOTHETICAL_RE = re.compile(
+    r"\b(?:when|whenever|if|where)\s+(?:a|an|any)\s+(?:hypothesis|study|probe|track|experiment|run|model|claim|method)\b",
+    re.IGNORECASE,
+)
+_BARE_DECLARATIVE_FALSIFIED_RE = re.compile(
+    r"\b(?:"
+    r"falsified_raw|n0_falsified|"
+    r"falsified(?!\s+(?:closures?|verdicts?|outcomes?|labels?|statuses?|rows?|flags?|claims?)\b)|"
+    r"abandoned|abandoning\s+(?:this|the)|closing\s+(?:this|the)|dropping\s+(?:this|the)|shelving\s+(?:this|the)"
+    r")\b",
     re.IGNORECASE,
 )
 _CLAUSE_SPLIT_RE = re.compile(
@@ -387,13 +405,44 @@ def _normalize_text(raw: str) -> str:
 
 
 def _strip_fenced_blocks(text: str) -> str:
-    """Strip fenced code blocks ONLY when outside prose explicitly frames a rule/policy example."""
+    """Strip a fenced block ONLY when its immediately preceding non-empty header line frames a Law-2b/CS-34 example."""
     if "```" not in text:
         return text
-    outside = _FENCED_CODE_RE.sub(" ", text).strip()
-    if outside and _FENCE_EXAMPLE_FRAMING_RE.search(outside) is not None:
-        return _FENCED_CODE_RE.sub("\n", text)
-    return _FENCED_CODE_RE.sub(lambda m: "\n" + m.group(1) + "\n", text)
+    out: list[str] = []
+    pos = 0
+    for m in _FENCED_CODE_RE.finditer(text):
+        before = text[pos : m.start()]
+        out.append(before)
+        preceding = text[: m.start()].rstrip()
+        prev_line = preceding.rsplit("\n", 1)[-1].strip() if preceding else ""
+        is_rule_fence = (
+            bool(prev_line)
+            and _FENCE_RULE_REF_RE.search(prev_line) is not None
+            and _FENCE_EXAMPLE_CUE_RE.search(prev_line) is not None
+        )
+        if is_rule_fence:
+            out.append("\n")
+        else:
+            out.append("\n" + m.group(1) + "\n")
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _is_pure_rule_doc_clause(clause: str) -> bool:
+    """Return True ONLY for genuine generic CS-34/Law-2b rule documentation, never smuggled premature closures."""
+    m = _RULE_DOC_RE.search(clause)
+    if m is None or m.start() > 24:
+        return False
+    if _EXPLICIT_STUDY_VERDICT_RE.search(clause) is not None:
+        return False
+    has_fals = _has_non_negated(clause, _FALSIFIED_RE, strict_verdict=True)
+    has_prom = bool(_find_non_negated(clause, _PROMISING_PATTERNS))
+    if has_prom and _GENERIC_RULE_HYPOTHETICAL_RE.search(clause) is None:
+        return False
+    if has_fals and _BARE_DECLARATIVE_FALSIFIED_RE.search(clause) is not None:
+        return False
+    return True
 
 
 def _is_negated_before(text: str, start: int) -> bool:
@@ -473,24 +522,16 @@ def _read_regular_utf8(path: Path, *, max_bytes: int = MAX_SCAN_BYTES) -> str:
         raise AletheiaError("CS34_INVALID_UTF8", f"invalid UTF-8 in {path}: {exc}") from exc
 
 
-def detect_premature_closure(
-    text: str,
+def _detect_premature_closure_single_view(
+    norm_full: str,
     *,
-    context: str = "snippet",
+    context: str,
 ) -> dict[str, Any]:
-    """Inspect a study verdict, report, or AUDIT_LOG snippet for `CS-34` Law 2b violations."""
-    law2b_require(type(text) is str, "CS34_NON_STRING_TEXT", "text must be a str")
-    law2b_require(type(context) is str and bool(context.strip()), "CS34_INVALID_CONTEXT", "context must be a non-empty str")
+    norm = _strip_fenced_blocks(norm_full)
 
-    stripped = _strip_fenced_blocks(text)
-    norm = _normalize_text(stripped)
-
-    # Filter ONLY pure rule-doc meta-clauses (NEVER drop clauses carrying explicit study/verdict declarations!)
+    # Filter ONLY pure generic rule-doc meta-clauses (NEVER drop smuggled premature-closure verdicts!)
     clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(norm) if c.strip()]
-    kept_clauses = [
-        c for c in clauses
-        if _RULE_DOC_RE.search(c) is None or _EXPLICIT_STUDY_VERDICT_RE.search(c) is not None
-    ]
+    kept_clauses = [c for c in clauses if not _is_pure_rule_doc_clause(c)]
     if clauses and not kept_clauses:
         return {
             "schema": LAW2B_GUARD_SCHEMA,
@@ -560,6 +601,35 @@ def detect_premature_closure(
         "oversimplified_1dof_multipart": is_oversimplified,
         "simplified_scope_flagged": has_simp_scope,
     }
+
+
+def detect_premature_closure(
+    text: str,
+    *,
+    context: str = "snippet",
+) -> dict[str, Any]:
+    """Inspect a study verdict, report, or AUDIT_LOG snippet for `CS-34` Law 2b violations.
+
+    Evaluates across all canonical invisible/control normalized views (stripped and space-folded)
+    and returns the highest-risk fail-closed verdict so neither intra-word nor inter-word
+    Cc/Cf/Hangul-filler injections can evade CS-34.
+    """
+    law2b_require(type(text) is str, "CS34_NON_STRING_TEXT", "text must be a str")
+    law2b_require(type(context) is str and bool(context.strip()), "CS34_INVALID_CONTEXT", "context must be a non-empty str")
+
+    views = tuple(v.replace("\r\n", "\n").replace("\r", "\n") for v in _zb_normalize_guard_text_views(text))
+    best: dict[str, Any] | None = None
+    for view in views:
+        cand = _detect_premature_closure_single_view(view, context=context)
+        if best is None or cand["risk_score"] > best["risk_score"] or (
+            cand["risk_score"] == best["risk_score"]
+            and bool(cand["premature_closure"])
+            and not bool(best["premature_closure"])
+        ):
+            best = cand
+    if best is None:
+        return _detect_premature_closure_single_view("", context=context)
+    return best
 
 
 def _is_strict_nonneg_int(val: Any) -> bool:
@@ -742,9 +812,35 @@ def check_law2b_pattern(
             io_code="EXPEDITION_DIR_NOT_FOUND",
         )
         if resolved_audit_log is None:
-            cand = root / "verification" / "AUDIT_LOG.md"
-            if cand.is_file() and not cand.is_symlink():
-                resolved_audit_log = cand
+            ver_dir = root / "verification"
+            try:
+                st_ver = os.lstat(ver_dir)
+            except FileNotFoundError:
+                st_ver = None
+            except OSError as exc:
+                raise AletheiaError("CS34_OPEN_FAILED", f"verification dir lstat failed: {exc}") from exc
+            if st_ver is not None:
+                law2b_require(
+                    not stat.S_ISLNK(st_ver.st_mode),
+                    "CS34_SYMLINK_FORBIDDEN",
+                    f"symlink directory forbidden: {ver_dir.name!r}",
+                )
+                law2b_require(
+                    stat.S_ISDIR(st_ver.st_mode),
+                    "CS34_NON_REGULAR_FILE",
+                    f"verification path is not a directory: {ver_dir.name!r}",
+                )
+                cand = ver_dir / "AUDIT_LOG.md"
+                try:
+                    os.lstat(cand)
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    raise AletheiaError("CS34_OPEN_FAILED", f"AUDIT_LOG.md lstat failed: {exc}") from exc
+                else:
+                    # Pass any existing entry (regular file, symlink, FIFO, or dir) directly to
+                    # diagnose_law2b_audit_log -> open_regular_file so symlinks/non-regulars fail closed!
+                    resolved_audit_log = cand
 
     if resolved_audit_log is not None:
         a_res = diagnose_law2b_audit_log(resolved_audit_log)

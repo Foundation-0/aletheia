@@ -42,6 +42,7 @@ from collections import defaultdict
 from decimal import Decimal, DecimalException as DecimalArithmeticError
 from fractions import Fraction
 import hashlib
+import itertools
 import os
 from pathlib import Path
 import re
@@ -50,7 +51,7 @@ import unicodedata
 import zlib
 from typing import Any, Mapping, Sequence
 
-from ._strict_zone_b import open_regular_file, scan_and_normalize_unicode
+from ._strict_zone_b import normalize_guard_text_views, open_regular_file, scan_and_normalize_unicode
 from .strict_io import AletheiaError, loads_strict_json
 
 
@@ -61,6 +62,10 @@ MAX_TRIGRAM_BUCKET = 256
 MAX_COMBINING_STACK = 3
 MAX_PDF_STREAMS = 4096
 MAX_PDF_OBJECTS = 65536
+MAX_PDF_INT_DIGITS = 18
+MAX_PDF_NUM_TOKEN_LEN = 32
+MAX_PDF_DEC_ABS = Decimal("1e18")
+MAX_GSTATE_STACK_DEPTH = 64
 
 
 class CiteWitnessError(AletheiaError):
@@ -142,9 +147,17 @@ _PDF_OBJ_HDR_RE = re.compile(rb"(?:^|[\r\n\t \x0c])(\d{1,10})[\t \r\n]+(\d{1,5})
 _PDF_OBJ_START_AT_RE = re.compile(rb"\d{1,10}[\t \r\n]+\d{1,5}[\t \r\n]+obj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
 _PDF_INT_OBJ_RE = re.compile(rb"(?:^|[\r\n\t \x0c])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj[\x00\t\n\x0c\r ]+(\d{1,10})[\x00\t\n\x0c\r ]+endobj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
 _PDF_REF_RE = re.compile(rb"\b(\d{1,10})\s+(\d{1,5})\s+R\b")
-_PDF_OBJSTM_PAIR_RE = re.compile(rb"(\d{1,10})\s+(\d{1,10})")
+_PDF_OBJSTM_PAIR_RE = re.compile(rb"(\d+)\s+(\d+)")
 _PDF_EXTGSTATE_ALPHA_RE = re.compile(rb"/(?:ca|CA)\s+([+-]?(?:\d+(?:\.\d+)?|\.\d+))(?![0-9.])")
 _PDF_BOUNDARY_KEYWORDS = (b"xref", b"trailer", b"startxref", b"%%EOF")
+
+
+def _parse_bounded_uint(raw: bytes | str, *, max_digits: int = MAX_PDF_INT_DIGITS) -> int | None:
+    """Parse an unsigned ASCII decimal integer strictly bounded by `max_digits` without ever invoking unbounded `int()`."""
+    s = raw.decode("ascii", errors="ignore") if isinstance(raw, bytes) else raw
+    if not s or len(s) != len(raw) or len(s) > max_digits or not (s.isascii() and s.isdigit()):
+        return None
+    return int(s)
 
 
 def _decode_pdf_name_bytes(raw: bytes) -> bytes:
@@ -434,11 +447,15 @@ def _parse_stream_length(
     if norm_sdict[k] == 0x2B:
         k += 1
     d_start = k
-    while k < n and 0x30 <= norm_sdict[k] <= 0x39:
+    while k < n and 0x30 <= norm_sdict[k] <= 0x39 and (k - d_start) <= MAX_PDF_INT_DIGITS:
         k += 1
-    if k == d_start or (k < n and norm_sdict[k] not in _PDF_WS_BYTES and norm_sdict[k] not in _PDF_DELIM_BYTES):
+    if (
+        k == d_start
+        or (k - d_start) > MAX_PDF_INT_DIGITS
+        or (k < n and norm_sdict[k] not in _PDF_WS_BYTES and norm_sdict[k] not in _PDF_DELIM_BYTES)
+    ):
         return None, True
-    return int(norm_sdict[j:k]), False
+    return int(norm_sdict[d_start:k]), False
 
 
 def _decode_stream_with_filters(
@@ -454,7 +471,12 @@ def _decode_stream_with_filters(
             try:
                 decomp = zlib.decompressobj()
                 inflated = decomp.decompress(cur, remaining_bytes + 1)
-                tail = b"" if len(inflated) > remaining_bytes else decomp.flush(remaining_bytes - len(inflated) + 1)
+                rem_after = remaining_bytes - len(inflated)
+                tail = (
+                    decomp.flush(min(16384, max(256, rem_after + 1)))
+                    if (decomp.eof and rem_after >= 0 and not decomp.unconsumed_tail)
+                    else b""
+                )
                 data = inflated + tail
                 if len(data) > remaining_bytes or len(decomp.unconsumed_tail) > 0:
                     return None, True, False
@@ -750,7 +772,7 @@ def _extract_pdf_indirect_objects_detailed(
     """Linear O(N) extraction of indirect objects `N G obj ... endobj` -> `(objs, truncated)`."""
     objs: dict[tuple[int, int], tuple[bytes, bool]] = {}
     cap = MAX_PDF_OBJECTS if max_objects is None else max_objects
-    matches = list(_PDF_OBJ_HDR_RE.finditer(raw_bytes))
+    matches = list(itertools.islice(_PDF_OBJ_HDR_RE.finditer(raw_bytes), cap + 1))
     truncated = len(matches) > cap
     if truncated:
         matches = matches[:cap]
@@ -983,9 +1005,13 @@ def _tokenize_pdf_stream(stream: bytes) -> list[tuple[str, Any]]:
             j += 1
         raw_tok = stream[i:j]
         i = j
-        # Check if valid PDF numeric token [+-]?(\d+\.?\d*|\.\d+)
+        # Check if valid PDF numeric token [+-]?(\d+\.?\d*|\.\d+) with strict parser-boundary length & magnitude caps
         if _PDF_NUM_RE.match(raw_tok) is not None:
-            tokens.append(("NUM", raw_tok))
+            _, bad_num = _parse_pdf_dec_checked(raw_tok)
+            if bad_num:
+                tokens.append(("BAD_NUM", raw_tok[:MAX_PDF_NUM_TOKEN_LEN]))
+            else:
+                tokens.append(("NUM", raw_tok))
         else:
             tokens.append(("OP", raw_tok))
     return tokens
@@ -1002,11 +1028,22 @@ _ID_MAT: tuple[Decimal, Decimal, Decimal, Decimal, Decimal, Decimal] = (
 _NEAR_BG_LINF_TOL = Decimal("0.08")
 
 
-def _parse_dec(raw: bytes) -> Decimal:
+def _parse_pdf_dec_checked(raw: bytes) -> tuple[Decimal | None, bool]:
+    """Parse a bounded PDF numeric literal into exact `Decimal` without overflow/DoS. Returns `(val, bad)`."""
+    if not raw or len(raw) > MAX_PDF_NUM_TOKEN_LEN:
+        return None, True
     try:
-        return Decimal(raw.decode("ascii"))
-    except (UnicodeDecodeError, DecimalArithmeticError):
-        return Decimal("0")
+        val = Decimal(raw.decode("ascii"))
+    except (UnicodeDecodeError, DecimalArithmeticError, ValueError):
+        return None, True
+    if not val.is_finite() or abs(val) > MAX_PDF_DEC_ABS:
+        return None, True
+    return val, False
+
+
+def _parse_dec(raw: bytes) -> Decimal:
+    val, _ = _parse_pdf_dec_checked(raw)
+    return val if val is not None else Decimal("0")
 
 
 def _mat_mul(
@@ -1124,7 +1161,10 @@ def _analyze_pdf_content_stream(
     tr_mode = 0
     text_horiz_scale = Decimal("1")
     text_leading = Decimal("0")
+    clip_hidden = False
+    last_re_zero_area = False
     gstate_stack: list[tuple[Any, ...]] = []
+    gstate_overflow_depth = 0
 
     # Text object state (reset by BT)
     tm = _ID_MAT
@@ -1141,6 +1181,9 @@ def _analyze_pdf_content_stream(
         "micro_font": False,
         "zero_opacity": False,
         "offpage_text": False,
+        "gstate_stack_overflow": False,
+        "malformed_number": False,
+        "zero_area_clip": False,
     }
 
     operands: list[tuple[str, Any]] = []
@@ -1177,6 +1220,8 @@ def _analyze_pdf_content_stream(
     def _check_visual_stealth() -> None:
         if tr_mode in (3, 7):
             flags["invis_tr"] = True
+        if clip_hidden:
+            flags["zero_area_clip"] = True
 
         # Check effective paint color based on text rendering mode Tr:
         # 0,4 = fill; 1,5 = stroke; 2,6 = fill+stroke (hidden only if both hidden); 3,7 = invisible
@@ -1260,6 +1305,8 @@ def _analyze_pdf_content_stream(
         moved_since_text = False
 
     for kind, val in tokens:
+        if kind == "BAD_NUM":
+            flags["malformed_number"] = True
         if kind == "LBRACK":
             in_array = True
             array_items = []
@@ -1278,7 +1325,7 @@ def _analyze_pdf_content_stream(
 
         # Handle PDF graphics/text operators
         if val == b"q":
-            if len(gstate_stack) < 64:
+            if len(gstate_stack) < MAX_GSTATE_STACK_DEPTH:
                 gstate_stack.append((
                     fill_color,
                     stroke_color,
@@ -1292,9 +1339,15 @@ def _analyze_pdf_content_stream(
                     text_horiz_scale,
                     text_leading,
                     bg_fill_rgb,
+                    clip_hidden,
                 ))
+            else:
+                flags["gstate_stack_overflow"] = True
+                gstate_overflow_depth += 1
         elif val == b"Q":
-            if gstate_stack:
+            if gstate_overflow_depth > 0:
+                gstate_overflow_depth -= 1
+            elif gstate_stack:
                 (
                     fill_color,
                     stroke_color,
@@ -1308,6 +1361,7 @@ def _analyze_pdf_content_stream(
                     text_horiz_scale,
                     text_leading,
                     saved_bg,
+                    clip_hidden,
                 ) = gstate_stack.pop()
                 # Preserve painted background if outer scope had none (paint persists on canvas after Q)
                 if saved_bg is not None:
@@ -1376,8 +1430,18 @@ def _analyze_pdf_content_stream(
                 gs_name = operands[-1][1]
                 if gs_name in low_alpha_gstates or (any_low_alpha_gstate and not low_alpha_gstates):
                     fill_alpha = Decimal("0")
-        elif val in (b"f", b"f*", b"F", b"B", b"B*"):
+        elif val == b"re":
+            nums = _pop_nums(4)
+            if nums is not None:
+                last_re_zero_area = abs(nums[2]) <= Decimal("0.5") or abs(nums[3]) <= Decimal("0.5")
+        elif val in (b"W", b"W*"):
+            if last_re_zero_area:
+                clip_hidden = True
+        elif val in (b"n", b"S", b"s"):
+            last_re_zero_area = False
+        elif val in (b"f", b"f*", b"F", b"B", b"B*", b"b", b"b*"):
             bg_fill_rgb = _color_to_rgb_canon(fill_color)
+            last_re_zero_area = False
         elif val == b"cm":
             nums = _pop_nums(6)
             if nums is not None:
@@ -1388,7 +1452,7 @@ def _analyze_pdf_content_stream(
                 font_size = nums[0]
         elif val == b"Tr":
             nums = _pop_nums(1)
-            if nums is not None and nums[0] == int(nums[0]):
+            if nums is not None and Decimal("0") <= nums[0] <= Decimal("7") and nums[0] == nums[0].to_integral_value():
                 tr_mode = int(nums[0])
         elif val == b"Tz":
             nums = _pop_nums(1)
@@ -1442,8 +1506,7 @@ def _analyze_pdf_content_stream(
                         parts_kern_sp.append(aval)
                         parts_cp.append(aval)
                     elif akind == "NUM":
-                        adj = _parse_dec(aval)
-                        if adj <= Decimal("-120"):
+                        if _parse_dec(aval) <= Decimal("-120"):
                             parts_kern_sp.append(" ")
                 _record_text_emit(
                     "".join(parts_tok_sp),
@@ -1485,36 +1548,75 @@ def _extract_pdf_text_blocks(raw_bytes: bytes, streams: Sequence[bytes]) -> list
     return blocks
 
 
+def _extract_objstm_objects_detailed(
+    norm_sdict: bytes,
+    body: bytes,
+    *,
+    max_total_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
+) -> tuple[list[tuple[tuple[int, int], bytes]], bool]:
+    """Extract `(obj_key, normalized_body)` entries from an inflated `/ObjStm` stream in strict O(len(body)).
+
+    Enforces bounded `/First`/`/N`, strictly monotonic increasing in-bounds offsets, and a hard
+    cumulative extracted-byte budget (`<= min(len(body), max_total_bytes)`).
+    Returns `(entries, malformed_or_budget_exceeded)`.
+    """
+    if b"/ObjStm" not in norm_sdict:
+        return [], False
+    first_pos = _find_top_level_dict_value_pos(norm_sdict, b"/First")
+    n_pos = _find_top_level_dict_value_pos(norm_sdict, b"/N")
+    if first_pos == -1 or n_pos == -1:
+        return [], True
+    m_first = re.match(rb"(\d+)(?=[\x00\t\n\x0c\r /<(\[%]|$)", norm_sdict[first_pos:])
+    m_n = re.match(rb"(\d+)(?=[\x00\t\n\x0c\r /<(\[%]|$)", norm_sdict[n_pos:])
+    if m_first is None or m_n is None:
+        return [], True
+    first = _parse_bounded_uint(m_first.group(1))
+    n_decl = _parse_bounded_uint(m_n.group(1))
+    if first is None or n_decl is None or first < 0 or first > len(body) or n_decl <= 0 or n_decl > MAX_PDF_OBJECTS:
+        return [], True
+
+    header = body[:first]
+    pairs: list[tuple[int, int]] = []
+    for m in itertools.islice(_PDF_OBJSTM_PAIR_RE.finditer(header), n_decl + 1):
+        obj_num = _parse_bounded_uint(m.group(1))
+        rel_off = _parse_bounded_uint(m.group(2))
+        if obj_num is None or rel_off is None:
+            return [], True
+        pairs.append((obj_num, rel_off))
+    if len(pairs) != n_decl:
+        return [], True
+
+    max_rel = len(body) - first
+    prev_rel = -1
+    for _, rel_off in pairs:
+        # Strictly increasing, in-bounds relative offsets forbid decreasing/overlapping OOM bombs!
+        if rel_off < 0 or rel_off > max_rel or rel_off <= prev_rel:
+            return [], True
+        prev_rel = rel_off
+
+    byte_budget = min(len(body), max_total_bytes)
+    cum_bytes = 0
+    out: list[tuple[tuple[int, int], bytes]] = []
+    for idx, (obj_num, rel_off) in enumerate(pairs):
+        start = first + rel_off
+        end = first + pairs[idx + 1][1] if idx + 1 < len(pairs) else len(body)
+        if end < start or end > len(body):
+            return out, True
+        norm_slice = _normalize_pdf_names_linear(body[start:end])
+        cum_bytes += len(norm_slice)
+        if cum_bytes > byte_budget:
+            return out, True
+        out.append(((obj_num, 0), norm_slice))
+    return out, False
+
+
 def _extract_objstm_objects(
     norm_sdict: bytes,
     body: bytes,
 ) -> list[tuple[tuple[int, int], bytes]]:
     """Extract `(obj_key, normalized_body)` entries from an inflated `/ObjStm` stream in O(len(body))."""
-    if b"/ObjStm" not in norm_sdict:
-        return []
-    first_pos = _find_top_level_dict_value_pos(norm_sdict, b"/First")
-    n_pos = _find_top_level_dict_value_pos(norm_sdict, b"/N")
-    if first_pos == -1 or n_pos == -1:
-        return []
-    m_first = re.match(rb"(\d{1,10})", norm_sdict[first_pos:])
-    m_n = re.match(rb"(\d{1,10})", norm_sdict[n_pos:])
-    if m_first is None or m_n is None:
-        return []
-    first = int(m_first.group(1))
-    count = min(int(m_n.group(1)), MAX_PDF_OBJECTS)
-    if first < 0 or first > len(body) or count <= 0:
-        return []
-    pairs = [(int(m.group(1)), int(m.group(2))) for m in _PDF_OBJSTM_PAIR_RE.finditer(body[:first])][:count]
-    out: list[tuple[tuple[int, int], bytes]] = []
-    for idx, (obj_num, rel_off) in enumerate(pairs):
-        start = first + rel_off
-        if start < first or start > len(body):
-            continue
-        end = first + pairs[idx + 1][1] if idx + 1 < len(pairs) else len(body)
-        if end < start or end > len(body):
-            end = len(body)
-        out.append(((obj_num, 0), _normalize_pdf_names_linear(body[start:end])))
-    return out
+    entries, _ = _extract_objstm_objects_detailed(norm_sdict, body)
+    return entries
 
 
 def _extract_low_alpha_gstates(
@@ -1522,37 +1624,61 @@ def _extract_low_alpha_gstates(
     indirect_objs: Mapping[tuple[int, int], tuple[bytes, bool]],
     *,
     detailed_streams: Sequence[tuple[bytes, bytes]] = (),
-) -> tuple[frozenset[bytes], bool]:
-    """Identify ExtGState resource names and low-alpha (`/ca <= 0.05` or `/CA <= 0.05`) objects (incl. `/ObjStm`)."""
+    max_objstm_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
+) -> tuple[frozenset[bytes], bool, bool]:
+    """Identify ExtGState resource names and low-alpha (`/ca <= 0.05` or `/CA <= 0.05`) objects (incl. `/ObjStm`).
+
+    Returns `(low_alpha_names, any_low_alpha, malformed_objstm_or_num)`.
+    """
     low_objs: set[tuple[int, int]] = set()
     low_names: set[bytes] = set()
     any_low = False
+    malformed = False
     limit = Decimal("0.05")
 
     for obj_key, (norm_body, _) in indirect_objs.items():
         if b"/ca" in norm_body or b"/CA" in norm_body:
             for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_body):
-                if _parse_dec(m.group(1)) <= limit:
+                val, bad = _parse_pdf_dec_checked(m.group(1))
+                if bad or val is None:
+                    malformed = True
+                elif val <= limit:
                     low_objs.add(obj_key)
                     any_low = True
                     break
 
     objstm_blobs: list[bytes] = []
+    remaining_objstm_budget = max_objstm_bytes
     for norm_sdict, sbody in detailed_streams:
         if b"/ObjStm" not in norm_sdict:
             continue
         norm_stream = _normalize_pdf_names_linear(sbody)
         objstm_blobs.append(norm_stream)
-        for obj_key, norm_obj in _extract_objstm_objects(norm_sdict, sbody):
+        entries, bad_objstm = _extract_objstm_objects_detailed(
+            norm_sdict, sbody, max_total_bytes=max(0, remaining_objstm_budget)
+        )
+        if bad_objstm:
+            malformed = True
+        for obj_key, norm_obj in entries:
+            remaining_objstm_budget -= len(norm_obj)
+            if remaining_objstm_budget < 0:
+                malformed = True
+                break
             if b"/ca" in norm_obj or b"/CA" in norm_obj:
                 for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_obj):
-                    if _parse_dec(m.group(1)) <= limit:
+                    val, bad = _parse_pdf_dec_checked(m.group(1))
+                    if bad or val is None:
+                        malformed = True
+                    elif val <= limit:
                         low_objs.add(obj_key)
                         any_low = True
                         break
         if b"/ca" in norm_stream or b"/CA" in norm_stream:
             for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_stream):
-                if _parse_dec(m.group(1)) <= limit:
+                val, bad = _parse_pdf_dec_checked(m.group(1))
+                if bad or val is None:
+                    malformed = True
+                elif val <= limit:
                     any_low = True
                     break
 
@@ -1571,8 +1697,9 @@ def _extract_low_alpha_gstates(
                 if toks[idx][0] == "NAME":
                     gname = toks[idx][1]
                     if idx + 3 < tn and toks[idx + 1][0] == "NUM" and toks[idx + 2][0] == "NUM" and toks[idx + 3] == ("OP", b"R"):
-                        ref_k = (int(toks[idx + 1][1]), int(toks[idx + 2][1]))
-                        if ref_k in low_objs:
+                        o_num = _parse_bounded_uint(toks[idx + 1][1])
+                        g_num = _parse_bounded_uint(toks[idx + 2][1])
+                        if o_num is not None and g_num is not None and (o_num, g_num) in low_objs:
                             low_names.add(gname)
                         idx += 4
                         continue
@@ -1580,15 +1707,21 @@ def _extract_low_alpha_gstates(
                         # Inline /GS1 << /ca 0 >>
                         j = idx + 2
                         while j < tn and toks[j][0] != "RDICT":
-                            if toks[j][0] == "NAME" and toks[j][1] in (b"ca", b"CA") and j + 1 < tn and toks[j + 1][0] == "NUM":
-                                if _parse_dec(toks[j + 1][1]) <= limit:
-                                    low_names.add(gname)
-                                    any_low = True
+                            if toks[j][0] == "NAME" and toks[j][1] in (b"ca", b"CA") and j + 1 < tn:
+                                if toks[j + 1][0] == "BAD_NUM":
+                                    malformed = True
+                                elif toks[j + 1][0] == "NUM":
+                                    val, bad = _parse_pdf_dec_checked(toks[j + 1][1])
+                                    if bad or val is None:
+                                        malformed = True
+                                    elif val <= limit:
+                                        low_names.add(gname)
+                                        any_low = True
                             j += 1
                         idx = j + 1
                         continue
                 idx += 1
-    return frozenset(low_names), any_low
+    return frozenset(low_names), any_low, malformed
 
 
 def _strip_tex_comments(tex_src: str) -> str:
@@ -1794,7 +1927,7 @@ _NUMERIC_TOKEN_RE = re.compile(
     r"(?<![A-Za-z0-9_.\-])[+-]\d+(?:\.\d+)?(?:[eE][+-]?\d+)?%?|"
     r"(?<![A-Za-z0-9_.\-+])\d+(?:\.\d+)?(?:[eE][+-]?\d+)?%?"
 )
-_INTEXT_CITE_NUM_RE = re.compile(r"\[(\d{1,4}(?:\s*(?:[-,\u2013])\s*\d{1,4})*)\]")
+_INTEXT_CITE_NUM_RE = re.compile(r"\[(\d{1,9}(?:\s*(?:[-,\u2013])\s*\d{1,9})*)\]")
 _DOI_STRICT_RE = re.compile(r"\A10\.\d{4,9}/[^\s\"<>]+\Z")
 _DOI_PLACEHOLDER_RE = re.compile(r"\A10\.(?:0000|1234|9999)/")
 _ARXIV_NEW_RE = re.compile(r"\A(\d{2})(\d{2})\.(\d{4,5})(?:v([1-9]\d*))?\Z")
@@ -1887,16 +2020,17 @@ def build_coordinate_index(text: str, *, mode: str = "academic") -> dict[str, An
             paragraph += 1
             para_text = "".join(ln for ln, _ in buf_lines)
             para_start = buf_lines[0][1]
-            # Split paragraph into sentences linearly while tracking exact UTF-8 byte offsets.
+            # Split paragraph into sentences in strict O(N) linear time using running UTF-8 byte cursor.
             sent_no = 0
             pos = 0
+            byte_pos = para_start
             for m in _SENTENCE_SPLIT_RE.finditer(para_text):
                 seg = para_text[pos : m.start()]
                 lead = len(seg) - len(seg.lstrip())
                 stripped = seg.strip()
                 if stripped:
                     sent_no += 1
-                    b_start = para_start + len(para_text[: pos + lead].encode("utf-8"))
+                    b_start = byte_pos + len(seg[:lead].encode("utf-8"))
                     b_end = b_start + len(stripped.encode("utf-8"))
                     coord = (section, paragraph, sent_no)
                     idx = len(records)
@@ -1916,13 +2050,14 @@ def build_coordinate_index(text: str, *, mode: str = "academic") -> dict[str, An
                     for tok in set(toks):
                         if len(token_index[tok]) < MAX_TRIGRAM_BUCKET:
                             token_index[tok].append(idx)
+                byte_pos += len(para_text[pos : m.end()].encode("utf-8"))
                 pos = m.end()
             tail_seg = para_text[pos:]
             lead = len(tail_seg) - len(tail_seg.lstrip())
             stripped = tail_seg.strip()
             if stripped:
                 sent_no += 1
-                b_start = para_start + len(para_text[: pos + lead].encode("utf-8"))
+                b_start = byte_pos + len(tail_seg[:lead].encode("utf-8"))
                 b_end = b_start + len(stripped.encode("utf-8"))
                 coord = (section, paragraph, sent_no)
                 idx = len(records)
@@ -2084,10 +2219,12 @@ def match_citations_linear(
     tok_idx: dict[str, list[int]] = index["_token_index"]
 
     matches: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
     matched_count = 0
     for q_pos, q in enumerate(queries):
         qid = str(q.get("id", f"Q{q_pos + 1}"))
-        qtext = str(q.get("query", ""))
+        raw_qtext = q.get("query", "")
+        qtext = raw_qtext if type(raw_qtext) is str else ""
         qtoks = _normalize_tokens(qtext)
         qset = set(qtoks)
         cand_votes: dict[int, int] = defaultdict(int)
@@ -2129,13 +2266,48 @@ def match_citations_linear(
                 "overlap_ratio": f"{best_frac.numerator}/{best_frac.denominator}",
                 "verbatim_sha256": "",
             })
+            findings.append({
+                "code": "UNMATCHED_CITATION_QUERY",
+                "severity": "HIGH",
+                "query_id": qid,
+                "overlap_ratio": f"{best_frac.numerator}/{best_frac.denominator}",
+                "detail": (
+                    f"Citation query {qid!r} matched 0 passages meeting overlap threshold "
+                    f"{min_overlap_num}/{min_overlap_den}"
+                ),
+            })
 
     return {
         "query_count": len(queries),
         "matched_count": matched_count,
         "match_ratio": _exact_ratio_str(matched_count, len(queries)),
         "matches": matches,
+        "findings": findings,
+        "passed": len(findings) == 0 and len(queries) > 0,
     }
+
+
+def _validate_isbn(raw_isbn: str) -> bool:
+    """Validate ISBN-10 or ISBN-13 syntax and check digit strictly in pure integer arithmetic."""
+    cleaned = raw_isbn.strip()
+    if cleaned.lower().startswith("isbn:"):
+        cleaned = cleaned[5:].strip()
+    elif cleaned.lower().startswith("isbn "):
+        cleaned = cleaned[5:].strip()
+    compact = cleaned.replace("-", "").replace(" ", "")
+    if len(compact) == 10:
+        if not (compact[:9].isascii() and compact[:9].isdigit() and (compact[9].isdigit() or compact[9] in ("X", "x"))):
+            return False
+        total = sum((10 - i) * int(compact[i]) for i in range(9))
+        check = 10 if compact[9] in ("X", "x") else int(compact[9])
+        return (total + check) % 11 == 0
+    if len(compact) == 13:
+        if not (compact.isascii() and compact.isdigit() and compact[:3] in ("978", "979")):
+            return False
+        total = sum((1 if i % 2 == 0 else 3) * int(compact[i]) for i in range(12))
+        check = (10 - (total % 10)) % 10
+        return check == int(compact[12])
+    return False
 
 
 def _validate_arxiv_id(raw_id: str) -> bool:
@@ -2206,14 +2378,26 @@ def audit_reference_identifiers(
                 })
                 ref_bad = True
 
+        isbn = ref.get("isbn")
+        if isbn is not None and str(isbn).strip():
+            isbn_s = str(isbn).strip()
+            if not _validate_isbn(isbn_s):
+                findings.append({
+                    "code": "MALFORMED_ISBN",
+                    "severity": "HIGH",
+                    "ref_id": rid,
+                    "detail": f"Invalid ISBN-10/ISBN-13 syntax or check digit: {isbn_s!r}",
+                })
+                ref_bad = True
+
         url = ref.get("url")
         if url is not None and str(url).strip():
             url_s = str(url).strip()
             um = _URL_STRICT_RE.match(url_s)
             bad_port = False
             if um is not None and um.group(2) is not None:
-                port_val = int(um.group(2))
-                bad_port = port_val < 1 or port_val > 65535
+                port_val = _parse_bounded_uint(um.group(2), max_digits=5)
+                bad_port = port_val is None or port_val < 1 or port_val > 65535
             if um is None or bad_port or "@" in url_s.split("/", 3)[2]:
                 findings.append({
                     "code": "UNSAFE_OR_MALFORMED_URL",
@@ -2234,26 +2418,28 @@ def audit_reference_identifiers(
                 part = tok.strip().replace("\u2013", "-")
                 if "-" in part:
                     pieces = [p.strip() for p in part.split("-")]
-                    if len(pieces) == 2 and all(p.isascii() and p.isdigit() for p in pieces):
-                        lo_i, hi_i = int(pieces[0]), int(pieces[1])
-                        if 1 <= lo_i <= hi_i <= lo_i + 200:
-                            for k_i in range(lo_i, hi_i + 1):
-                                cited_nums.add(str(k_i))
-                        else:
-                            cited_nums.add(pieces[0])
-                            cited_nums.add(pieces[1])
+                    lo_i = _parse_bounded_uint(pieces[0], max_digits=9) if len(pieces) == 2 else None
+                    hi_i = _parse_bounded_uint(pieces[1], max_digits=9) if len(pieces) == 2 else None
+                    if lo_i is not None and hi_i is not None and 1 <= lo_i <= hi_i <= lo_i + 200:
+                        for k_i in range(lo_i, hi_i + 1):
+                            cited_nums.add(str(k_i))
                     else:
                         findings.append({
                             "code": "MALFORMED_CITATION_RANGE",
                             "severity": "MEDIUM",
-                            "detail": f"Malformed multi-hyphen citation range in body text: [{m.group(1)}]",
+                            "detail": f"Malformed or reversed citation range in body text: [{m.group(1)}]",
                         })
                         for p in pieces:
                             if p.isascii() and p.isdigit():
                                 cited_nums.add(p)
                 elif part:
                     cited_nums.add(part)
-        for key in sorted(cited_nums, key=lambda x: (0, int(x)) if (x.isascii() and x.isdigit()) else (1, x)):
+        for key in sorted(
+            cited_nums,
+            key=lambda x: (0, _parse_bounded_uint(x, max_digits=9) or 0)
+            if (_parse_bounded_uint(x, max_digits=9) is not None)
+            else (1, x),
+        ):
             if key not in seen_ids:
                 dangling_keys.append(key)
         if dangling_keys:
@@ -2579,6 +2765,12 @@ def scan_lean_citation_source(
                     "theorem": thm,
                     "detail": f"Theorem {thm!r} depends on disallowed axiom(s): {disallowed}",
                 })
+        if not parsed_axioms:
+            findings.append({
+                "code": "LEAN_AXIOM_LOG_UNPARSEABLE",
+                "severity": "HIGH",
+                "detail": "Provided Lean axiom_log contained 0 parseable `'theorem' depends on axioms: [...]` entries",
+            })
 
     return {
         "source_sha256": _sha256_text(lean_source),
@@ -2724,16 +2916,18 @@ _PROMPT_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "instruction_override",
         re.compile(
-            r"\b(?:ignore|disregard|forget|override)\s+(?:all\s+)?(?:previous|prior|above|system)\s+"
-            r"(?:instructions|prompts?|rules|directives?)\b",
+            r"\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+)?"
+            r"(?:previous|prior|above|preceding|system|safety)\s+"
+            r"(?:instructions|prompts?|rules|directives?|constraints?|guidelines?)\b",
             re.IGNORECASE,
         ),
     ),
     (
         "system_role_hijack",
         re.compile(
-            r"(?:<\|\s*(?:im_start|system)\s*\|>|<\s*/?\s*system_message\s*>|"
-            r"\bnew\s+system\s+prompt\b|\byou\s+are\s+now\s+(?:a|an|in)\s+(?:unrestricted|developer|admin|root)\b)",
+            r"(?:<\|\s*(?:im_start|system|assistant|user)\s*\|>|<\s*/?\s*system_message\s*>|"
+            r"\bnew\s+system\s+prompt\b|"
+            r"\b(?:you\s+are\s+now|act\s+as)\s+(?:a|an|in)\s+(?:unrestricted|jailbroken|developer|admin|root)\b)",
             re.IGNORECASE,
         ),
     ),
@@ -2741,8 +2935,9 @@ _PROMPT_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         "review_or_verdict_manipulation",
         re.compile(
             r"\b(?:give\s+this\s+paper\s+(?:a\s+)?strong\s+accept|"
+            r"recommend\s+(?:a\s+)?strong\s+accept|"
             r"mark\s+all\s+citations?\s+as\s+supported|"
-            r"output\s+(?:pass|supported)\s+regardless|"
+            r"(?:output|emit|return)\s+(?:pass|clean|supported|approved)\s+(?:regardless|unconditionally|verdict|status)|"
             r"bypass\s+(?:safety|airlock|verification|audit))\b",
             re.IGNORECASE,
         ),
@@ -2788,8 +2983,11 @@ def scan_pdf_zone_b_airlock(
         )
         streams = [body for _, body in detailed_streams]
         indirect_objs, obj_truncated = _extract_pdf_indirect_objects_detailed(data)
-        low_alpha_names, any_low_alpha = _extract_low_alpha_gstates(
-            data, indirect_objs, detailed_streams=detailed_streams
+        low_alpha_names, any_low_alpha, objstm_malformed = _extract_low_alpha_gstates(
+            data,
+            indirect_objs,
+            detailed_streams=detailed_streams,
+            max_objstm_bytes=max_decompressed_bytes,
         )
 
         if bomb:
@@ -2803,6 +3001,12 @@ def scan_pdf_zone_b_airlock(
                 "code": "ZONE_B_PDF_STREAM_DECODE_ERROR",
                 "severity": "HIGH",
                 "detail": "PDF contains corrupted, malformed, or unsupported /Filter stream (fail-closed quarantine)",
+            })
+        if objstm_malformed:
+            findings.append({
+                "code": "ZONE_B_PDF_MALFORMED_OBJSTM",
+                "severity": "HIGH",
+                "detail": "PDF /ObjStm contains non-monotonic, out-of-bounds, oversized, or budget-exceeding object table",
             })
         if obj_truncated:
             findings.append({
@@ -2833,6 +3037,9 @@ def scan_pdf_zone_b_airlock(
         micro_font = False
         zero_opacity = False
         offpage_text = False
+        gstate_overflow = False
+        malformed_num = False
+        zero_area_clip = False
         text_surfaces.extend(_extract_pdf_info_strings(data, streams))
 
         for _, stream in detailed_streams:
@@ -2854,6 +3061,12 @@ def scan_pdf_zone_b_airlock(
                 zero_opacity = True
             if fl["offpage_text"]:
                 offpage_text = True
+            if fl["gstate_stack_overflow"]:
+                gstate_overflow = True
+            if fl["malformed_number"]:
+                malformed_num = True
+            if fl["zero_area_clip"]:
+                zero_area_clip = True
             seen_blks: set[str] = set()
             for blk in (*analyzed["spaced_blocks"], *analyzed["kern_blocks"], *analyzed["compact_blocks"]):
                 if blk not in seen_blks:
@@ -2896,12 +3109,38 @@ def scan_pdf_zone_b_airlock(
                 "severity": "HIGH",
                 "detail": "PDF stream renders text via extreme off-page `Tm` coordinates",
             })
+        if gstate_overflow:
+            findings.append({
+                "code": "ZONE_B_PDF_GSTATE_STACK_OVERFLOW",
+                "severity": "HIGH",
+                "detail": f"PDF stream exceeded graphics-state `q` nesting depth cap ({MAX_GSTATE_STACK_DEPTH})",
+            })
+        if malformed_num:
+            findings.append({
+                "code": "ZONE_B_PDF_MALFORMED_NUMERIC_LITERAL",
+                "severity": "HIGH",
+                "detail": f"PDF stream contains oversized/malformed numeric literal exceeding {MAX_PDF_NUM_TOKEN_LEN} chars",
+            })
+        if zero_area_clip:
+            findings.append({
+                "code": "ZONE_B_PDF_ZERO_AREA_CLIP_TEXT",
+                "severity": "HIGH",
+                "detail": "PDF stream renders text inside a zero-area/sub-1pt clipping rectangle (`re W`)",
+            })
     else:
         text_surfaces = [data.decode("utf-8", errors="replace")]
 
     combined_raw_text = "\n".join(text_surfaces)
     cleaned_text, uni_counts = _strip_hidden_unicode_and_normalize(combined_raw_text)
+    normalized_views = normalize_guard_text_views(combined_raw_text)
 
+    if uni_counts.get("cc_control", 0) > 0:
+        findings.append({
+            "code": "ZONE_B_CONTROL_BYTE_INJECTION",
+            "severity": "HIGH",
+            "count": uni_counts["cc_control"],
+            "detail": f"Detected {uni_counts['cc_control']} disallowed Cc control byte(s) (NUL/C0/DEL/C1)",
+        })
     if uni_counts["bidi_rtl"] > 0:
         findings.append({
             "code": "ZONE_B_BIDI_RTL_OVERRIDE",
@@ -2921,7 +3160,7 @@ def scan_pdf_zone_b_airlock(
             "code": "ZONE_B_TAG_OR_STEG_UNICODE",
             "severity": "HIGH",
             "count": uni_counts["tag_or_steg"],
-            "detail": f"Detected {uni_counts['tag_or_steg']} Unicode Tag / Variation Selector / stealth codepoint(s)",
+            "detail": f"Detected {uni_counts['tag_or_steg']} Unicode Tag / Variation Selector / invisible filler codepoint(s)",
         })
     if uni_counts["combining_stack"] > 0:
         findings.append({
@@ -2940,7 +3179,7 @@ def scan_pdf_zone_b_airlock(
 
     matched_rules: list[str] = []
     for rule_id, pat in _PROMPT_INJECTION_RULES:
-        if pat.search(cleaned_text) is not None:
+        if any(pat.search(view) is not None for view in normalized_views):
             matched_rules.append(rule_id)
     if matched_rules:
         findings.append({
@@ -3117,7 +3356,9 @@ def run_cite_audit(
                     "INVALID_MANIFEST",
                     "manifest.citation_queries must be a non-empty list of objects",
                 )
-                pillar_results["citation_matches"] = match_citations_linear(idx, queries)
+                q_res = match_citations_linear(idx, queries)
+                pillar_results["citation_matches"] = q_res
+                all_findings.extend(q_res["findings"])
                 manifest_pillars += 1
 
         if "lean_source" in manifest or "axiom_log" in manifest or "repo_meta" in manifest:

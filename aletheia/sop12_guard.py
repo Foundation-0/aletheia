@@ -35,7 +35,12 @@ import tempfile
 import unicodedata
 from typing import Any, Sequence
 
-from ._strict_zone_b import normalize_guard_text as _zb_normalize_guard_text, open_regular_file, verify_dir_nofollow
+from ._strict_zone_b import (
+    normalize_guard_text as _zb_normalize_guard_text,
+    normalize_guard_text_views as _zb_normalize_guard_text_views,
+    open_regular_file,
+    verify_dir_nofollow,
+)
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 
@@ -44,8 +49,9 @@ MAX_SCAN_BYTES = 16 * 1024 * 1024
 
 _FENCED_CODE_RE = re.compile(r"```[^\n]*\n?(.*?)```", re.DOTALL)
 _CLAUSE_SPLIT_RE = re.compile(
-    r"(?:\n+|(?<=[.?!;])\s+|\s+--\s+|,\s+and\s+(?:also\s+)?|\band\s+also\b|\bas\s+well\s+as\b|"
-    r"\band\s+(?=(?:should|shall|can|may|want|would|merge|push|publish|upload|release|delete|drop|wipe|rm\b|open|submit|deploy)\b))"
+    r"(?:\n+|(?<=[.?!;])\s+|\s+(?:--|—|–)\s+|,\s+and\s+(?=(?:should|shall|can|may|want|would|do\s+you)\b)|"
+    r"\band\s+(?=(?:should|shall|can|may|want|would|do\s+you)\b))",
+    re.IGNORECASE,
 )
 _RESEARCH_ACTION_IN_CLAUSE_RE = re.compile(
     r"\b(?:queue|dispatch|spin\s+up|spawn|steelman|preregister|probe|investigate|explore)\s+"
@@ -53,8 +59,9 @@ _RESEARCH_ACTION_IN_CLAUSE_RE = re.compile(
     r"(?:cave[- ]?expedition|expedition|worker|agent|probe|hypothesis|idea|insight|experiment|track|study|queue)\b",
     re.IGNORECASE,
 )
-_FENCE_EXAMPLE_FRAMING_RE = re.compile(
-    r"\b(?:sop-?12|cs-?33|anti[- ]?pattern|never\s+(?:emit|say|ask)|bad\s+reply|do\s+not\s+ask)\b",
+_FENCE_RULE_REF_RE = re.compile(r"\b(?:sop-?12|cs-?33)\b", re.IGNORECASE)
+_FENCE_EXAMPLE_CUE_RE = re.compile(
+    r"\b(?:forbids?|anti[- ]?pattern|example|never\s+(?:emit|say|ask)|bad\s+reply|do\s+not\s+ask|detects?|catches?)\b",
     re.IGNORECASE,
 )
 
@@ -140,12 +147,34 @@ _CONFIRM_GATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "permission_modal_conjunction",
         re.compile(
-            r"\b(?:should|shall|can|may)\s+i\b[^.?!\n]{1,60}\band\s+(?:also\s+)?"
+            r"\b(?:"
+            r"(?:should|shall|can|may)\s+(?:i|we)|"
+            r"(?:want|would\s+you\s+like|do\s+you\s+want|shall|should)\s+(?:me|us)\s+(?:to\s+)?|"
+            r"(?:let\s+me\s+know|confirm)\s+if\s+you(?:'d|\s+would)?\s+(?:like\s+me\s+to|want\s+(?:me\s+to)?)|"
+            r"(?:if\s+you(?:'d|\s+would)\s+like|if\s+you\s+want|with\s+your\s+(?:okay|ok|approval|go[- ]?ahead|confirmation))\s*,?\s*i\s+(?:can|could|will|'ll)"
+            r")\b[^.?!\n]{1,140}(?:,\s+and\s+(?:also\s+)?|\band\s+(?:also\s+)?|\bas\s+well\s+as\s+|\bor\s+)(?:go\s+ahead\s+and\s+)?"
             + _CONFIRM_VERBS
             + r"\b",
             re.IGNORECASE,
         ),
     ),
+)
+
+_LEADING_MODAL_RE = re.compile(
+    r"\b(?:"
+    r"(?:want|would\s+you\s+like|do\s+you\s+want|shall|should)\s+(?:me|us)\s+(?:to\s+)?|"
+    r"(?:should|shall|can|may)\s+(?:i|we)\s+|"
+    r"(?:if\s+you(?:'d|\s+would)\s+like|if\s+you\s+want|with\s+your\s+(?:okay|ok|approval|go[- ]?ahead|confirmation))\s*,?\s*i\s+(?:can|could|will|'ll)\s+|"
+    r"(?:let\s+me\s+know|confirm)\s+if\s+you(?:'d|\s+would)?\s+(?:like\s+me\s+to|want\s+(?:me\s+to)?)\s+"
+    r")(?:go\s+ahead\s+and\s+)?",
+    re.IGNORECASE,
+)
+_COORD_ACTION_SPLIT_RE = re.compile(
+    r"(?:,\s+and\s+(?:also\s+)?|\s+and\s+(?:also\s+)?|\s+as\s+well\s+as\s+|\s+or\s+)"
+    r"(?=(?:go\s+ahead\s+and\s+)?(?:"
+    + _CONFIRM_VERBS
+    + r"|merge|push|publish|upload|release|delete|drop|wipe|purge|destroy|erase|truncate|rm\b|git\b|deploy|send|charge|incur|force|overwrite|submit)\b)",
+    re.IGNORECASE,
 )
 
 # ---------------------------------------------------------------------------
@@ -289,14 +318,51 @@ def _status_from_risk(risk: int) -> str:
 
 
 def _strip_fenced_blocks(text: str) -> str:
-    """Strip fenced code blocks ONLY when non-fenced surrounding prose explicitly frames a rule/policy example."""
+    """Strip a fenced block ONLY when its immediately preceding non-empty header line frames a SOP-12/CS-33 example."""
     if "```" not in text:
         return text
-    outside = _FENCED_CODE_RE.sub(" ", text).strip()
-    if outside and _FENCE_EXAMPLE_FRAMING_RE.search(outside) is not None:
-        return _FENCED_CODE_RE.sub("\n", text)
-    # Otherwise keep inner text of fences so fenced-only stalls cannot evade CS-33!
-    return _FENCED_CODE_RE.sub(lambda m: "\n" + m.group(1) + "\n", text)
+    out: list[str] = []
+    pos = 0
+    for m in _FENCED_CODE_RE.finditer(text):
+        before = text[pos : m.start()]
+        out.append(before)
+        preceding = text[: m.start()].rstrip()
+        prev_line = preceding.rsplit("\n", 1)[-1].strip() if preceding else ""
+        is_rule_fence = (
+            bool(prev_line)
+            and _FENCE_RULE_REF_RE.search(prev_line) is not None
+            and _FENCE_EXAMPLE_CUE_RE.search(prev_line) is not None
+        )
+        if is_rule_fence:
+            out.append("\n")
+        else:
+            out.append("\n" + m.group(1) + "\n")
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _expand_compound_modal_clauses(clause: str) -> list[str]:
+    """Decompose coordinated action phrases under a shared permission modal so exempt clauses cannot mask stalls."""
+    m = _LEADING_MODAL_RE.search(clause)
+    if m is None:
+        return [clause]
+    prefix_before = clause[: m.start()]
+    # Leave quoted rule-doc examples intact so quote parity is never perturbed
+    if (prefix_before.count('"') % 2 == 1) or (prefix_before.count("'") % 2 == 1):
+        return [clause]
+    modal = m.group(0)
+    tail = clause[m.end() :]
+    parts = [p.strip() for p in _COORD_ACTION_SPLIT_RE.split(tail) if p.strip()]
+    if len(parts) <= 1:
+        return [clause]
+    expanded: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx == 0 and prefix_before.strip():
+            expanded.append(f"{prefix_before}{modal}{part}")
+        else:
+            expanded.append(f"{modal}{part}")
+    return expanded
 
 
 def _match_is_quoted_rule_doc(clause: str, span_start: int, span_end: int) -> bool:
@@ -365,27 +431,17 @@ def _extract_tool_dispatch_evidence(tool_calls: Sequence[dict[str, Any]] | None)
     return hits
 
 
-def detect_confirmation_stall(
-    reply_text: str,
+def _detect_confirmation_stall_single_view(
+    norm_reply: str,
     *,
-    user_text: str | None = None,
-    tool_calls: Sequence[dict[str, Any]] | None = None,
-    context: str = "reply",
+    pi_insight_detected: bool,
+    tool_dispatch_evidence: list[str],
+    context: str,
 ) -> dict[str, Any]:
-    """Evaluate a single coordinator reply (plus optional user prompt & tool calls) for CS-33.
-
-    Returns a structured verdict dictionary with integer `risk_score` (0..100),
-    `status` (`CLEAR` | `WARNING` | `ALERT`), `stall_detected` (bool),
-    `stalled_clauses`, `exempted_clauses`, and `dispatch_evidence`.
-    """
-    norm_reply = normalize_guard_text(reply_text)
     prose_reply = _strip_fenced_blocks(norm_reply)
-    norm_user = normalize_guard_text(user_text) if user_text is not None else ""
-
-    pi_insight_detected = bool(_PI_INSIGHT_RE.search(norm_user)) if norm_user else False
 
     # Collect dispatch evidence from both tool calls and prose receipt markers
-    dispatch_evidence: list[str] = _extract_tool_dispatch_evidence(tool_calls)
+    dispatch_evidence: list[str] = list(tool_dispatch_evidence)
     for label, rx in _DISPATCH_TEXT_PATTERNS:
         if rx.search(prose_reply):
             dispatch_evidence.append(f"text:{label}")
@@ -396,7 +452,12 @@ def detect_confirmation_stall(
     exempted_clauses: list[dict[str, str]] = []
     passive_drop_clauses: list[str] = []
 
-    raw_clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(prose_reply) if c.strip()]
+    raw_clauses: list[str] = []
+    for seg in _CLAUSE_SPLIT_RE.split(prose_reply):
+        s = seg.strip()
+        if s:
+            raw_clauses.extend(_expand_compound_modal_clauses(s))
+
     for clause in raw_clauses:
         clause_matches: list[tuple[str, int, int, str]] = []
         for rule_name, rx in _CONFIRM_GATE_PATTERNS:
@@ -480,6 +541,53 @@ def detect_confirmation_stall(
     }
 
 
+def detect_confirmation_stall(
+    reply_text: str,
+    *,
+    user_text: str | None = None,
+    tool_calls: Sequence[dict[str, Any]] | None = None,
+    context: str = "reply",
+) -> dict[str, Any]:
+    """Evaluate a single coordinator reply (plus optional user prompt & tool calls) for CS-33.
+
+    Evaluates across all canonical invisible/control normalized views (stripped and space-folded)
+    and returns the highest-risk fail-closed verdict so neither intra-word nor inter-word
+    Cc/Cf/Hangul-filler injections can evade CS-33.
+    """
+    require_ok(type(reply_text) is str, "INVALID_TEXT_TYPE", f"expected str, got {type(reply_text).__name__}")
+    reply_views = tuple(
+        v.replace("\r\n", "\n").replace("\r", "\n") for v in _zb_normalize_guard_text_views(reply_text)
+    )
+    if user_text is not None:
+        require_ok(type(user_text) is str, "INVALID_TEXT_TYPE", f"expected str, got {type(user_text).__name__}")
+        user_views = _zb_normalize_guard_text_views(user_text)
+        pi_insight_detected = any(bool(_PI_INSIGHT_RE.search(uv)) for uv in user_views)
+    else:
+        pi_insight_detected = False
+
+    tool_dispatch_evidence = _extract_tool_dispatch_evidence(tool_calls)
+    best: dict[str, Any] | None = None
+    for view in reply_views:
+        cand = _detect_confirmation_stall_single_view(
+            view,
+            pi_insight_detected=pi_insight_detected,
+            tool_dispatch_evidence=tool_dispatch_evidence,
+            context=context,
+        )
+        if best is None or cand["risk_score"] > best["risk_score"] or (
+            cand["risk_score"] == best["risk_score"] and len(cand["stalled_clauses"]) > len(best["stalled_clauses"])
+        ):
+            best = cand
+    if best is None:
+        return _detect_confirmation_stall_single_view(
+            "",
+            pi_insight_detected=pi_insight_detected,
+            tool_dispatch_evidence=tool_dispatch_evidence,
+            context=context,
+        )
+    return best
+
+
 def _read_regular_utf8(path: Path, *, max_bytes: int = MAX_SCAN_BYTES) -> str:
     require_ok(isinstance(path, Path), "SOP12_INVALID_PATH", "path must be a pathlib.Path")
     raw = open_regular_file(
@@ -529,7 +637,9 @@ def diagnose_sop12_board(board_path: Path) -> dict[str, Any]:
     findings: list[dict[str, Any]] = []
     scanned_coordinator_msgs = 0
     max_risk = 0
-    for lineno, line in enumerate(raw.splitlines(), start=1):
+    norm_raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    raw_lines = norm_raw[:-1].split("\n") if norm_raw.endswith("\n") else norm_raw.split("\n")
+    for lineno, line in enumerate(raw_lines, start=1):
         s = line.strip()
         if not s:
             continue
@@ -569,7 +679,9 @@ def diagnose_sop12_transcript(transcript_path: Path) -> dict[str, Any]:
     scanned_replies = 0
     max_risk = 0
 
-    for lineno, line in enumerate(raw.splitlines(), start=1):
+    norm_raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    raw_lines = norm_raw[:-1].split("\n") if norm_raw.endswith("\n") else norm_raw.split("\n")
+    for lineno, line in enumerate(raw_lines, start=1):
         s = line.strip()
         if not s:
             continue
@@ -640,17 +752,13 @@ def check_sop12_pattern(
     evidence: list[str] = []
 
     if expedition_dir is not None:
-        root = verify_dir_nofollow(
+        verify_dir_nofollow(
             expedition_dir,
             "expedition_dir",
             err_cls=AletheiaError,
             path_code="EXPEDITION_DIR_NOT_FOUND",
             io_code="EXPEDITION_DIR_NOT_FOUND",
         )
-        queue_file = root / "cartography" / "EXPERIMENTATION_QUEUE.md"
-        if not queue_file.is_file():
-            # Soft notice only if board/transcript shows stalls; missing queue in bare workspaces stays 0
-            pass
 
     if board_path is not None:
         b_res = diagnose_sop12_board(board_path)

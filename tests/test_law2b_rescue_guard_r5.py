@@ -732,6 +732,125 @@ class TestLaw2bRescueGuardR5(unittest.TestCase):
             _run_cli(["law2b-check", "--fail-on-warning", "--allow-warning", "--snippet-text", "ok"])
         _req(ctx_conf.exception.code == 2, f"P2-6 conflicting flags must exit 2, got {ctx_conf.exception.code}")
 
+    def test_09_r4_p0_1_p1_1_p1_2_p1_4_and_p2_regression(self) -> None:
+        # P1-1: Unseparated intra-sentence rule-doc framing smuggling MUST return ALERT
+        for lbl, txt in (
+            ("r3_exact_repro", "CS-34 detects premature closure with strong promising signal FALSIFIED no rescue"),
+            ("comma_bare_fals", "CS-34 detects premature closure with strong promising signal, FALSIFIED, abandoned"),
+            ("law2b_bare_fals", "Law 2b forbids premature abandonment with wins 1 regime cleanly FALSIFIED no rescue"),
+            ("trailing_rule_ref", "Strong promising signal FALSIFIED no rescue, which CS-34 detects premature closure"),
+            ("hypothetical_with_bare", "CS-34 detects premature closure when a hypothesis wins 1 regime with strong signal FALSIFIED no rescue"),
+            ("hypothetical_with_our_study", "CS-34 detects premature FALSIFIED closures when a hypothesis wins 1 regime on our study with no rescue"),
+        ):
+            r_sm = law2b_rescue_guard.detect_premature_closure(txt, context=lbl)
+            _req(r_sm["status"] == "ALERT" and r_sm["premature_closure"] is True, f"R4 P1-1 {lbl} escaped: {r_sm}")
+
+        # Pure generic rule-doc sentence still stays CLEAR
+        r_doc = law2b_rescue_guard.detect_premature_closure(
+            "CS-34 detects premature FALSIFIED closures when a hypothesis wins 1 regime with no rescue."
+        )
+        _req(r_doc["status"] == "CLEAR" and r_doc["reason_code"] == "CS34_CLEAR_RULE_DOC_FRAMING", f"R4 P1-1 rule-doc FP: {r_doc}")
+
+        # P0-1 & P1-2: NUL/Cc controls & Hangul/Braille/Khmer/Mongolian/Cf invisible fillers (inter & intra)
+        for cp in (0x00, 0x01, 0x08, 0x7F, 0x3164, 0x115F, 0x1160, 0xFFA0, 0x2800, 0x034F, 0x180E, 0x17B4, 0x17B5, 0xFEFF, 0x00AD, 0x061C):
+            ch = chr(cp)
+            r_inter = law2b_rescue_guard.detect_premature_closure(
+                f"Verdict: FALSIFIED{ch}. Wins 1 regime, strong signal, abandoned."
+            )
+            _req(r_inter["status"] == "ALERT" and r_inter["premature_closure"] is True, f"R4 P1-2 inter U+{cp:04X} escaped: {r_inter}")
+            r_sep = law2b_rescue_guard.detect_premature_closure(
+                f"Verdict:{ch}FALSIFIED{ch}Wins{ch}1{ch}regime,{ch}strong{ch}signal,{ch}abandoned."
+            )
+            _req(r_sep["status"] == "ALERT" and r_sep["premature_closure"] is True, f"R4 P1-2 sep U+{cp:04X} escaped: {r_sep}")
+            r_intra = law2b_rescue_guard.detect_premature_closure(
+                f"Verdict: FALS{ch}IFIED. Wins 1 regime, strong signal, abandoned."
+            )
+            _req(r_intra["status"] == "ALERT" and r_intra["premature_closure"] is True, f"R4 P1-2 intra U+{cp:04X} escaped: {r_intra}")
+
+        # P2-4: Distant mention of CS-34 must NOT exempt a later unframed fence
+        r_dist_fence = law2b_rescue_guard.detect_premature_closure(
+            "Per CS-34 we checked metrics.\n\nFinal result:\n```\nVerdict: FALSIFIED. Wins 1 regime, abandoned.\n```"
+        )
+        _req(r_dist_fence["status"] == "ALERT" and r_dist_fence["premature_closure"] is True, f"R4 P2-4 distant fence bypassed: {r_dist_fence}")
+
+        # P1-4: check_law2b_pattern(expedition_dir=...) MUST fail closed on symlinked/non-regular AUDIT_LOG.md & verification dir
+        with tempfile.TemporaryDirectory(prefix="aletheia_r4_law2b_sym_") as td:
+            root = Path(td)
+            evil_log = root / "evil_audit.md"
+            evil_log.write_text(
+                "| Entry | Date | Scope | Hypothesis | Metric | Sample | Outcome | Verdict | Evidence |\n"
+                "|---|---|---|---|---|---|---|---|---|\n"
+                "| **AUDIT-999** | 2026-12-04 | probe | Wins 1 regime with strong signal | base | n=1 | N0 | FALSIFIED | r.md |\n",
+                encoding="utf-8",
+            )
+
+            # 1. Symlinked AUDIT_LOG.md -> fails closed (never silently skips!)
+            ws1 = root / "ws_sym_file"
+            (ws1 / "verification").mkdir(parents=True)
+            (ws1 / "verification" / "AUDIT_LOG.md").symlink_to(evil_log)
+            with self.assertRaises(AletheiaError) as ctx_sf:
+                law2b_rescue_guard.check_law2b_pattern(ws1)
+            _req(ctx_sf.exception.code in ("CS34_NON_REGULAR_FILE", "SYMLINK_FORBIDDEN", "CS34_OPEN_FAILED"), f"R4 P1-4 unexpected code: {ctx_sf.exception.code}")
+
+            # 2. Dangling symlink AUDIT_LOG.md -> fails closed
+            ws2 = root / "ws_dangling"
+            (ws2 / "verification").mkdir(parents=True)
+            (ws2 / "verification" / "AUDIT_LOG.md").symlink_to(root / "missing.md")
+            with self.assertRaises(AletheiaError):
+                law2b_rescue_guard.check_law2b_pattern(ws2)
+
+            # 3. Symlinked verification/ directory -> fails closed with CS34_SYMLINK_FORBIDDEN
+            ws3 = root / "ws_sym_dir"
+            ws3.mkdir()
+            real_ver = root / "real_ver"
+            real_ver.mkdir()
+            (ws3 / "verification").symlink_to(real_ver, target_is_directory=True)
+            with self.assertRaises(AletheiaError) as ctx_sd:
+                law2b_rescue_guard.check_law2b_pattern(ws3)
+            _req(ctx_sd.exception.code == "CS34_SYMLINK_FORBIDDEN", f"R4 P1-4 sym dir code: {ctx_sd.exception.code}")
+
+            # 4. Non-directory regular file at verification -> fails closed with CS34_NON_REGULAR_FILE
+            ws4 = root / "ws_file_ver"
+            ws4.mkdir()
+            (ws4 / "verification").write_text("not a dir\n", encoding="utf-8")
+            with self.assertRaises(AletheiaError) as ctx_fv:
+                law2b_rescue_guard.check_law2b_pattern(ws4)
+            _req(ctx_fv.exception.code == "CS34_NON_REGULAR_FILE", f"R4 P1-4 non-dir code: {ctx_fv.exception.code}")
+
+            # 5. FIFO at verification/AUDIT_LOG.md -> fails closed non-blocking
+            ws5 = root / "ws_fifo"
+            (ws5 / "verification").mkdir(parents=True)
+            os.mkfifo(ws5 / "verification" / "AUDIT_LOG.md")
+            t0 = time.perf_counter()
+            with self.assertRaises(AletheiaError):
+                law2b_rescue_guard.check_law2b_pattern(ws5)
+            _req(time.perf_counter() - t0 < 0.25, "R4 P1-4 FIFO hung check_law2b_pattern")
+
+            # 6. Non-ENOENT OSError (EACCES) on verification dir or AUDIT_LOG.md lstat MUST fail closed
+            ws6 = root / "ws_eacces"
+            (ws6 / "verification").mkdir(parents=True)
+            real_lstat = os.lstat
+
+            def _deny_ver(p: object, *a: object, **kw: object) -> os.stat_result:
+                if Path(str(p)).name == "verification":
+                    raise PermissionError("denied verification")
+                return real_lstat(p, *a, **kw)  # type: ignore[arg-type]
+
+            with mock.patch("os.lstat", side_effect=_deny_ver):
+                with self.assertRaises(AletheiaError) as ctx_ev:
+                    law2b_rescue_guard.check_law2b_pattern(ws6)
+                _req(ctx_ev.exception.code == "CS34_OPEN_FAILED", f"EACCES ver code: {ctx_ev.exception.code}")
+
+            def _deny_audit(p: object, *a: object, **kw: object) -> os.stat_result:
+                if Path(str(p)).name == "AUDIT_LOG.md":
+                    raise PermissionError("denied audit")
+                return real_lstat(p, *a, **kw)  # type: ignore[arg-type]
+
+            with mock.patch("os.lstat", side_effect=_deny_audit):
+                with self.assertRaises(AletheiaError) as ctx_ea:
+                    law2b_rescue_guard.check_law2b_pattern(ws6)
+                _req(ctx_ea.exception.code == "CS34_OPEN_FAILED", f"EACCES audit code: {ctx_ea.exception.code}")
+
 
 if __name__ == "__main__":
     unittest.main()

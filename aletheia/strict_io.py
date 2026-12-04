@@ -6,15 +6,18 @@ so this module never contains literal personal path or secret tokens.
 """
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 from typing import Any
 
 from ._strict_zone_b import open_regular_file
+
+_EXACT_ZERO_LITERAL_RE = re.compile(r"\A[+-]?0+(?:\.0*)?(?:[eE][+-]?\d+)?\Z")
 
 
 class AletheiaError(ValueError):
@@ -33,12 +36,8 @@ def require_ok(cond: bool, code: str, message: str) -> None:
 
 
 def _literal_denotes_exact_zero(literal: str) -> bool:
-    """True when a decimal float literal denotes exactly zero, so a silent underflow is distinguishable."""
-    try:
-        exact = Decimal(literal)
-    except (InvalidOperation, ValueError):
-        return False
-    return exact.is_zero()
+    """True when a decimal float literal denotes exactly zero, without unbounded Decimal exponent overflow."""
+    return _EXACT_ZERO_LITERAL_RE.match(literal) is not None
 
 
 def canonical_sha256_bytes(data: bytes) -> str:
@@ -211,7 +210,8 @@ def load_strict_jsonl_file(
     if len(text.strip()) == 0:
         raise AletheiaError("JSONL_WHITESPACE_ONLY", f"whitespace-only non-empty JSONL file: {path}")
     records: list[Any] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    lines = text[:-1].split("\n") if text.endswith("\n") else text.split("\n")
+    for lineno, line in enumerate(lines, start=1):
         if len(line.strip()) == 0:
             raise AletheiaError("JSONL_BLANK_LINE", f"blank line at {path}:{lineno}")
         try:
@@ -259,7 +259,9 @@ def credential_regexes() -> list[tuple[str, re.Pattern[str]]]:
 def scan_text_for_leaks(text: str) -> list[dict[str, Any]]:
     """Return list of personal-path or credential leak matches in text."""
     findings: list[dict[str, Any]] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = norm[:-1].split("\n") if norm.endswith("\n") else norm.split("\n")
+    for lineno, line in enumerate(lines, start=1):
         for label, rx in personal_path_regexes():
             if rx.search(line) is not None:
                 findings.append({"kind": "personal_path", "rule": label, "line": lineno})
@@ -270,8 +272,28 @@ def scan_text_for_leaks(text: str) -> list[dict[str, Any]]:
 
 
 def write_lf_text(path: Path, text: str) -> None:
-    """Write UTF-8 text with strict LF line endings."""
+    """Write UTF-8 text with strict LF line endings using `O_NOFOLLOW` + `fstat` regular-file verification."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    payload = normalized.encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as fh:
-        fh.write(normalized)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd: int | None = None
+    try:
+        try:
+            fd = os.open(path, flags, 0o644)
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"cannot safely open {path} with O_NOFOLLOW: {exc}") from exc
+        st = os.fstat(fd)
+        require_ok(stat.S_ISREG(st.st_mode), "NOT_REGULAR_FILE", f"refusing to write non-regular file: {path}")
+        view = memoryview(payload)
+        written = 0
+        while written < len(view):
+            n = os.write(fd, view[written:])
+            require_ok(n > 0, "WRITE_FAILED", f"short write to {path}")
+            written += n
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass

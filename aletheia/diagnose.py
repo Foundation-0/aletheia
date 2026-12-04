@@ -106,7 +106,9 @@ def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
     except UnicodeDecodeError as exc:
         raise AletheiaError("INVALID_BOARD_UTF8", f"invalid UTF-8 in {board_path}: {exc}") from exc
     msgs: list[dict[str, Any]] = []
-    for lineno, line in enumerate(raw_text.splitlines(), start=1):
+    norm_board = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+    board_lines = norm_board[:-1].split("\n") if norm_board.endswith("\n") else norm_board.split("\n")
+    for lineno, line in enumerate(board_lines, start=1):
         s = line.strip()
         if not s:
             continue

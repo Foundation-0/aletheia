@@ -517,126 +517,179 @@ def walk_regular_files_nofollow(
         allow_root_only=True,
     )
     abs_base = Path(os.sep).joinpath(*all_parts) if all_parts else Path(os.sep)
-    if missing_ok and all_parts:
-        try:
-            st_base = os.lstat(abs_base)
-        except FileNotFoundError:
-            return []
-        except OSError as exc:
-            raise err_cls(io_code, f"{label}: lstat failed: {exc}") from exc
-        if stat.S_ISLNK(st_base.st_mode):
-            raise err_cls(symlink_code, f"{label}: symlink directory forbidden: {abs_base.name!r}") from OSError(
-                errno.ELOOP, os.strerror(errno.ELOOP), abs_base.name
-            )
-        if not stat.S_ISDIR(st_base.st_mode):
-            raise err_cls(not_reg_code, f"{label}: non-directory at {abs_base.name!r}")
 
-    root_fd = _open_dir_chain(
-        all_parts,
-        label,
-        err_cls=err_cls,
-        io_code=io_code,
-        symlink_code=symlink_code,
-    )
+    # Walk ancestor chain step-by-step via O_DIRECTORY|O_NOFOLLOW so dangling symlink ancestors
+    # ALWAYS fail closed with symlink_code even when missing_ok=True.
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        root_fd: int | None = os.open(os.sep, dir_flags)
+    except OSError as exc:
+        raise err_cls(io_code, f"{label}: cannot open root directory: {exc}") from exc
+    try:
+        for comp in all_parts:
+            parent_fd = root_fd
+            if parent_fd is None:
+                break
+            try:
+                st_c = os.lstat(comp, dir_fd=parent_fd)
+            except FileNotFoundError as exc:
+                if missing_ok:
+                    os.close(parent_fd)
+                    return []
+                raise err_cls(io_code, f"{label}: path not found at {comp!r}: {exc}") from exc
+            except OSError as exc:
+                raise err_cls(io_code, f"{label}: lstat failed at {comp!r}: {exc}") from exc
+            if stat.S_ISLNK(st_c.st_mode):
+                raise err_cls(symlink_code, f"{label}: symlink directory forbidden: {comp!r}") from OSError(
+                    errno.ELOOP, os.strerror(errno.ELOOP), comp
+                )
+            if not stat.S_ISDIR(st_c.st_mode):
+                raise err_cls(not_reg_code, f"{label}: non-directory at {comp!r}")
+            nxt_fd = _step_dir_nofollow(
+                parent_fd,
+                comp,
+                label,
+                err_cls=err_cls,
+                io_code=io_code,
+                symlink_code=symlink_code,
+            )
+            os.close(parent_fd)
+            root_fd = nxt_fd
+    except BaseException:
+        if root_fd is not None:
+            try:
+                os.close(root_fd)
+            except OSError:
+                pass
+        raise
+
     results: list[tuple[Path, bytes]] = []
     file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
-
-    def _walk(cur_fd: int, cur_path: Path) -> None:
-        try:
-            names = sorted(os.listdir(cur_fd))
-        except OSError as exc:
-            raise err_cls(io_code, f"{label}: listdir failed: {exc}") from exc
-        for name in names:
-            entry_path = cur_path / name
-            try:
-                st_l = os.lstat(name, dir_fd=cur_fd)
-            except OSError as exc:
-                raise err_cls(io_code, f"{label}: lstat failed at {name!r}: {exc}") from exc
-            if stat.S_ISLNK(st_l.st_mode):
-                raise err_cls(symlink_code, f"{label}: symlink forbidden: {name!r}") from OSError(
-                    errno.ELOOP, os.strerror(errno.ELOOP), name
-                )
-            if stat.S_ISDIR(st_l.st_mode):
-                if name in skip_dirs:
-                    continue
-                sub_fd = _step_dir_nofollow(
-                    cur_fd,
-                    name,
-                    label,
-                    err_cls=err_cls,
-                    io_code=io_code,
-                    symlink_code=symlink_code,
-                )
-                try:
-                    _walk(sub_fd, entry_path)
-                finally:
-                    try:
-                        os.close(sub_fd)
-                    except OSError:
-                        pass
-                continue
-            if not name.endswith(suffix):
-                continue
-            require(
-                stat.S_ISREG(st_l.st_mode),
-                err_cls,
-                not_reg_code,
-                f"{label}: non-regular file forbidden: {name!r}",
-            )
-            fd: int | None = None
-            try:
-                try:
-                    fd = os.open(name, file_flags, dir_fd=cur_fd)
-                except OSError as exc:
-                    raise err_cls(io_code, f"{label}: open failed at {name!r}: {exc}") from exc
-                st_f = os.fstat(fd)
-                if (
-                    stat.S_ISLNK(st_f.st_mode)
-                    or st_f.st_dev != st_l.st_dev
-                    or st_f.st_ino != st_l.st_ino
-                ):
-                    raise err_cls(symlink_code, f"{label}: leaf identity mismatch: {name!r}") from OSError(
-                        errno.ELOOP, os.strerror(errno.ELOOP), name
-                    )
-                require(
-                    stat.S_ISREG(st_f.st_mode),
-                    err_cls,
-                    not_reg_code,
-                    f"{label}: non-regular file forbidden: {name!r}",
-                )
-                require(st_f.st_size <= max_bytes, err_cls, too_large_code, f"{label}: {name!r} exceeds {max_bytes} bytes")
-                chunks: list[bytes] = []
-                total = 0
-                while True:
-                    chunk = os.read(fd, _READ_CHUNK_BYTES)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    require(total <= max_bytes, err_cls, too_large_code, f"{label}: {name!r} exceeds {max_bytes} bytes")
-                    chunks.append(chunk)
-                results.append((entry_path, b"".join(chunks)))
-            finally:
-                if fd is not None:
-                    try:
-                        os.close(fd)
-                    except OSError:
-                        pass
+    stack: list[tuple[int, Path]] = [(root_fd, abs_base)] if root_fd is not None else []
 
     try:
-        _walk(root_fd, abs_base)
-    finally:
-        try:
-            os.close(root_fd)
-        except OSError:
-            pass
+        while stack:
+            cur_fd, cur_path = stack.pop()
+            try:
+                try:
+                    names = sorted(os.listdir(cur_fd))
+                except OSError as exc:
+                    raise err_cls(io_code, f"{label}: listdir failed: {exc}") from exc
+                sub_dirs: list[tuple[int, Path]] = []
+                for name in names:
+                    entry_path = cur_path / name
+                    try:
+                        st_l = os.lstat(name, dir_fd=cur_fd)
+                    except OSError as exc:
+                        raise err_cls(io_code, f"{label}: lstat failed at {name!r}: {exc}") from exc
+                    if stat.S_ISLNK(st_l.st_mode):
+                        raise err_cls(symlink_code, f"{label}: symlink forbidden: {name!r}") from OSError(
+                            errno.ELOOP, os.strerror(errno.ELOOP), name
+                        )
+                    if stat.S_ISDIR(st_l.st_mode):
+                        if name in skip_dirs:
+                            continue
+                        sub_fd = _step_dir_nofollow(
+                            cur_fd,
+                            name,
+                            label,
+                            err_cls=err_cls,
+                            io_code=io_code,
+                            symlink_code=symlink_code,
+                        )
+                        sub_dirs.append((sub_fd, entry_path))
+                        continue
+                    if not name.endswith(suffix):
+                        continue
+                    require(
+                        stat.S_ISREG(st_l.st_mode),
+                        err_cls,
+                        not_reg_code,
+                        f"{label}: non-regular file forbidden: {name!r}",
+                    )
+                    fd: int | None = None
+                    try:
+                        try:
+                            fd = os.open(name, file_flags, dir_fd=cur_fd)
+                        except OSError as exc:
+                            raise err_cls(io_code, f"{label}: open failed at {name!r}: {exc}") from exc
+                        st_f = os.fstat(fd)
+                        if (
+                            stat.S_ISLNK(st_f.st_mode)
+                            or st_f.st_dev != st_l.st_dev
+                            or st_f.st_ino != st_l.st_ino
+                        ):
+                            raise err_cls(symlink_code, f"{label}: leaf identity mismatch: {name!r}") from OSError(
+                                errno.ELOOP, os.strerror(errno.ELOOP), name
+                            )
+                        require(
+                            stat.S_ISREG(st_f.st_mode),
+                            err_cls,
+                            not_reg_code,
+                            f"{label}: non-regular file forbidden: {name!r}",
+                        )
+                        require(
+                            st_f.st_size <= max_bytes,
+                            err_cls,
+                            too_large_code,
+                            f"{label}: {name!r} exceeds {max_bytes} bytes",
+                        )
+                        chunks: list[bytes] = []
+                        total = 0
+                        while True:
+                            chunk = os.read(fd, _READ_CHUNK_BYTES)
+                            if not chunk:
+                                break
+                            total += len(chunk)
+                            require(
+                                total <= max_bytes,
+                                err_cls,
+                                too_large_code,
+                                f"{label}: {name!r} exceeds {max_bytes} bytes",
+                            )
+                            chunks.append(chunk)
+                        results.append((entry_path, b"".join(chunks)))
+                    finally:
+                        if fd is not None:
+                            try:
+                                os.close(fd)
+                            except OSError:
+                                pass
+                for sub_item in reversed(sub_dirs):
+                    stack.append(sub_item)
+            finally:
+                try:
+                    os.close(cur_fd)
+                except OSError:
+                    pass
+    except BaseException:
+        for rem_fd, _ in stack:
+            try:
+                os.close(rem_fd)
+            except OSError:
+                pass
+        raise
     results.sort(key=lambda item: item[0].as_posix())
     return results
 
 
+_ALLOWED_CONTROL_CPS: frozenset[int] = frozenset({0x09, 0x0A, 0x0D})
 _BIDI_CPS: frozenset[int] = frozenset({
     0x061C, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069,
 })
-_STEALTH_TAG_CPS: frozenset[int] = frozenset({0x034F, 0x2800})
+_BLANK_FILLER_CPS: frozenset[int] = frozenset({
+    0x3164, 0x115F, 0x1160, 0xFFA0, 0x2800, 0x180E, 0x17B4, 0x17B5,
+})
+_INVISIBLE_FILLER_CPS: frozenset[int] = frozenset({
+    0x3164, 0x115F, 0x1160, 0xFFA0, 0x2800, 0x034F, 0x180E, 0x17B4, 0x17B5,
+    0xFEFF, 0x00AD, 0x061C,
+})
+_STEALTH_TAG_CPS: frozenset[int] = frozenset({
+    0x034F, 0x2800, 0x3164, 0x115F, 0x1160, 0xFFA0, 0x180E, 0x17B4, 0x17B5,
+})
+_COMBINING_CATS: frozenset[str] = frozenset({"Mn", "Mc", "Me"})
+_OPAQUE_BAD_CATS: frozenset[str] = frozenset({"Cs", "Co", "Cn"})
+_HIDDEN_OR_MARK_CATS: frozenset[str] = frozenset({"Cf", "Mn", "Mc", "Me", "Cs", "Co", "Cn"})
 
 _CONFUSABLE_LETTER_MAP: dict[int, str] = {
     # Cyrillic lowercase & uppercase confusables
@@ -673,28 +726,106 @@ _CONFUSABLE_LETTER_CPS: frozenset[int] = frozenset(_CONFUSABLE_LETTER_MAP.keys()
 _GUARD_TEXT_TRANS: dict[int, str] = {**_CONFUSABLE_LETTER_MAP, **_CONFUSABLE_PUNCT_MAP}
 
 
-def _is_hidden_or_mark(ch: str) -> bool:
+def _is_disallowed_control(ch: str) -> bool:
     cp = ord(ch)
-    if (
-        cp in _BIDI_CPS
-        or cp in _STEALTH_TAG_CPS
-        or cp == 0xFEFF
+    return cp not in _ALLOWED_CONTROL_CPS and unicodedata.category(ch) == "Cc"
+
+
+def _is_tag_or_vs_cp(cp: int) -> bool:
+    return (
+        cp in _STEALTH_TAG_CPS
         or 0xE0000 <= cp <= 0xE007F
         or 0xFE00 <= cp <= 0xFE0F
         or 0xE0100 <= cp <= 0xE01EF
+    )
+
+
+def _is_hidden_or_mark(ch: str) -> bool:
+    cp = ord(ch)
+    if cp in _ALLOWED_CONTROL_CPS:
+        return False
+    if (
+        cp in _BIDI_CPS
+        or cp in _INVISIBLE_FILLER_CPS
+        or _is_tag_or_vs_cp(cp)
     ):
         return True
-    return unicodedata.category(ch) in ("Cf", "Mn", "Mc", "Me")
+    cat = unicodedata.category(ch)
+    return cat == "Cc" or cat in _HIDDEN_OR_MARK_CATS
 
 
-def normalize_guard_text(text: str) -> str:
-    """NFKC + confusable homoglyph + apostrophe/dash + NFD combining/Cf-strip normalizer."""
+def _prepare_guard_nfd(text: str) -> str:
     pre_punct = text.translate(_CONFUSABLE_PUNCT_MAP)
     nfkc = unicodedata.normalize("NFKC", pre_punct)
     mapped = nfkc.translate(_GUARD_TEXT_TRANS)
-    nfd = unicodedata.normalize("NFD", mapped)
+    return unicodedata.normalize("NFD", mapped)
+
+
+def normalize_guard_text(text: str) -> str:
+    """Canonical NFKC + homoglyph + apostrophe/dash + NFD scrubber stripping Cc/Cf/Mn/Mc/Me/Cs/Co/Cn & fillers."""
+    nfd = _prepare_guard_nfd(text)
     stripped = "".join(ch for ch in nfd if not _is_hidden_or_mark(ch))
     return _BACKTICK_APOS_RE.sub("'", stripped)
+
+
+def normalize_guard_text_views(text: str) -> tuple[str, ...]:
+    """Return deduplicated normalized guard text views defeating BOTH intra-word and inter-word obfuscation.
+
+    View 0 (`stripped`): strips all hidden/control/filler/mark chars to `""` (catches `ig\\x00nore`, `dis\\u3164patch`).
+    View 1 (`cc_filler_spaced`, emitted only when disallowed Cc / invisible fillers / Cs / Co / Cn occur):
+        folds disallowed Cc & invisible fillers to ASCII space while stripping Cf/combining marks
+        (catches `ignore\\x00all`, `Should I\\u3164dispatch`, and mixed ZWSP + NUL/Hangul Filler).
+    View 2 (`all_invisible_spaced`, emitted only when Cf / BiDi / tag / VS also occur):
+        folds all invisible/control chars to ASCII space while stripping combining marks
+        (catches `ignore\\u200ball\\u200bprevious`).
+    """
+    nfd = _prepare_guard_nfd(text)
+    out_strip: list[str] = []
+    out_cc_filler_sp: list[str] = []
+    out_all_inv_sp: list[str] = []
+    saw_cc_or_filler = False
+    saw_cf_or_tag = False
+
+    for ch in nfd:
+        cp = ord(ch)
+        if cp in _ALLOWED_CONTROL_CPS:
+            out_strip.append(ch)
+            out_cc_filler_sp.append(ch)
+            out_all_inv_sp.append(ch)
+            continue
+        cat = unicodedata.category(ch)
+        is_cc_or_opaque = (cat == "Cc") or (cat in _OPAQUE_BAD_CATS)
+        is_blank_filler = cp in _BLANK_FILLER_CPS
+        is_bidi_or_tag = (cp in _BIDI_CPS) or _is_tag_or_vs_cp(cp) or (cp in _INVISIBLE_FILLER_CPS)
+        is_cf = cat == "Cf"
+        is_mark = cat in _COMBINING_CATS
+
+        if is_cc_or_opaque or is_blank_filler:
+            saw_cc_or_filler = True
+            out_cc_filler_sp.append(" ")
+            out_all_inv_sp.append(" ")
+            continue
+        if is_bidi_or_tag or is_cf:
+            saw_cf_or_tag = True
+            out_all_inv_sp.append(" ")
+            continue
+        if is_mark:
+            continue
+        out_strip.append(ch)
+        out_cc_filler_sp.append(ch)
+        out_all_inv_sp.append(ch)
+
+    v_strip = _BACKTICK_APOS_RE.sub("'", "".join(out_strip))
+    views: list[str] = [v_strip]
+    if saw_cc_or_filler:
+        v_cc = _BACKTICK_APOS_RE.sub("'", "".join(out_cc_filler_sp))
+        if v_cc not in views:
+            views.append(v_cc)
+    if saw_cf_or_tag:
+        v_all = _BACKTICK_APOS_RE.sub("'", "".join(out_all_inv_sp))
+        if v_all not in views:
+            views.append(v_all)
+    return tuple(views)
 
 
 def scan_and_normalize_unicode(
@@ -702,11 +833,12 @@ def scan_and_normalize_unicode(
     *,
     max_combining_stack: int = 3,
 ) -> tuple[str, dict[str, int]]:
-    """Scan raw text for hidden Unicode / stacked marks / mixed-script homoglyphs and return normalized text."""
+    """Scan raw text for hidden Unicode / Cc controls / invisible fillers / stacked marks / homoglyphs."""
     counts = {
         "cf_hidden": 0,
         "bidi_rtl": 0,
         "tag_or_steg": 0,
+        "cc_control": 0,
         "combining_stack": 0,
         "homoglyph_mixed": 0,
     }
@@ -728,20 +860,19 @@ def scan_and_normalize_unicode(
             counts["bidi_rtl"] += 1
             comb_run = 0
             continue
-        if (
-            cp in _STEALTH_TAG_CPS
-            or 0xE0000 <= cp <= 0xE007F
-            or 0xFE00 <= cp <= 0xFE0F
-            or 0xE0100 <= cp <= 0xE01EF
-        ):
+        if _is_tag_or_vs_cp(cp) or cat in _OPAQUE_BAD_CATS:
             counts["tag_or_steg"] += 1
             comb_run = 0
             continue
-        if cat == "Cf" or cp == 0xFEFF:
+        if cat == "Cc" and cp not in _ALLOWED_CONTROL_CPS:
+            counts["cc_control"] += 1
+            comb_run = 0
+            continue
+        if cat == "Cf" or cp in (0xFEFF, 0x00AD):
             counts["cf_hidden"] += 1
             comb_run = 0
             continue
-        if cat in ("Mn", "Mc", "Me"):
+        if cat in _COMBINING_CATS:
             comb_run += 1
             if comb_run == max_combining_stack:
                 counts["combining_stack"] += 1
