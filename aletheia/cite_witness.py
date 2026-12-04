@@ -148,7 +148,6 @@ _PDF_OBJ_START_AT_RE = re.compile(rb"\d{1,10}[\t \r\n]+\d{1,5}[\t \r\n]+obj(?=[\
 _PDF_INT_OBJ_RE = re.compile(rb"(?:^|[\r\n\t \x0c])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj[\x00\t\n\x0c\r ]+(\d{1,10})[\x00\t\n\x0c\r ]+endobj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
 _PDF_REF_RE = re.compile(rb"\b(\d{1,10})\s+(\d{1,5})\s+R\b")
 _PDF_OBJSTM_PAIR_RE = re.compile(rb"(\d+)\s+(\d+)")
-_PDF_EXTGSTATE_ALPHA_RE = re.compile(rb"/(?:ca|CA)\s+([+-]?(?:\d+(?:\.\d+)?|\.\d+))(?![0-9.])")
 _PDF_BOUNDARY_KEYWORDS = (b"xref", b"trailer", b"startxref", b"%%EOF")
 
 
@@ -1430,6 +1429,7 @@ def _analyze_pdf_content_stream(
                 gs_name = operands[-1][1]
                 if gs_name in low_alpha_gstates or (any_low_alpha_gstate and not low_alpha_gstates):
                     fill_alpha = Decimal("0")
+                    stroke_alpha = Decimal("0")
         elif val == b"re":
             nums = _pop_nums(4)
             if nums is not None:
@@ -1619,33 +1619,202 @@ def _extract_objstm_objects(
     return entries
 
 
+def _consume_pdf_value(toks: Sequence[tuple[str, Any]], idx: int) -> int:
+    """Advance past one PDF dictionary value (nested dict, array, indirect ref, or scalar) in O(N)."""
+    tn = len(toks)
+    if idx >= tn:
+        return idx
+    kind = toks[idx][0]
+    if kind == "LDICT":
+        depth = 1
+        j = idx + 1
+        while j < tn and depth > 0:
+            if toks[j][0] == "LDICT":
+                depth += 1
+            elif toks[j][0] == "RDICT":
+                depth -= 1
+            j += 1
+        return j
+    if kind == "LBRACK":
+        depth = 1
+        j = idx + 1
+        while j < tn and depth > 0:
+            if toks[j][0] == "LBRACK":
+                depth += 1
+            elif toks[j][0] == "RBRACK":
+                depth -= 1
+            j += 1
+        return j
+    if (
+        idx + 2 < tn
+        and kind in ("NUM", "BAD_NUM")
+        and toks[idx + 1][0] in ("NUM", "BAD_NUM")
+        and toks[idx + 2] == ("OP", b"R")
+    ):
+        return idx + 3
+    return idx + 1
+
+
+def _resolve_indirect_alpha_obj(
+    ref: tuple[int, int],
+    obj_bodies: Mapping[tuple[int, int], Sequence[bytes]],
+    limit: Decimal,
+) -> tuple[bool, bool]:
+    """Resolve an indirect `/ca` or `/CA` numeric reference `N G R`.
+
+    Returns `(is_low_or_unresolvable, is_bad_alpha)`. Fails closed when `ref` is missing,
+    non-numeric, chained, or contains an oversized/malformed numeric literal.
+    """
+    bodies = obj_bodies.get(ref)
+    if not bodies:
+        return True, True
+    is_low = False
+    is_bad = False
+    for body in bodies:
+        btoks = _tokenize_pdf_stream(body)
+        if len(btoks) == 1 and btoks[0][0] == "NUM":
+            if _parse_dec(btoks[0][1]) <= limit:
+                is_low = True
+        else:
+            is_low = True
+            is_bad = True
+    return is_low, is_bad
+
+
+def _eval_alpha_value_at(
+    toks: Sequence[tuple[str, Any]],
+    val_idx: int,
+    obj_bodies: Mapping[tuple[int, int], Sequence[bytes]],
+    limit: Decimal,
+) -> tuple[bool, bool, int]:
+    """Evaluate the PDF value token(s) immediately following `/ca` or `/CA`.
+
+    Handles direct numeric literals (`NUM`), indirect numeric references (`N G R`),
+    oversized/malformed numbers (`BAD_NUM`), and fail-closed non-numeric/missing values.
+    Returns `(is_low_or_unresolvable, is_bad_alpha, next_idx)`.
+    """
+    tn = len(toks)
+    if val_idx >= tn or toks[val_idx][0] == "RDICT":
+        return True, True, val_idx
+    kind = toks[val_idx][0]
+    if (
+        val_idx + 2 < tn
+        and kind in ("NUM", "BAD_NUM")
+        and toks[val_idx + 1][0] in ("NUM", "BAD_NUM")
+        and toks[val_idx + 2] == ("OP", b"R")
+    ):
+        o_num = _parse_bounded_uint(toks[val_idx][1], max_digits=10) if kind == "NUM" else None
+        g_num = _parse_bounded_uint(toks[val_idx + 1][1], max_digits=5) if toks[val_idx + 1][0] == "NUM" else None
+        if o_num is None or g_num is None:
+            return True, True, val_idx + 3
+        is_low, is_bad = _resolve_indirect_alpha_obj((o_num, g_num), obj_bodies, limit)
+        return is_low, is_bad, val_idx + 3
+    if kind == "NUM":
+        return _parse_dec(toks[val_idx][1]) <= limit, False, val_idx + 1
+    if kind == "BAD_NUM":
+        return True, True, val_idx + 1
+    return True, True, _consume_pdf_value(toks, val_idx)
+
+
+def _scan_dict_alpha_tokens(
+    toks: Sequence[tuple[str, Any]],
+    obj_bodies: Mapping[tuple[int, int], Sequence[bytes]],
+    limit: Decimal,
+    *,
+    inside_dict: bool = False,
+) -> tuple[bool, bool]:
+    """Single-pass iterative O(N) PDF dictionary scanner for `/ca` and `/CA` (direct & indirect `N G R`).
+
+    Returns `(is_low_or_unresolvable, is_bad_alpha)`.
+    """
+    is_low = False
+    is_bad = False
+    frames: list[str] = ["DICT_KEY"] if inside_dict else []
+    i = 0
+    tn = len(toks)
+    while i < tn:
+        kind = toks[i][0]
+        if not frames:
+            if kind == "LDICT":
+                frames.append("DICT_KEY")
+            i += 1
+            continue
+        top = frames[-1]
+        if top == "ARR":
+            if kind == "RBRACK":
+                frames.pop()
+            elif kind == "LBRACK":
+                frames.append("ARR")
+            elif kind == "LDICT":
+                frames.append("DICT_KEY")
+            i += 1
+        elif top == "DICT_KEY":
+            if kind == "RDICT":
+                frames.pop()
+                i += 1
+            elif kind == "NAME":
+                if toks[i][1] in (b"ca", b"CA"):
+                    v_low, v_bad, next_i = _eval_alpha_value_at(toks, i + 1, obj_bodies, limit)
+                    if v_low:
+                        is_low = True
+                    if v_bad:
+                        is_bad = True
+                    i = next_i
+                else:
+                    frames[-1] = "DICT_VAL"
+                    i += 1
+            else:
+                i += 1
+        else:  # DICT_VAL
+            if kind == "RDICT":
+                frames.pop()
+                i += 1
+            elif kind == "LDICT":
+                frames[-1] = "DICT_KEY"
+                frames.append("DICT_KEY")
+                i += 1
+            elif kind == "LBRACK":
+                frames[-1] = "DICT_KEY"
+                frames.append("ARR")
+                i += 1
+            elif (
+                i + 2 < tn
+                and kind in ("NUM", "BAD_NUM")
+                and toks[i + 1][0] in ("NUM", "BAD_NUM")
+                and toks[i + 2] == ("OP", b"R")
+            ):
+                frames[-1] = "DICT_KEY"
+                i += 3
+            else:
+                frames[-1] = "DICT_KEY"
+                i += 1
+    return is_low, is_bad
+
+
 def _extract_low_alpha_gstates(
     raw_bytes: bytes,
     indirect_objs: Mapping[tuple[int, int], tuple[bytes, bool]],
     *,
     detailed_streams: Sequence[tuple[bytes, bytes]] = (),
     max_objstm_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
-) -> tuple[frozenset[bytes], bool, bool]:
-    """Identify ExtGState resource names and low-alpha (`/ca <= 0.05` or `/CA <= 0.05`) objects (incl. `/ObjStm`).
+) -> tuple[frozenset[bytes], bool, bool, bool]:
+    """Identify ExtGState resource names and low-alpha (`/ca <= 0.05` or `/CA <= 0.05`) objects (incl. `/ObjStm` & indirect refs).
 
-    Returns `(low_alpha_names, any_low_alpha, malformed_objstm_or_num)`.
+    Resolves indirect `/ca N G R` and `/CA N G R` references against both top-level indirect objects and
+    `/ObjStm` scalar objects, and fails closed on any unresolvable, non-numeric, or malformed alpha value.
+    Returns `(low_alpha_names, any_low_alpha, objstm_malformed, bad_extgstate_alpha)`.
     """
     low_objs: set[tuple[int, int]] = set()
     low_names: set[bytes] = set()
     any_low = False
-    malformed = False
+    objstm_malformed = False
+    bad_extgstate_alpha = False
     limit = Decimal("0.05")
 
+    # Pass 1: Collect all indirect object bodies (raw PDF + /ObjStm) before resolving any /ca or /CA refs.
+    obj_bodies: dict[tuple[int, int], list[bytes]] = {}
     for obj_key, (norm_body, _) in indirect_objs.items():
-        if b"/ca" in norm_body or b"/CA" in norm_body:
-            for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_body):
-                val, bad = _parse_pdf_dec_checked(m.group(1))
-                if bad or val is None:
-                    malformed = True
-                elif val <= limit:
-                    low_objs.add(obj_key)
-                    any_low = True
-                    break
+        obj_bodies.setdefault(obj_key, []).append(norm_body)
 
     objstm_blobs: list[bytes] = []
     remaining_objstm_budget = max_objstm_bytes
@@ -1658,70 +1827,78 @@ def _extract_low_alpha_gstates(
             norm_sdict, sbody, max_total_bytes=max(0, remaining_objstm_budget)
         )
         if bad_objstm:
-            malformed = True
+            objstm_malformed = True
         for obj_key, norm_obj in entries:
             remaining_objstm_budget -= len(norm_obj)
             if remaining_objstm_budget < 0:
-                malformed = True
+                objstm_malformed = True
                 break
-            if b"/ca" in norm_obj or b"/CA" in norm_obj:
-                for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_obj):
-                    val, bad = _parse_pdf_dec_checked(m.group(1))
-                    if bad or val is None:
-                        malformed = True
-                    elif val <= limit:
-                        low_objs.add(obj_key)
-                        any_low = True
-                        break
-        if b"/ca" in norm_stream or b"/CA" in norm_stream:
-            for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_stream):
-                val, bad = _parse_pdf_dec_checked(m.group(1))
-                if bad or val is None:
-                    malformed = True
-                elif val <= limit:
-                    any_low = True
-                    break
+            obj_bodies.setdefault(obj_key, []).append(norm_obj)
 
+    # Pass 2: Evaluate all objects & /ObjStm streams containing /ca or /CA (direct & indirect N G R).
+    for obj_key, bodies in obj_bodies.items():
+        for norm_body in bodies:
+            if b"/ca" in norm_body or b"/CA" in norm_body:
+                v_low, v_bad = _scan_dict_alpha_tokens(_tokenize_pdf_stream(norm_body), obj_bodies, limit)
+                if v_bad:
+                    bad_extgstate_alpha = True
+                if v_low:
+                    low_objs.add(obj_key)
+                    any_low = True
+
+    for norm_stream in objstm_blobs:
+        if b"/ca" in norm_stream or b"/CA" in norm_stream:
+            v_low, v_bad = _scan_dict_alpha_tokens(_tokenize_pdf_stream(norm_stream), obj_bodies, limit)
+            if v_bad:
+                bad_extgstate_alpha = True
+            if v_low:
+                any_low = True
+
+    # Pass 3: Bind /ExtGState resource names (both inline << /GS1 ... >> and indirect /ExtGState N G R).
     norm_surfaces = [_normalize_pdf_names_linear(raw_bytes), *objstm_blobs]
     for surf in norm_surfaces:
         for dbytes in _extract_pdf_dicts_linear(surf):
             if b"/ExtGState" not in dbytes:
                 continue
-            sub, _ = _extract_pdf_subdict_or_ref(dbytes, b"/ExtGState")
-            if sub is None:
-                continue
-            toks = _tokenize_pdf_stream(sub)
-            idx = 0
-            tn = len(toks)
-            while idx < tn:
-                if toks[idx][0] == "NAME":
-                    gname = toks[idx][1]
-                    if idx + 3 < tn and toks[idx + 1][0] == "NUM" and toks[idx + 2][0] == "NUM" and toks[idx + 3] == ("OP", b"R"):
-                        o_num = _parse_bounded_uint(toks[idx + 1][1])
-                        g_num = _parse_bounded_uint(toks[idx + 2][1])
-                        if o_num is not None and g_num is not None and (o_num, g_num) in low_objs:
-                            low_names.add(gname)
-                        idx += 4
-                        continue
-                    if idx + 1 < tn and toks[idx + 1][0] == "LDICT":
-                        # Inline /GS1 << /ca 0 >>
-                        j = idx + 2
-                        while j < tn and toks[j][0] != "RDICT":
-                            if toks[j][0] == "NAME" and toks[j][1] in (b"ca", b"CA") and j + 1 < tn:
-                                if toks[j + 1][0] == "BAD_NUM":
-                                    malformed = True
-                                elif toks[j + 1][0] == "NUM":
-                                    val, bad = _parse_pdf_dec_checked(toks[j + 1][1])
-                                    if bad or val is None:
-                                        malformed = True
-                                    elif val <= limit:
-                                        low_names.add(gname)
-                                        any_low = True
-                            j += 1
-                        idx = j + 1
-                        continue
-                idx += 1
-    return frozenset(low_names), any_low, malformed
+            sub, ext_ref = _extract_pdf_subdict_or_ref(dbytes, b"/ExtGState")
+            sub_tok_lists: list[list[tuple[str, Any]]] = []
+            if sub is not None:
+                sub_tok_lists.append(_tokenize_pdf_stream(sub))
+            elif ext_ref is not None:
+                for rb in obj_bodies.get(ext_ref, ()):
+                    rtoks = _tokenize_pdf_stream(rb)
+                    if len(rtoks) >= 2 and rtoks[0][0] == "LDICT" and rtoks[-1][0] == "RDICT":
+                        sub_tok_lists.append(rtoks[1:-1])
+            for toks in sub_tok_lists:
+                idx = 0
+                tn = len(toks)
+                while idx < tn:
+                    if toks[idx][0] == "NAME":
+                        gname = toks[idx][1]
+                        if (
+                            idx + 3 < tn
+                            and toks[idx + 1][0] == "NUM"
+                            and toks[idx + 2][0] == "NUM"
+                            and toks[idx + 3] == ("OP", b"R")
+                        ):
+                            o_num = _parse_bounded_uint(toks[idx + 1][1], max_digits=10)
+                            g_num = _parse_bounded_uint(toks[idx + 2][1], max_digits=5)
+                            if o_num is not None and g_num is not None and (o_num, g_num) in low_objs:
+                                low_names.add(gname)
+                            idx += 4
+                            continue
+                        if idx + 1 < tn and toks[idx + 1][0] == "LDICT":
+                            end_j = _consume_pdf_value(toks, idx + 1)
+                            v_low, v_bad = _scan_dict_alpha_tokens(toks[idx + 1 : end_j], obj_bodies, limit)
+                            if v_bad:
+                                bad_extgstate_alpha = True
+                            if v_low:
+                                low_names.add(gname)
+                                any_low = True
+                            idx = end_j
+                            continue
+                    idx += 1
+    return frozenset(low_names), any_low, objstm_malformed, bad_extgstate_alpha
 
 
 def _strip_tex_comments(tex_src: str) -> str:
@@ -2983,7 +3160,7 @@ def scan_pdf_zone_b_airlock(
         )
         streams = [body for _, body in detailed_streams]
         indirect_objs, obj_truncated = _extract_pdf_indirect_objects_detailed(data)
-        low_alpha_names, any_low_alpha, objstm_malformed = _extract_low_alpha_gstates(
+        low_alpha_names, any_low_alpha, objstm_malformed, bad_extgstate_alpha = _extract_low_alpha_gstates(
             data,
             indirect_objs,
             detailed_streams=detailed_streams,
@@ -3007,6 +3184,12 @@ def scan_pdf_zone_b_airlock(
                 "code": "ZONE_B_PDF_MALFORMED_OBJSTM",
                 "severity": "HIGH",
                 "detail": "PDF /ObjStm contains non-monotonic, out-of-bounds, oversized, or budget-exceeding object table",
+            })
+        if bad_extgstate_alpha:
+            findings.append({
+                "code": "ZONE_B_PDF_MALFORMED_EXTGSTATE_ALPHA",
+                "severity": "HIGH",
+                "detail": "PDF /ExtGState contains unresolvable, non-numeric, or malformed /ca or /CA opacity value (fail-closed)",
             })
         if obj_truncated:
             findings.append({

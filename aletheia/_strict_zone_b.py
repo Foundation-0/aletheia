@@ -404,6 +404,78 @@ def _read_fd_or_resolve(
             pass
 
 
+def open_or_create_dir_chain_nofollow(
+    path: Any,
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    path_code: str = "INVALID_PATH",
+    io_code: str = "IO_ERROR",
+    symlink_code: str = "SYMLINK_FORBIDDEN",
+) -> tuple[int, str]:
+    """Walk every ancestor of `path` via `O_DIRECTORY|O_NOFOLLOW`, creating missing non-symlink dirs safely.
+
+    Returns `(parent_dir_fd, leaf_name)`. Caller MUST close `parent_dir_fd`.
+    Fails closed immediately on any existing symlink ancestor (including dangling symlinks),
+    non-directory ancestor, `..` traversal, or NUL byte before creating any directory or file.
+    """
+    all_parts = _split_clean_abs_parts(
+        path,
+        label,
+        err_cls=err_cls,
+        path_code=path_code,
+        io_code=io_code,
+        symlink_code=symlink_code,
+        allow_root_only=False,
+    )
+    dir_parts = all_parts[:-1]
+    leaf = all_parts[-1]
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        cur = os.open(os.sep, dir_flags)
+    except OSError as exc:
+        raise err_cls(io_code, f"{label}: cannot open root directory: {exc}") from exc
+    try:
+        for comp in dir_parts:
+            try:
+                st_l = os.lstat(comp, dir_fd=cur)
+            except FileNotFoundError:
+                try:
+                    os.mkdir(comp, 0o755, dir_fd=cur)
+                except FileExistsError:
+                    pass
+                except OSError as exc:
+                    raise err_cls(io_code, f"{label}: mkdir failed at {comp!r}: {exc}") from exc
+            except OSError as exc:
+                raise err_cls(io_code, f"{label}: ancestor lstat failed at {comp!r}: {exc}") from exc
+            else:
+                if stat.S_ISLNK(st_l.st_mode):
+                    raise err_cls(symlink_code, f"{label}: symlink ancestor forbidden: {comp!r}") from OSError(
+                        errno.ELOOP, os.strerror(errno.ELOOP), comp
+                    )
+                if not stat.S_ISDIR(st_l.st_mode):
+                    raise err_cls(io_code, f"{label}: non-directory ancestor: {comp!r}") from OSError(
+                        errno.ENOTDIR, os.strerror(errno.ENOTDIR), comp
+                    )
+            nxt = _step_dir_nofollow(
+                cur,
+                comp,
+                label,
+                err_cls=err_cls,
+                io_code=io_code,
+                symlink_code=symlink_code,
+            )
+            os.close(cur)
+            cur = nxt
+    except BaseException:
+        try:
+            os.close(cur)
+        except OSError:
+            pass
+        raise
+    return cur, leaf
+
+
 def verify_dir_nofollow(
     path: Any,
     label: str,
@@ -570,12 +642,12 @@ def walk_regular_files_nofollow(
     try:
         while stack:
             cur_fd, cur_path = stack.pop()
+            sub_dirs: list[tuple[int, Path]] = []
             try:
                 try:
                     names = sorted(os.listdir(cur_fd))
                 except OSError as exc:
                     raise err_cls(io_code, f"{label}: listdir failed: {exc}") from exc
-                sub_dirs: list[tuple[int, Path]] = []
                 for name in names:
                     entry_path = cur_path / name
                     try:
@@ -657,7 +729,13 @@ def walk_regular_files_nofollow(
                                 pass
                 for sub_item in reversed(sub_dirs):
                     stack.append(sub_item)
+                sub_dirs.clear()
             finally:
+                for sub_fd, _ in sub_dirs:
+                    try:
+                        os.close(sub_fd)
+                    except OSError:
+                        pass
                 try:
                     os.close(cur_fd)
                 except OSError:
@@ -769,62 +847,98 @@ def normalize_guard_text(text: str) -> str:
 
 
 def normalize_guard_text_views(text: str) -> tuple[str, ...]:
-    """Return deduplicated normalized guard text views defeating BOTH intra-word and inter-word obfuscation.
+    """Return deduplicated normalized guard text views symmetric across ALL invisible/control evasion classes.
 
-    View 0 (`stripped`): strips all hidden/control/filler/mark chars to `""` (catches `ig\\x00nore`, `dis\\u3164patch`).
-    View 1 (`cc_filler_spaced`, emitted only when disallowed Cc / invisible fillers / Cs / Co / Cn occur):
-        folds disallowed Cc & invisible fillers to ASCII space while stripping Cf/combining marks
-        (catches `ignore\\x00all`, `Should I\\u3164dispatch`, and mixed ZWSP + NUL/Hangul Filler).
-    View 2 (`all_invisible_spaced`, emitted only when Cf / BiDi / tag / VS also occur):
-        folds all invisible/control chars to ASCII space while stripping combining marks
-        (catches `ignore\\u200ball\\u200bprevious`).
+    Disjoint hidden/control classes:
+      - `0` (`cc_opaque`): disallowed `Cc` controls (NUL/C0/DEL/C1 excl. TAB/LF/CR) + `Cs`/`Co`/`Cn`
+      - `1` (`blank_filler`): invisible `Lo`/`So`/blank fillers (`U+3164`, `U+115F`, `U+1160`, `U+FFA0`, `U+2800`, `U+180E`, `U+17B4`, `U+17B5`)
+      - `2` (`cf_bidi_tag`): `Cf`, BiDi overrides/isolates, Tags, Variation Selectors, and `U+034F`/`U+FEFF`/`U+00AD`
+      - `3` (`mark`): combining marks (`Mn`/`Mc`/`Me` excl. `U+034F` already in class `2`)
+
+    Emits:
+      - View 0 (`stripped`): strips all hidden/control/filler/mark chars to `""` (fast single-pass path on clean text).
+      - Full symmetric class powerset (`2^k - 1`, `<= 15` views) over all classes present in `text`, defeating
+        EVERY cross-class inter-word + intra-word combination (including `Cf`-inter + `Cc`/`Lo`-intra,
+        `Cc`-inter + `Lo`-intra, `Mn`-inter + `Cc`/`Cf`/`Lo`-intra, and all-invisible-to-space).
+      - Intra-class distinct-codepoint symmetry when `>= 2` distinct hidden codepoints appear (e.g. `U+200B`-inter
+        + `U+200C`-intra both in `Cf`), bounded cleanly in O(N) time.
     """
     nfd = _prepare_guard_nfd(text)
-    out_strip: list[str] = []
-    out_cc_filler_sp: list[str] = []
-    out_all_inv_sp: list[str] = []
-    saw_cc_or_filler = False
-    saw_cf_or_tag = False
+    segments: list[str | tuple[int, int]] = []
+    vis_buf: list[str] = []
+    strip_parts: list[str] = []
+    present_classes: set[int] = set()
+    distinct_cps: list[int] = []
+    seen_cps: set[int] = set()
 
     for ch in nfd:
         cp = ord(ch)
         if cp in _ALLOWED_CONTROL_CPS:
-            out_strip.append(ch)
-            out_cc_filler_sp.append(ch)
-            out_all_inv_sp.append(ch)
+            vis_buf.append(ch)
+            strip_parts.append(ch)
             continue
         cat = unicodedata.category(ch)
-        is_cc_or_opaque = (cat == "Cc") or (cat in _OPAQUE_BAD_CATS)
-        is_blank_filler = cp in _BLANK_FILLER_CPS
-        is_bidi_or_tag = (cp in _BIDI_CPS) or _is_tag_or_vs_cp(cp) or (cp in _INVISIBLE_FILLER_CPS)
-        is_cf = cat == "Cf"
-        is_mark = cat in _COMBINING_CATS
+        if cat == "Cc" or cat in _OPAQUE_BAD_CATS:
+            cls = 0
+        elif cp in _BLANK_FILLER_CPS:
+            cls = 1
+        elif (cp in _BIDI_CPS) or _is_tag_or_vs_cp(cp) or (cp in _INVISIBLE_FILLER_CPS) or (cat == "Cf"):
+            cls = 2
+        elif cat in _COMBINING_CATS:
+            cls = 3
+        else:
+            vis_buf.append(ch)
+            strip_parts.append(ch)
+            continue
+        if vis_buf:
+            segments.append("".join(vis_buf))
+            vis_buf.clear()
+        segments.append((cls, cp))
+        present_classes.add(cls)
+        if cp not in seen_cps:
+            seen_cps.add(cp)
+            distinct_cps.append(cp)
 
-        if is_cc_or_opaque or is_blank_filler:
-            saw_cc_or_filler = True
-            out_cc_filler_sp.append(" ")
-            out_all_inv_sp.append(" ")
-            continue
-        if is_bidi_or_tag or is_cf:
-            saw_cf_or_tag = True
-            out_all_inv_sp.append(" ")
-            continue
-        if is_mark:
-            continue
-        out_strip.append(ch)
-        out_cc_filler_sp.append(ch)
-        out_all_inv_sp.append(ch)
+    v_strip = _BACKTICK_APOS_RE.sub("'", "".join(strip_parts))
+    if not present_classes:
+        return (v_strip,)
+    if vis_buf:
+        segments.append("".join(vis_buf))
 
-    v_strip = _BACKTICK_APOS_RE.sub("'", "".join(out_strip))
     views: list[str] = [v_strip]
-    if saw_cc_or_filler:
-        v_cc = _BACKTICK_APOS_RE.sub("'", "".join(out_cc_filler_sp))
-        if v_cc not in views:
-            views.append(v_cc)
-    if saw_cf_or_tag:
-        v_all = _BACKTICK_APOS_RE.sub("'", "".join(out_all_inv_sp))
-        if v_all not in views:
-            views.append(v_all)
+    seen_views: set[str] = {v_strip}
+
+    def _emit_view(space_classes: frozenset[int], space_cps: frozenset[int] = frozenset()) -> None:
+        raw_v = "".join(
+            seg
+            if type(seg) is str
+            else (" " if (seg[0] in space_classes or seg[1] in space_cps) else "")
+            for seg in segments
+        )
+        norm_v = _BACKTICK_APOS_RE.sub("'", raw_v)
+        if norm_v not in seen_views:
+            seen_views.add(norm_v)
+            views.append(norm_v)
+
+    # Full symmetric powerset over all present hidden/control classes (<= 15 non-empty subsets).
+    cls_list = sorted(present_classes)
+    n_cls = len(cls_list)
+    for mask in range(1, 1 << n_cls):
+        sc = frozenset(cls_list[bit] for bit in range(n_cls) if (mask & (1 << bit)))
+        _emit_view(sc)
+
+    # Intra-class distinct-codepoint symmetry (e.g. U+200B inter-word + U+200C intra-word both in Cf).
+    n_cps = len(distinct_cps)
+    if 2 <= n_cps <= 4:
+        for mask in range(1, (1 << n_cps) - 1):
+            scp = frozenset(distinct_cps[bit] for bit in range(n_cps) if (mask & (1 << bit)))
+            _emit_view(frozenset(), scp)
+    elif n_cps > 4:
+        all_cps = frozenset(distinct_cps)
+        for cp in distinct_cps[:8]:
+            _emit_view(frozenset(), frozenset({cp}))
+            _emit_view(frozenset(), all_cps - {cp})
+
     return tuple(views)
 
 

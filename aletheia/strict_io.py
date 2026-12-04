@@ -15,7 +15,7 @@ import re
 import stat
 from typing import Any
 
-from ._strict_zone_b import open_regular_file
+from ._strict_zone_b import open_or_create_dir_chain_nofollow, open_regular_file
 
 _EXACT_ZERO_LITERAL_RE = re.compile(r"\A[+-]?0+(?:\.0*)?(?:[eE][+-]?\d+)?\Z")
 
@@ -272,15 +272,32 @@ def scan_text_for_leaks(text: str) -> list[dict[str, Any]]:
 
 
 def write_lf_text(path: Path, text: str) -> None:
-    """Write UTF-8 text with strict LF line endings using `O_NOFOLLOW` + `fstat` regular-file verification."""
+    """Write UTF-8 text with strict LF line endings using ancestor `O_DIRECTORY|O_NOFOLLOW` + leaf `O_NOFOLLOW` + `fstat`."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     payload = normalized.encode("utf-8")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC
+    parent_fd, leaf = open_or_create_dir_chain_nofollow(
+        path,
+        "write_lf_text",
+        err_cls=AletheiaError,
+        path_code="INVALID_PATH",
+        io_code="WRITE_FAILED",
+        symlink_code="SYMLINK_FORBIDDEN",
+    )
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     fd: int | None = None
     try:
         try:
-            fd = os.open(path, flags, 0o644)
+            st_l = os.lstat(leaf, dir_fd=parent_fd)
+        except FileNotFoundError:
+            st_l = None
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"cannot lstat {path}: {exc}") from exc
+        if st_l is not None:
+            if stat.S_ISLNK(st_l.st_mode):
+                raise AletheiaError("SYMLINK_FORBIDDEN", f"refusing to write symlink leaf: {path}")
+            require_ok(stat.S_ISREG(st_l.st_mode), "NOT_REGULAR_FILE", f"refusing to write non-regular file: {path}")
+        try:
+            fd = os.open(leaf, flags, 0o644, dir_fd=parent_fd)
         except OSError as exc:
             raise AletheiaError("WRITE_FAILED", f"cannot safely open {path} with O_NOFOLLOW: {exc}") from exc
         st = os.fstat(fd)
@@ -297,3 +314,7 @@ def write_lf_text(path: Path, text: str) -> None:
                 os.close(fd)
             except OSError:
                 pass
+        try:
+            os.close(parent_fd)
+        except OSError:
+            pass

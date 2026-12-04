@@ -122,6 +122,13 @@ def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
     return msgs
 
 
+def _decode_strict_utf8(raw: bytes, label: str, path: Path) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise AletheiaError("INVALID_UTF8", f"invalid UTF-8 in {label} ({path}): {exc}") from exc
+
+
 def _status_from_risk(risk: int) -> str:
     if risk >= 50:
         return "ALERT"
@@ -159,13 +166,21 @@ def diagnose_expedition(
 
     portals_exists = os.path.lexists(portals_path)
     portals_text = (
-        open_regular_file(portals_path, "portals", err_cls=AletheiaError, max_bytes=16 * 1024 * 1024).decode("utf-8", errors="replace")
+        _decode_strict_utf8(
+            open_regular_file(portals_path, "portals", err_cls=AletheiaError, max_bytes=16 * 1024 * 1024),
+            "portals",
+            portals_path,
+        )
         if portals_exists
         else ""
     )
     audit_log_exists = os.path.lexists(audit_log_path)
     audit_text = (
-        open_regular_file(audit_log_path, "audit_log", err_cls=AletheiaError, max_bytes=32 * 1024 * 1024).decode("utf-8", errors="replace")
+        _decode_strict_utf8(
+            open_regular_file(audit_log_path, "audit_log", err_cls=AletheiaError, max_bytes=32 * 1024 * 1024),
+            "audit_log",
+            audit_log_path,
+        )
         if audit_log_exists
         else ""
     )
@@ -273,7 +288,7 @@ def diagnose_expedition(
                 missing_ok=True,
             )
             for path_item, raw_b in raw_items:
-                docs.append((path_item, raw_b.decode("utf-8", errors="replace")))
+                docs.append((path_item, _decode_strict_utf8(raw_b, f"diagnose_{sub}", path_item)))
         return docs
 
     md_docs = _safe_walk_texts(("cartography", "synthesis", "probes"), ".md")

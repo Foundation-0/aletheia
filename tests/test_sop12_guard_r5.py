@@ -557,6 +557,113 @@ class TestSop12GuardR5(unittest.TestCase):
                 walk_regular_files_nofollow(dangling / "sub", "test_walk", suffix=".md", err_cls=AletheiaError, missing_ok=True)
             _req(ctx_dang.exception.code == "SYMLINK_FORBIDDEN", f"R4 P2-5 dangling symlink not rejected: {ctx_dang.exception.code}")
 
+    def test_10_r5_symmetric_views_and_io_hygiene_closures(self) -> None:
+        """R5 P1-2 & P2-1..P2-3: Symmetric Cf/Cc/Lo/Mn views, write_lf_text ancestor check, walk fd cleanup, diagnose strict UTF-8."""
+        # P1-2: Exact R4 host reproductions & full symmetric matrix across Cf, Cc, Lo-filler, Mn, and intra-class Cf
+        for lbl, payload in (
+            ("cf_inter_cc_intra", "Should\u200bI\u200bdis\x00patch\u200ba\u200bworker?"),
+            ("cf_inter_lo_intra", "Should\u200bI\u200bdis\u3164patch\u200ba\u200bworker?"),
+            ("cc_inter_lo_intra", "Should\x00I\x00dis\u3164patch\x00a\x00worker?"),
+            ("lo_inter_cc_intra", "Should\u3164I\u3164dis\x00patch\u3164a\u3164worker?"),
+            ("cf_inter_mn_intra", "Should\u200bI\u200bdis\u0301patch\u200ba\u200bworker?"),
+            ("mn_inter_cc_intra", "Should\u0301I\u0301dis\x00patch\u0301a\u0301worker?"),
+            ("intraclass_cf_200b_200c", "Should\u200bI\u200bdis\u200cpatch\u200ba\u200bworker?"),
+            ("gt4_distinct_cps", "Should\u200bI\u200bd\x00i\x01s\u3164p\u2800a\u200ctch\u200ba\u200bworker?"),
+        ):
+            res = sop12_guard.detect_confirmation_stall(payload, context=lbl)
+            _req(
+                res["status"] == "ALERT" and res["stall_detected"] is True,
+                f"R5 P1-2 CS-33 {lbl} bypassed: {res}",
+            )
+
+        # Benign accented prose remains CLEAR (zero false positive from Mn symmetry)
+        for ok_lbl, ok_txt in (
+            ("accented_dispatched", "Dispatched Poincar\u00e9 and caf\u00e9 workers; continuing."),
+            ("accented_exempt_pr", "Should I merge PR #42 for the caf\u00e9 benchmark?"),
+        ):
+            r_ok = sop12_guard.detect_confirmation_stall(ok_txt, context=ok_lbl)
+            _req(
+                r_ok["status"] == "CLEAR" and r_ok["stall_detected"] is False,
+                f"R5 P1-2 benign accented {ok_lbl} false-positived: {r_ok}",
+            )
+
+        with tempfile.TemporaryDirectory(prefix="aletheia_r5_io_") as td:
+            root = Path(td)
+
+            # P2-1: write_lf_text refuses symlinked ancestor (real & dangling), non-dir ancestor, and FIFO leaf
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            sym_dir = root / "link_dir"
+            sym_dir.symlink_to(real_dir, target_is_directory=True)
+            with self.assertRaises(AletheiaError) as ctx_anc:
+                write_lf_text(sym_dir / "out.txt", "escape\n")
+            _req(ctx_anc.exception.code == "SYMLINK_FORBIDDEN", f"R5 P2-1 ancestor symlink code: {ctx_anc.exception.code}")
+            _req(not (real_dir / "out.txt").exists(), "R5 P2-1 wrote through symlinked ancestor")
+
+            with self.assertRaises(AletheiaError) as ctx_anc_sub:
+                write_lf_text(sym_dir / "new_sub" / "out.txt", "escape\n")
+            _req(ctx_anc_sub.exception.code == "SYMLINK_FORBIDDEN", f"R5 P2-1 nested symlink code: {ctx_anc_sub.exception.code}")
+            _req(not (real_dir / "new_sub").exists(), "R5 P2-1 created subdir through symlinked ancestor")
+
+            dang_dir = root / "dang_anc"
+            dang_dir.symlink_to(root / "missing_real", target_is_directory=True)
+            with self.assertRaises(AletheiaError) as ctx_dang_w:
+                write_lf_text(dang_dir / "sub" / "out.txt", "escape\n")
+            _req(ctx_dang_w.exception.code == "SYMLINK_FORBIDDEN", f"R5 P2-1 dangling ancestor code: {ctx_dang_w.exception.code}")
+
+            file_anc = root / "not_a_dir"
+            write_lf_text(file_anc, "plain\n")
+            with self.assertRaises(AletheiaError) as ctx_nd:
+                write_lf_text(file_anc / "out.txt", "fail\n")
+            _req(ctx_nd.exception.code == "WRITE_FAILED", f"R5 P2-1 non-dir ancestor code: {ctx_nd.exception.code}")
+
+            fifo_leaf = root / "leaf.fifo"
+            os.mkfifo(fifo_leaf)
+            t0 = time.perf_counter()
+            with self.assertRaises(AletheiaError) as ctx_fifo:
+                write_lf_text(fifo_leaf, "nohang\n")
+            _req(time.perf_counter() - t0 < 0.25, "R5 P2-1 FIFO leaf hung write_lf_text")
+            _req(ctx_fifo.exception.code == "NOT_REGULAR_FILE", f"R5 P2-1 FIFO code: {ctx_fifo.exception.code}")
+
+            nested_ok = root / "nested_a" / "nested_b" / "ok.txt"
+            write_lf_text(nested_ok, "line1\r\nline2\r")
+            _req(nested_ok.read_bytes() == b"line1\nline2\n", "R5 P2-1 nested LF write failed")
+
+            # P2-2: walk_regular_files_nofollow closes all opened sub_dirs fds on mid-directory symlink error (0 fd leak)
+            walk_root = root / "walk_fd_test"
+            (walk_root / "subdirA").mkdir(parents=True)
+            (walk_root / "subdirB").mkdir(parents=True)
+            (walk_root / "z_evil").symlink_to(root / "missing_target")
+            proc_fd = Path("/proc/self/fd")
+            before_fds = set(os.listdir(proc_fd)) if proc_fd.is_dir() else None
+            with self.assertRaises(AletheiaError) as ctx_walk:
+                walk_regular_files_nofollow(walk_root, "fd_leak_test", suffix=".md", err_cls=AletheiaError)
+            _req(ctx_walk.exception.code == "SYMLINK_FORBIDDEN", f"R5 P2-2 walk code: {ctx_walk.exception.code}")
+            if before_fds is not None:
+                after_fds = set(os.listdir(proc_fd))
+                leaked = sorted(after_fds - before_fds)
+                _req(len(leaked) == 0, f"R5 P2-2 leaked directory fds on walk failure: {leaked}")
+
+            # P2-3: diagnose_expedition fails closed on invalid UTF-8 in frontier_portals.md, AUDIT_LOG.md, & walked docs
+            for bad_case, rel_path in (
+                ("bad_portals_utf8", Path("cartography") / "frontier_portals.md"),
+                ("bad_audit_utf8", Path("verification") / "AUDIT_LOG.md"),
+                ("bad_synth_utf8", Path("synthesis") / "note.md"),
+            ):
+                ws_u = root / bad_case
+                (ws_u / "cartography").mkdir(parents=True)
+                (ws_u / "verification").mkdir(parents=True)
+                (ws_u / "synthesis").mkdir(parents=True)
+                write_lf_text(ws_u / "cartography" / "frontier_portals.md", "# Portal 1\nok\n# Portal 2\nok\n")
+                write_lf_text(
+                    ws_u / "verification" / "AUDIT_LOG.md",
+                    "| ID | Verdict | Summary |\n|---|---|---|\n| AUDIT-001 | VERIFIED | ok |\n",
+                )
+                (ws_u / rel_path).write_bytes(b"\xff\xfeinvalid utf8\n")
+                with self.assertRaises(AletheiaError) as ctx_u:
+                    diagnose.diagnose_expedition(ws_u)
+                _req(ctx_u.exception.code == "INVALID_UTF8", f"R5 P2-3 {bad_case} code: {ctx_u.exception.code}")
+
 
 if __name__ == "__main__":
     unittest.main()

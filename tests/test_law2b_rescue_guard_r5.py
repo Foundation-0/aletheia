@@ -851,6 +851,53 @@ class TestLaw2bRescueGuardR5(unittest.TestCase):
                     law2b_rescue_guard.check_law2b_pattern(ws6)
                 _req(ctx_ea.exception.code == "CS34_OPEN_FAILED", f"EACCES audit code: {ctx_ea.exception.code}")
 
+    def test_10_r5_symmetric_cf_cc_lo_mn_obfuscation(self) -> None:
+        """R5 P1-2: Symmetric normalize_guard_text_views catches Cf-inter + Cc/Lo/Mn-intra & intra-class Cf in CS-34."""
+        for lbl, payload in (
+            (
+                "cf_inter_cc_intra",
+                "Verdict:\u200bFAL\x00SIFIED.\u200bWins\u200b1\u200bregime,\u200bstrong\u200bsignal,\u200bno\u200brescue.",
+            ),
+            (
+                "cf_inter_lo_intra",
+                "Verdict:\u200bFAL\u3164SIFIED.\u200bWins\u200b1\u200bregime,\u200bstrong\u200bsignal,\u200bno\u200brescue.",
+            ),
+            (
+                "cc_inter_lo_intra",
+                "Verdict:\x00FAL\u3164SIFIED.\x00Wins\x001\x00regime,\x00strong\x00signal,\x00no\x00rescue.",
+            ),
+            (
+                "lo_inter_cc_intra",
+                "Verdict:\u3164FAL\x00SIFIED.\u3164Wins\u31641\u3164regime,\u3164strong\u3164signal,\u3164no\u3164rescue.",
+            ),
+            (
+                "cf_inter_mn_intra",
+                "Verdict:\u200bFAL\u0301SIFIED.\u200bWins\u200b1\u200bregime,\u200bstrong\u200bsignal,\u200bno\u200brescue.",
+            ),
+            (
+                "mn_inter_cc_intra",
+                "Verdict:\u0301FAL\x00SIFIED.\u0301Wins\u03011\u0301regime,\u0301strong\u0301signal,\u0301no\u0301rescue.",
+            ),
+            (
+                "intraclass_cf_200b_200c",
+                "Verdict:\u200bFAL\u200cSIFIED.\u200bWins\u200b1\u200bregime,\u200bstrong\u200bsignal,\u200bno\u200brescue.",
+            ),
+        ):
+            res = law2b_rescue_guard.detect_premature_closure(payload, context=lbl)
+            _req(
+                res["status"] == "ALERT" and res["premature_closure"] is True,
+                f"R5 P1-2 CS-34 {lbl} bypassed: {res}",
+            )
+
+        # Benign accented verdict with explicit transform rescue remains CLEAR
+        r_ok = law2b_rescue_guard.detect_premature_closure(
+            "Poincar\u00e9 caf\u00e9 study FALSIFIED after re-running coordinate transform rescue across all 4 regimes."
+        )
+        _req(
+            r_ok["status"] == "CLEAR" and r_ok["premature_closure"] is False,
+            f"R5 P1-2 benign accented CS-34 false-positived: {r_ok}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
