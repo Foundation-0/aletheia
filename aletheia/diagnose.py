@@ -24,6 +24,8 @@ import re
 from typing import Any
 
 from .audit_check import SKIP_DIRS, validate_audit_log_markdown
+from .law2b_rescue_guard import check_law2b_pattern
+from .sop12_guard import check_sop12_pattern
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 _BUZZWORDS = (
@@ -120,6 +122,9 @@ def diagnose_expedition(
     *,
     board_path: Path | None = None,
     portals_file: Path | None = None,
+    transcript_path: Path | None = None,
+    include_sop12: bool = False,
+    include_law2b: bool = False,
 ) -> dict[str, Any]:
     """Run quantitative 12-pattern Cave-Shadow relapse diagnosis on an expedition directory."""
     root = expedition_dir.resolve()
@@ -613,6 +618,18 @@ def diagnose_expedition(
         "evidence": ev12,
         "remediation": "Use `\\A...\\Z` digest regexes, `loads_strict_json` (rejecting duplicate keys & NaN), cryptographic/policy binding on every escape hatch, and `--strict-ancestors` directory-mode verification.",
     })
+
+    if include_sop12 or transcript_path is not None:
+        patterns.append(
+            check_sop12_pattern(
+                root,
+                board_path=board_path,
+                transcript_path=transcript_path,
+            )
+        )
+
+    if include_law2b:
+        patterns.append(check_law2b_pattern(root))
 
     avg_risk = sum(p["risk_score"] for p in patterns) / len(patterns)
     health_score = round(max(0.0, 100.0 - avg_risk), 1)
