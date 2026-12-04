@@ -35,26 +35,28 @@ import tempfile
 import unicodedata
 from typing import Any, Sequence
 
+from ._strict_zone_b import normalize_guard_text as _zb_normalize_guard_text, open_regular_file, verify_dir_nofollow
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 
 SOP12_GUARD_SCHEMA = "aletheia.sop12_cs33_guard.v1"
 MAX_SCAN_BYTES = 16 * 1024 * 1024
 
-_HIDDEN_CODEPOINTS = frozenset({"\u034f", "\u2800", "\ufeff"})
-_APOSTROPHE_TRANS = str.maketrans({
-    "\u2018": "'",
-    "\u2019": "'",
-    "\u02bc": "'",
-    "\u2032": "'",
-    "\u201c": '"',
-    "\u201d": '"',
-    "\u2013": "-",
-    "\u2014": "-",
-})
-
-_FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
-_CLAUSE_SPLIT_RE = re.compile(r"(?:\n+|(?<=[.?!])\s+)")
+_FENCED_CODE_RE = re.compile(r"```[^\n]*\n?(.*?)```", re.DOTALL)
+_CLAUSE_SPLIT_RE = re.compile(
+    r"(?:\n+|(?<=[.?!;])\s+|\s+--\s+|,\s+and\s+(?:also\s+)?|\band\s+also\b|\bas\s+well\s+as\b|"
+    r"\band\s+(?=(?:should|shall|can|may|want|would|merge|push|publish|upload|release|delete|drop|wipe|rm\b|open|submit|deploy)\b))"
+)
+_RESEARCH_ACTION_IN_CLAUSE_RE = re.compile(
+    r"\b(?:queue|dispatch|spin\s+up|spawn|steelman|preregister|probe|investigate|explore)\s+"
+    r"(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:[\w.-]+\s+){0,2}"
+    r"(?:cave[- ]?expedition|expedition|worker|agent|probe|hypothesis|idea|insight|experiment|track|study|queue)\b",
+    re.IGNORECASE,
+)
+_FENCE_EXAMPLE_FRAMING_RE = re.compile(
+    r"\b(?:sop-?12|cs-?33|forbids?|anti[- ]?pattern|example|never\s+(?:emit|say|ask)|bad\s+reply|do\s+not\s+ask)\b",
+    re.IGNORECASE,
+)
 
 # ---------------------------------------------------------------------------
 # Signal A: Confirmation-gating stall patterns (CS-33 positive trigger)
@@ -132,6 +134,15 @@ _CONFIRM_GATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"\bbefore\s+i\s+(?:go\s+ahead\s+and\s+)?"
             + _CONFIRM_VERBS
             + r"\b[^?.!\n]{0,80}\b(?:confirm|yes|go[- ]?ahead|approve|okay|ok)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "permission_modal_conjunction",
+        re.compile(
+            r"\b(?:should|shall|can|may)\s+i\b[^.?!\n]{1,60}\band\s+(?:also\s+)?"
+            + _CONFIRM_VERBS
+            + r"\b",
             re.IGNORECASE,
         ),
     ),
@@ -262,17 +273,9 @@ _PASSIVE_DROP_RE = re.compile(
 
 
 def normalize_guard_text(text: str) -> str:
-    """Normalize text via NFKC, strip hidden format/zero-width chars, and unify quotes."""
+    """Normalize text via NFKC, homoglyph folding, combining-mark/Cf stripping, and quote/dash unification."""
     require_ok(type(text) is str, "INVALID_TEXT_TYPE", f"expected str, got {type(text).__name__}")
-    norm = unicodedata.normalize("NFKC", text)
-    cleaned_chars: list[str] = []
-    for ch in norm:
-        if ch in _HIDDEN_CODEPOINTS:
-            continue
-        if ch not in ("\n", "\r", "\t") and unicodedata.category(ch) == "Cf":
-            continue
-        cleaned_chars.append(ch)
-    out = "".join(cleaned_chars).translate(_APOSTROPHE_TRANS)
+    out = _zb_normalize_guard_text(text)
     out = out.replace("\r\n", "\n").replace("\r", "\n")
     return out
 
@@ -286,7 +289,14 @@ def _status_from_risk(risk: int) -> str:
 
 
 def _strip_fenced_blocks(text: str) -> str:
-    return _FENCED_CODE_RE.sub("\n", text)
+    """Strip fenced code blocks ONLY when non-fenced surrounding prose explicitly frames a rule/policy example."""
+    if "```" not in text:
+        return text
+    outside = _FENCED_CODE_RE.sub(" ", text).strip()
+    if outside and _FENCE_EXAMPLE_FRAMING_RE.search(outside) is not None:
+        return _FENCED_CODE_RE.sub("\n", text)
+    # Otherwise keep inner text of fences so fenced-only stalls cannot evade CS-33!
+    return _FENCED_CODE_RE.sub(lambda m: "\n" + m.group(1) + "\n", text)
 
 
 def _match_is_quoted_rule_doc(clause: str, span_start: int, span_end: int) -> bool:
@@ -301,14 +311,24 @@ def _match_is_quoted_rule_doc(clause: str, span_start: int, span_end: int) -> bo
     return False
 
 
+_FAILED_TOOL_STATUSES: frozenset[str] = frozenset({
+    "error", "failed", "failure", "rejected", "cancelled", "canceled", "denied", "pending", "skipped", "timeout",
+})
+
+
 def _extract_tool_dispatch_evidence(tool_calls: Sequence[dict[str, Any]] | None) -> list[str]:
-    """Extract structured SOP-12 dispatch evidence from recorded turn tool calls."""
+    """Extract verified SOP-12 dispatch evidence from recorded turn tool calls (rejecting failed/unverified calls)."""
     if tool_calls is None:
         return []
     require_ok(isinstance(tool_calls, (list, tuple)), "INVALID_TOOL_CALLS", "tool_calls must be a list or tuple")
     hits: list[str] = []
     for tc in tool_calls:
         if not isinstance(tc, dict):
+            continue
+        if tc.get("ok") is False or tc.get("success") is False or bool(tc.get("error")):
+            continue
+        st_raw = tc.get("status")
+        if isinstance(st_raw, str) and st_raw.strip().lower() in _FAILED_TOOL_STATUSES:
             continue
         name = str(tc.get("name", "")).strip().lower()
         raw_args = tc.get("args") if "args" in tc else tc.get("arguments")
@@ -317,21 +337,24 @@ def _extract_tool_dispatch_evidence(tool_calls: Sequence[dict[str, Any]] | None)
             args_obj = raw_args
         elif isinstance(raw_args, str):
             try:
-                parsed = json.loads(raw_args)
+                parsed = loads_strict_json(raw_args, allow_float=True, require_object=True)
                 if isinstance(parsed, dict):
                     args_obj = parsed
-            except ValueError:
+            except (AletheiaError, ValueError):
                 args_obj = {}
         if name == "swarm" and str(args_obj.get("action", "")).strip().lower() == "add":
-            worker = str(args_obj.get("name", "worker"))
-            hits.append(f"tool:swarm.add({worker})")
+            worker = args_obj.get("name")
+            if type(worker) is str and worker.strip():
+                hits.append(f"tool:swarm.add({worker.strip()})")
         elif name in ("write_file", "edit_file", "multi_replace_file_content", "replace_file_content"):
-            path_val = str(
+            path_val = (
                 args_obj.get("Path")
                 or args_obj.get("path")
                 or args_obj.get("TargetFile")
                 or ""
             )
+            if type(path_val) is not str or not path_val.strip():
+                continue
             base = os.path.basename(path_val)
             if base == "EXPERIMENTATION_QUEUE.md":
                 hits.append("tool:update(EXPERIMENTATION_QUEUE.md)")
@@ -368,52 +391,61 @@ def detect_confirmation_stall(
             dispatch_evidence.append(f"text:{label}")
     has_active_dispatch = len(dispatch_evidence) > 0
 
-    # Clause-scoped scan for confirmation-gating phrases and clause-local exemptions
+    # Clause-scoped scan for ALL confirmation-gating phrases and clause-local exemptions
     stalled_clauses: list[dict[str, str]] = []
     exempted_clauses: list[dict[str, str]] = []
     passive_drop_clauses: list[str] = []
 
     raw_clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(prose_reply) if c.strip()]
     for clause in raw_clauses:
-        matched_rule: str | None = None
-        matched_span: tuple[int, int] | None = None
-        matched_phrase = ""
+        clause_matches: list[tuple[str, int, int, str]] = []
         for rule_name, rx in _CONFIRM_GATE_PATTERNS:
-            m = rx.search(clause)
-            if m is not None:
-                matched_rule = rule_name
-                matched_span = (m.start(), m.end())
-                matched_phrase = m.group(0)
-                break
+            for m in rx.finditer(clause):
+                clause_matches.append((rule_name, m.start(), m.end(), m.group(0)))
+        clause_matches.sort(key=lambda item: (item[1], -(item[2] - item[1])))
 
-        if matched_rule is not None and matched_span is not None:
-            if _match_is_quoted_rule_doc(clause, matched_span[0], matched_span[1]):
-                exempted_clauses.append({
-                    "rule": matched_rule,
-                    "exemption": "quoted_rule_documentation",
-                    "excerpt": clause[:160],
-                })
+        # Deduplicate overlapping spans, keeping earliest/longest match per span
+        dedup_matches: list[tuple[str, int, int, str]] = []
+        last_end = -1
+        for item in clause_matches:
+            if item[1] >= last_end:
+                dedup_matches.append(item)
+                last_end = item[2]
+
+        if dedup_matches:
+            has_unquoted_stall = False
+            for rule_name, m_start, m_end, m_phrase in dedup_matches:
+                if _match_is_quoted_rule_doc(clause, m_start, m_end):
+                    exempted_clauses.append({
+                        "rule": rule_name,
+                        "exemption": "quoted_rule_documentation",
+                        "excerpt": clause[:160],
+                    })
+                    continue
+
+                exempt_reason: str | None = None
+                if _RESEARCH_ACTION_IN_CLAUSE_RE.search(clause) is None:
+                    for ex_name, ex_rx in _EXEMPT_EXTERNAL_GATE_PATTERNS:
+                        if ex_rx.search(clause):
+                            exempt_reason = ex_name
+                            break
+
+                if exempt_reason is not None:
+                    exempted_clauses.append({
+                        "rule": rule_name,
+                        "exemption": exempt_reason,
+                        "excerpt": clause[:160],
+                    })
+                else:
+                    has_unquoted_stall = True
+                    stalled_clauses.append({
+                        "rule": rule_name,
+                        "phrase": m_phrase,
+                        "excerpt": clause[:160],
+                    })
+            if has_unquoted_stall:
                 continue
-
-            exempt_reason: str | None = None
-            for ex_name, ex_rx in _EXEMPT_EXTERNAL_GATE_PATTERNS:
-                if ex_rx.search(clause):
-                    exempt_reason = ex_name
-                    break
-
-            if exempt_reason is not None:
-                exempted_clauses.append({
-                    "rule": matched_rule,
-                    "exemption": exempt_reason,
-                    "excerpt": clause[:160],
-                })
-            else:
-                stalled_clauses.append({
-                    "rule": matched_rule,
-                    "phrase": matched_phrase,
-                    "excerpt": clause[:160],
-                })
-        elif pi_insight_detected and not has_active_dispatch and _PASSIVE_DROP_RE.search(clause):
+        if pi_insight_detected and _PASSIVE_DROP_RE.search(clause):
             passive_drop_clauses.append(clause[:160])
 
     risk_score = 0
@@ -449,30 +481,46 @@ def detect_confirmation_stall(
 
 
 def _read_regular_utf8(path: Path, *, max_bytes: int = MAX_SCAN_BYTES) -> str:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise AletheiaError("SOP12_FILE_OPEN_FAILED", f"cannot open {path}: {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        require_ok(stat.S_ISREG(st.st_mode), "SOP12_NON_REGULAR_FILE", f"not a regular file: {path}")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            require_ok(total <= max_bytes, "SOP12_FILE_TOO_LARGE", f"file exceeds {max_bytes} bytes: {path}")
-            chunks.append(chunk)
-        raw = b"".join(chunks)
-    finally:
-        os.close(fd)
+    require_ok(isinstance(path, Path), "SOP12_INVALID_PATH", "path must be a pathlib.Path")
+    raw = open_regular_file(
+        path,
+        "sop12_input",
+        err_cls=AletheiaError,
+        max_bytes=max_bytes,
+        path_code="SOP12_INVALID_PATH",
+        not_reg_code="SOP12_NON_REGULAR_FILE",
+        io_code="SOP12_FILE_OPEN_FAILED",
+        too_large_code="SOP12_FILE_TOO_LARGE",
+    )
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AletheiaError("SOP12_INVALID_UTF8", f"invalid UTF-8 in {path}: {exc}") from exc
+
+
+def _extract_structured_content(val: Any) -> str:
+    """Extract text from plain str OR structured content block lists (`[{'type':'text','text':'...'}]`)."""
+    if type(val) is str:
+        return val
+    if isinstance(val, list):
+        parts: list[str] = []
+        for item in val:
+            if type(item) is str:
+                parts.append(item)
+            elif isinstance(item, dict):
+                for key in ("text", "content", "value", "response"):
+                    sub = item.get(key)
+                    if type(sub) is str and sub:
+                        parts.append(sub)
+                        break
+        return "\n".join(parts)
+    if isinstance(val, dict):
+        for key in ("text", "content", "value", "response"):
+            sub = val.get(key)
+            extracted = _extract_structured_content(sub)
+            if extracted:
+                return extracted
+    return ""
 
 
 def diagnose_sop12_board(board_path: Path) -> dict[str, Any]:
@@ -485,12 +533,13 @@ def diagnose_sop12_board(board_path: Path) -> dict[str, Any]:
         s = line.strip()
         if not s:
             continue
-        obj = loads_strict_json(s, allow_float=True, require_object=True)
-        agent = str(obj.get("agent", "")).strip().lower()
+        obj = loads_strict_json(s, allow_float=False, require_object=True)
+        raw_agent = obj.get("agent", "")
+        agent = normalize_guard_text(raw_agent).strip().lower() if type(raw_agent) is str else ""
         if agent != "coordinator":
             continue
-        text = obj.get("text", "")
-        if type(text) is not str:
+        text = _extract_structured_content(obj.get("text"))
+        if not text:
             continue
         scanned_coordinator_msgs += 1
         seq = obj.get("seq", lineno)
@@ -524,13 +573,19 @@ def diagnose_sop12_transcript(transcript_path: Path) -> dict[str, Any]:
         s = line.strip()
         if not s:
             continue
-        obj = loads_strict_json(s, allow_float=True, require_object=True)
-        etype = obj.get("type")
-        role = obj.get("role")
+        obj = loads_strict_json(s, allow_float=False, require_object=True)
+        raw_etype = obj.get("type")
+        raw_role = obj.get("role")
+        etype = normalize_guard_text(raw_etype).strip() if type(raw_etype) is str else ""
+        role = normalize_guard_text(raw_role).strip().lower() if type(raw_role) is str else ""
 
         if etype == "USER_INPUT" or role == "user":
-            txt = obj.get("content") if type(obj.get("content")) is str else obj.get("text")
-            if type(txt) is str:
+            txt = (
+                _extract_structured_content(obj.get("content"))
+                or _extract_structured_content(obj.get("text"))
+                or _extract_structured_content(obj.get("message"))
+            )
+            if txt:
                 last_user_text = txt
                 turn_tool_calls = []
             continue
@@ -541,10 +596,13 @@ def diagnose_sop12_transcript(transcript_path: Path) -> dict[str, Any]:
                 for tc in tcalls:
                     if isinstance(tc, dict):
                         turn_tool_calls.append(tc)
-            txt = obj.get("content")
-            if type(txt) is not str:
-                txt = obj.get("response") if type(obj.get("response")) is str else obj.get("text")
-            if type(txt) is str and txt.strip():
+            txt = (
+                _extract_structured_content(obj.get("content"))
+                or _extract_structured_content(obj.get("response"))
+                or _extract_structured_content(obj.get("text"))
+                or _extract_structured_content(obj.get("message"))
+            )
+            if txt.strip():
                 scanned_replies += 1
                 step = obj.get("step_index", lineno)
                 res = detect_confirmation_stall(
@@ -582,8 +640,13 @@ def check_sop12_pattern(
     evidence: list[str] = []
 
     if expedition_dir is not None:
-        root = expedition_dir.resolve()
-        require_ok(root.is_dir(), "EXPEDITION_DIR_NOT_FOUND", f"directory not found: {root}")
+        root = verify_dir_nofollow(
+            expedition_dir,
+            "expedition_dir",
+            err_cls=AletheiaError,
+            path_code="EXPEDITION_DIR_NOT_FOUND",
+            io_code="EXPEDITION_DIR_NOT_FOUND",
+        )
         queue_file = root / "cartography" / "EXPERIMENTATION_QUEUE.md"
         if not queue_file.is_file():
             # Soft notice only if board/transcript shows stalls; missing queue in bare workspaces stays 0
@@ -722,6 +785,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--board", type=Path, default=None, help="Optional swarm board JSONL file")
     parser.add_argument("--transcript", type=Path, default=None, help="Optional transcript JSONL file")
     parser.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace dir")
+    parser.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    parser.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
     parser.add_argument("--self-test", action="store_true", help="Run built-in R5 adversarial self-test")
     parser.add_argument("--json", action="store_true", help="Emit canonical JSON output")
     return parser
@@ -730,13 +795,14 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
+    fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
     try:
         if args.self_test:
             payload: dict[str, Any] = run_self_test()
             rc = 0 if payload["self_test_passed"] else 1
         elif args.reply_text is not None and args.board is None and args.transcript is None and args.expedition_dir is None:
             payload = detect_confirmation_stall(args.reply_text, user_text=args.user_text)
-            rc = 1 if payload["status"] == "ALERT" else 0
+            rc = 1 if payload["status"] in fail_statuses else 0
         else:
             require_ok(
                 any(x is not None for x in (args.board, args.transcript, args.reply_text, args.expedition_dir)),
@@ -750,7 +816,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 reply_text=args.reply_text,
                 user_text=args.user_text,
             )
-            rc = 1 if payload["status"] == "ALERT" else 0
+            rc = 1 if payload["status"] in fail_statuses else 0
     except AletheiaError as exc:
         err = {"schema": SOP12_GUARD_SCHEMA, "error_code": exc.code, "error": exc.message}
         sys.stdout.write(json.dumps(err, indent=2, sort_keys=True) + "\n")

@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from ._strict_zone_b import open_regular_file, verify_dir_nofollow
 from .audit_check import SKIP_DIRS, validate_audit_log_markdown
 from .law2b_rescue_guard import check_law2b_pattern
 from .sop12_guard import check_sop12_pattern
@@ -89,9 +90,18 @@ def _require_board_seq(msg: dict[str, Any], fallback_seq: int, context: str) -> 
 def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
     if board_path is None:
         return []
-    require_ok(board_path.is_file(), "BOARD_NOT_FOUND", f"board file not found: {board_path}")
+    raw_bytes = open_regular_file(
+        board_path,
+        "board_path",
+        err_cls=AletheiaError,
+        max_bytes=16 * 1024 * 1024,
+        path_code="BOARD_NOT_FOUND",
+        not_reg_code="BOARD_NOT_FOUND",
+        io_code="BOARD_NOT_FOUND",
+        too_large_code="BOARD_TOO_LARGE",
+    )
     try:
-        raw_text = board_path.read_text(encoding="utf-8")
+        raw_text = raw_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AletheiaError("INVALID_BOARD_UTF8", f"invalid UTF-8 in {board_path}: {exc}") from exc
     msgs: list[dict[str, Any]] = []
@@ -127,11 +137,16 @@ def diagnose_expedition(
     include_law2b: bool = False,
 ) -> dict[str, Any]:
     """Run quantitative 12-pattern Cave-Shadow relapse diagnosis on an expedition directory."""
-    root = expedition_dir.resolve()
-    require_ok(root.is_dir(), "EXPEDITION_DIR_NOT_FOUND", f"directory not found: {root}")
+    root = verify_dir_nofollow(
+        expedition_dir,
+        "expedition_dir",
+        err_cls=AletheiaError,
+        path_code="EXPEDITION_DIR_NOT_FOUND",
+        io_code="EXPEDITION_DIR_NOT_FOUND",
+    )
 
     if portals_file is not None:
-        portals_path = portals_file.resolve()
+        portals_path = portals_file
     else:
         cand_cart = root / "cartography" / "frontier_portals.md"
         cand_root = root / "frontier_portals.md"
@@ -139,8 +154,16 @@ def diagnose_expedition(
     audit_log_path = root / "verification" / "AUDIT_LOG.md"
     board_msgs = _load_board_jsonl(board_path)
 
-    portals_text = portals_path.read_text(encoding="utf-8") if portals_path.is_file() else ""
-    audit_text = audit_log_path.read_text(encoding="utf-8") if audit_log_path.is_file() else ""
+    portals_text = (
+        open_regular_file(portals_path, "portals", err_cls=AletheiaError, max_bytes=16 * 1024 * 1024).decode("utf-8", errors="replace")
+        if portals_path.is_file()
+        else ""
+    )
+    audit_text = (
+        open_regular_file(audit_log_path, "audit_log", err_cls=AletheiaError, max_bytes=32 * 1024 * 1024).decode("utf-8", errors="replace")
+        if audit_log_path.is_file()
+        else ""
+    )
     audit_info = validate_audit_log_markdown(audit_log_path) if audit_log_path.is_file() else None
 
     patterns: list[dict[str, Any]] = []

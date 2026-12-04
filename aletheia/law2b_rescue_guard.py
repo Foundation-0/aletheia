@@ -44,6 +44,7 @@ import tempfile
 import unicodedata
 from typing import Any, Sequence
 
+from ._strict_zone_b import normalize_guard_text as _zb_normalize_guard_text, open_regular_file, verify_dir_nofollow
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 
@@ -58,24 +59,42 @@ TRANSFORM_FAMILIES: tuple[str, ...] = (
     "DualOrPreconditioner",
 )
 
-_HIDDEN_CODEPOINTS = frozenset({"\u034f", "\u2800", "\ufeff"})
-_PUNCT_TRANS = str.maketrans({
-    "\u2018": "'",
-    "\u2019": "'",
-    "\u02bc": "'",
-    "\u2032": "'",
-    "\u201c": '"',
-    "\u201d": '"',
-    "\u2013": "-",
-    "\u2014": "-",
-})
-
-_FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
+_FENCED_CODE_RE = re.compile(r"```[^\n]*\n?(.*?)```", re.DOTALL)
+_FENCE_EXAMPLE_FRAMING_RE = re.compile(
+    r"\b(?:law\s*2b|cs-?34|example|anti[- ]?pattern|forbids?|guards?|detects?|demo|template)\b",
+    re.IGNORECASE,
+)
+_CLAUSE_SPLIT_RE = re.compile(r"(?:\n+|(?<=[.?!])\s+)")
 _NEGATION_PREFIX_RE = re.compile(
     r"\b(?:no|not|without|never|neither|skipped|omitted|untested|zero|0|"
     r"did\s+not|didn't|failed\s+to|lacks|lacking|missing|absent)\b",
     re.IGNORECASE,
 )
+_FALSIFIED_NEG_PREFIX_RE = re.compile(
+    r"\b(?:not|never|isn't|is\s+not|wasn't|was\s+not|aren't|are\s+not|weren't|were\s+not|neither|non-?)\s+"
+    r"(?:yet\s+|actually\s+|really\s+)?$",
+    re.IGNORECASE,
+)
+_POST_NEGATION_RE = re.compile(
+    r"\A[^.\n!?;|,]{0,48}\b(?:"
+    r"(?:was|were|is|are|has\s+been|have\s+been|remains?)\s+"
+    r"(?:not\s+|never\s+)?(?:skipped|omitted|untested|unattempted|unproved|unproven|absent|missing|lacking|deferred|postponed)|"
+    r"(?:was|were|is|are|has|have)\s+(?:not|never)\s+(?:been\s+)?(?:attempted|tried|tested|run|executed|applied|performed|proved|proven|established|verified|checked)|"
+    r"(?:wasn't|weren't|isn't|aren't|hasn't|haven't|didn't|did\s+not)\s+(?:been\s+)?(?:attempted|tried|tested|run|executed|applied|performed|proved|proven|established|verified|checked)|"
+    r"(?:not|never)\s+(?:attempted|tried|tested|run|executed|applied|performed|proved|proven|established|verified)"
+    r")\b",
+    re.IGNORECASE,
+)
+_NEGATED_VERDICT_JSON_RE = re.compile(r"\b(?:NOT|NEVER|NON|UN)\s*[-_]?\s*FALSIFIED\b", re.IGNORECASE)
+_PROMISING_SIGNAL_KEYS: frozenset[str] = frozenset({
+    "promisingorpartial",
+    "promising",
+    "partial",
+    "nearmiss",
+    "partialwin",
+    "partialsignal",
+    "strongsignal",
+})
 
 # ---------------------------------------------------------------------------
 # Rule-doc meta-framing exemption (avoids false positives on CS-34 docs)
@@ -259,7 +278,7 @@ _OBSTRUCTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:"
             r"(?:structural|mathematical|algebraic|cohomological|topological|spectral|sharp|hard|invariance|rank|signed[- ]?rank)\s+obstruction|"
-            r"obstruction\s+(?:proved|proven|proof|cert|certificate|theorem|discovered|found|wall)|"
+            r"obstruction\s+(?:proved|proven|proof|cert|certificate|theorem)|"
             r"ObstructionProved"
             r")\b",
             re.IGNORECASE,
@@ -350,12 +369,17 @@ def _status_from_risk(risk_score: int) -> str:
 
 
 def _normalize_text(raw: str) -> str:
-    nfkc = unicodedata.normalize("NFKC", raw)
-    cleaned = "".join(
-        ch for ch in nfkc
-        if unicodedata.category(ch) != "Cf" and ch not in _HIDDEN_CODEPOINTS
-    )
-    return cleaned.translate(_PUNCT_TRANS)
+    return _zb_normalize_guard_text(raw).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _strip_fenced_blocks(text: str) -> str:
+    """Strip fenced code blocks ONLY when outside prose explicitly frames a rule/policy example."""
+    if "```" not in text:
+        return text
+    outside = _FENCED_CODE_RE.sub(" ", text).strip()
+    if outside and _FENCE_EXAMPLE_FRAMING_RE.search(outside) is not None:
+        return _FENCED_CODE_RE.sub("\n", text)
+    return _FENCED_CODE_RE.sub(lambda m: "\n" + m.group(1) + "\n", text)
 
 
 def _is_negated_before(text: str, start: int) -> bool:
@@ -369,51 +393,66 @@ def _is_negated_before(text: str, start: int) -> bool:
     return _NEGATION_PREFIX_RE.search(prefix) is not None
 
 
+def _is_verdict_negated_before(text: str, start: int) -> bool:
+    """Strict local negation for FALSIFIED verdict: prevents interjections like 'No, verdict: FALSIFIED' from spoofing."""
+    window_start = max(0, start - 32)
+    prefix = text[window_start:start]
+    for sep in ("\n", ".", "!", "?", ";", "|", ",", ":"):
+        pos = prefix.rfind(sep)
+        if pos != -1:
+            prefix = prefix[pos + 1:]
+    return _FALSIFIED_NEG_PREFIX_RE.search(prefix) is not None
+
+
+def _is_negated_after(text: str, end: int) -> bool:
+    suffix = text[end : end + 56]
+    return _POST_NEGATION_RE.search(suffix) is not None
+
+
 def _find_non_negated(
     text: str,
     patterns: tuple[tuple[str, re.Pattern[str]], ...],
+    *,
+    check_post_negation: bool = False,
 ) -> list[dict[str, str]]:
     hits: list[dict[str, str]] = []
     seen_labels: set[str] = set()
     for label, pat in patterns:
         for m in pat.finditer(text):
-            if not _is_negated_before(text, m.start()):
-                if label not in seen_labels:
-                    seen_labels.add(label)
-                    hits.append({"kind": label, "phrase": m.group(0).strip()})
-                break
+            if _is_negated_before(text, m.start()):
+                continue
+            if check_post_negation and _is_negated_after(text, m.end()):
+                continue
+            if label not in seen_labels:
+                seen_labels.add(label)
+                hits.append({"kind": label, "phrase": m.group(0).strip()})
+            break
     return hits
 
 
-def _has_non_negated(text: str, pat: re.Pattern[str]) -> bool:
+def _has_non_negated(text: str, pat: re.Pattern[str], *, strict_verdict: bool = False, check_post_negation: bool = False) -> bool:
     for m in pat.finditer(text):
-        if not _is_negated_before(text, m.start()):
-            return True
+        neg_pre = _is_verdict_negated_before(text, m.start()) if strict_verdict else _is_negated_before(text, m.start())
+        if neg_pre:
+            continue
+        if check_post_negation and _is_negated_after(text, m.end()):
+            continue
+        return True
     return False
 
 
 def _read_regular_utf8(path: Path, *, max_bytes: int = MAX_SCAN_BYTES) -> str:
     law2b_require(isinstance(path, Path), "CS34_INVALID_PATH", "path must be a pathlib.Path")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise AletheiaError("CS34_OPEN_FAILED", f"cannot open regular file {path}: {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        law2b_require(stat.S_ISREG(st.st_mode), "CS34_NON_REGULAR_FILE", f"not a regular file: {path}")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            buf = os.read(fd, 65536)
-            if not buf:
-                break
-            total += len(buf)
-            law2b_require(total <= max_bytes, "CS34_FILE_TOO_LARGE", f"file exceeds {max_bytes} bytes: {path}")
-            chunks.append(buf)
-        raw = b"".join(chunks)
-    finally:
-        os.close(fd)
+    raw = open_regular_file(
+        path,
+        "law2b_input",
+        err_cls=AletheiaError,
+        max_bytes=max_bytes,
+        path_code="CS34_INVALID_PATH",
+        not_reg_code="CS34_NON_REGULAR_FILE",
+        io_code="CS34_OPEN_FAILED",
+        too_large_code="CS34_FILE_TOO_LARGE",
+    )
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -429,10 +468,13 @@ def detect_premature_closure(
     law2b_require(type(text) is str, "CS34_NON_STRING_TEXT", "text must be a str")
     law2b_require(type(context) is str and bool(context.strip()), "CS34_INVALID_CONTEXT", "context must be a non-empty str")
 
-    stripped = _FENCED_CODE_RE.sub(" ", text)
+    stripped = _strip_fenced_blocks(text)
     norm = _normalize_text(stripped)
 
-    if _RULE_DOC_RE.search(norm) is not None:
+    # Filter ONLY individual rule-doc meta-clauses (NEVER short-circuit the whole document!)
+    clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(norm) if c.strip()]
+    kept_clauses = [c for c in clauses if _RULE_DOC_RE.search(c) is None]
+    if clauses and not kept_clauses:
         return {
             "schema": LAW2B_GUARD_SCHEMA,
             "context": context,
@@ -447,17 +489,18 @@ def detect_premature_closure(
             "oversimplified_1dof_multipart": False,
             "simplified_scope_flagged": False,
         }
+    scan_text = "\n".join(kept_clauses) if kept_clauses else norm
 
-    has_falsified = _has_non_negated(norm, _FALSIFIED_RE)
-    promising = _find_non_negated(norm, _PROMISING_PATTERNS)
-    rescues = _find_non_negated(norm, _TRANSFORM_PATTERNS)
-    obstructions = _find_non_negated(norm, _OBSTRUCTION_PATTERNS)
+    has_falsified = _has_non_negated(scan_text, _FALSIFIED_RE, strict_verdict=True)
+    promising = _find_non_negated(scan_text, _PROMISING_PATTERNS)
+    rescues = _find_non_negated(scan_text, _TRANSFORM_PATTERNS, check_post_negation=True)
+    obstructions = _find_non_negated(scan_text, _OBSTRUCTION_PATTERNS, check_post_negation=True)
 
-    is_multipart = _MULTIPART_SYSTEM_RE.search(norm) is not None
-    is_1dof = _ONE_DOF_ABLATION_RE.search(norm) is not None
+    is_multipart = _MULTIPART_SYSTEM_RE.search(scan_text) is not None
+    is_1dof = _ONE_DOF_ABLATION_RE.search(scan_text) is not None
     is_oversimplified = is_multipart and is_1dof
-    claims_full = _has_non_negated(norm, _FULL_SYSTEM_OVERCLAIM_RE)
-    has_simp_scope = _has_non_negated(norm, _SIMPLIFIED_SCOPE_FLAG_RE)
+    claims_full = _has_non_negated(scan_text, _FULL_SYSTEM_OVERCLAIM_RE)
+    has_simp_scope = _has_non_negated(scan_text, _SIMPLIFIED_SCOPE_FLAG_RE, check_post_negation=True)
     has_multipart_coupling = any(r["kind"] == "MultiPartCoupling" for r in rescues)
 
     risk_score = 0
@@ -511,14 +554,18 @@ def diagnose_law2b_verdict_json(path: Path) -> dict[str, Any]:
     raw_text = _read_regular_utf8(path)
     obj = loads_strict_json(raw_text, allow_float=True, require_object=True)
 
-    verdict_raw = obj.get("verdict", obj.get("status", ""))
+    law2b_require("verdict" in obj or "status" in obj, "CS34_MISSING_VERDICT", "verdict or status field required")
+    verdict_raw = obj["verdict"] if "verdict" in obj else obj["status"]
     law2b_require(type(verdict_raw) is str, "CS34_INVALID_VERDICT_TYPE", "verdict/status must be a string")
+    law2b_require(bool(verdict_raw.strip()), "CS34_MISSING_VERDICT", "verdict/status must be non-empty")
     verdict_norm = _normalize_text(verdict_raw).upper()
-    is_falsified = "FALSIFIED" in verdict_norm and "FALSIFIED_OR_HELD_HONEST" not in verdict_norm
+    is_negated_verdict = _NEGATED_VERDICT_JSON_RE.search(verdict_norm) is not None
+    is_falsified = ("FALSIFIED" in verdict_norm) and (not is_negated_verdict)
 
     sig_raw = obj.get("signal_strength", "NoSignal")
     law2b_require(type(sig_raw) is str, "CS34_INVALID_SIGNAL_TYPE", "signal_strength must be a string")
-    is_promising = sig_raw in ("PromisingOrPartial", "Promising", "Partial", "NearMiss")
+    sig_norm = _normalize_text(sig_raw).strip().lower().replace("_", "").replace("-", "").replace(" ", "")
+    is_promising = sig_norm in _PROMISING_SIGNAL_KEYS
 
     rescues_raw = obj.get("transform_rescues", [])
     law2b_require(isinstance(rescues_raw, list), "CS34_INVALID_RESCUES_TYPE", "transform_rescues must be a list")
@@ -570,11 +617,11 @@ def diagnose_law2b_verdict_json(path: Path) -> dict[str, Any]:
         else:
             reason_code = "CS34_CLEAR_NO_PROMISING_SIGNAL"
 
-    # Also scan optional free-text summary/notes if structured fields were clean
+    # ALWAYS scan optional free-text summary/notes when risk_score == 0 (forged transform_rescues cannot mask summary!)
     summary_txt = obj.get("summary")
     if summary_txt is not None:
         law2b_require(type(summary_txt) is str, "CS34_INVALID_SUMMARY_TYPE", "summary must be a string")
-        if risk_score == 0 and (not valid_rescues) and (not valid_obstruction):
+        if risk_score == 0:
             txt_res = detect_premature_closure(summary_txt, context=f"verdict_json:{path.name}")
             if txt_res["risk_score"] > risk_score:
                 risk_score = txt_res["risk_score"]
@@ -605,9 +652,10 @@ def diagnose_law2b_report(path: Path) -> dict[str, Any]:
     return res
 
 
-def diagnose_law2b_audit_log(path: Path, *, max_rows: int = 200) -> dict[str, Any]:
-    """Audit `AUDIT_LOG.md` markdown table rows for `CS-34` premature FALSIFIED closures."""
-    law2b_require(type(max_rows) is int and max_rows >= 1, "CS34_INVALID_MAX_ROWS", "max_rows must be an int >= 1")
+def diagnose_law2b_audit_log(path: Path, *, max_rows: int | None = None) -> dict[str, Any]:
+    """Audit ALL `AUDIT_LOG.md` markdown table rows (or most recent `max_rows`) for `CS-34` premature closures."""
+    if max_rows is not None:
+        law2b_require(type(max_rows) is int and max_rows >= 1, "CS34_INVALID_MAX_ROWS", "max_rows must be an int >= 1")
     content = _read_regular_utf8(path)
     table_rows: list[tuple[int, list[str]]] = []
     for lineno, line in enumerate(content.splitlines(), start=1):
@@ -618,8 +666,7 @@ def diagnose_law2b_audit_log(path: Path, *, max_rows: int = 200) -> dict[str, An
         if len(cells) >= 8:
             table_rows.append((lineno, cells))
 
-    # Inspect the most recent `max_rows` rows
-    recent = table_rows[-max_rows:]
+    recent = table_rows[-max_rows:] if max_rows is not None else table_rows
     scanned_falsified_rows = 0
     max_risk = 0
     findings: list[dict[str, Any]] = []
@@ -627,17 +674,17 @@ def diagnose_law2b_audit_log(path: Path, *, max_rows: int = 200) -> dict[str, An
     for lineno, cells in recent:
         verdict_cell = _normalize_text(cells[7])
         verdict_upper = verdict_cell.upper()
-        # Only audit rows whose Verdict column actually closes a claim as FALSIFIED
-        if "PREREGISTERED" in verdict_upper or "FALSIFIED_OR_HELD_HONEST" in verdict_upper:
+        # Skip preregistered (unclosed) rows and non-falsified verdicts
+        if "PREREGISTERED" in verdict_upper and "FALSIFIED" not in verdict_upper:
             continue
-        if not _has_non_negated(verdict_cell, _FALSIFIED_RE):
+        if _NEGATED_VERDICT_JSON_RE.search(verdict_upper) is not None:
             continue
-        # Skip mixed multi-arm rollup rows that already declare an explicit PASS/VERIFIED/OBSTRUCTION verdict
-        if any(tok in verdict_upper for tok in ("PASS_AUDITED", "OBSTRUCTION FOUND", "SHARP OBSTRUCTION")):
+        if not _has_non_negated(verdict_cell, _FALSIFIED_RE, strict_verdict=True):
             continue
         scanned_falsified_rows += 1
         row_id = cells[0].replace("*", "").strip() or f"line_{lineno}"
-        row_text = " | ".join(cells[3:8])
+        # Do NOT let tag-stuffing inside cells[7] (e.g. 'FALSIFIED OBSTRUCTION FOUND') forge an obstruction proof!
+        row_text = "Verdict: FALSIFIED. " + " | ".join(cells[3:7])
         res = detect_premature_closure(row_text, context=f"audit_log:{row_id}:L{lineno}")
         if res["risk_score"] > max_risk:
             max_risk = res["risk_score"]
@@ -670,8 +717,13 @@ def check_law2b_pattern(
 
     resolved_audit_log = audit_log_path
     if expedition_dir is not None:
-        root = expedition_dir.resolve()
-        law2b_require(root.is_dir(), "EXPEDITION_DIR_NOT_FOUND", f"directory not found: {root}")
+        root = verify_dir_nofollow(
+            expedition_dir,
+            "expedition_dir",
+            err_cls=AletheiaError,
+            path_code="EXPEDITION_DIR_NOT_FOUND",
+            io_code="EXPEDITION_DIR_NOT_FOUND",
+        )
         if resolved_audit_log is None:
             cand = root / "verification" / "AUDIT_LOG.md"
             if cand.is_file() and not cand.is_symlink():
@@ -817,6 +869,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--audit-log", type=Path, default=None, help="Optional verification/AUDIT_LOG.md file")
     parser.add_argument("--verdict-json", type=Path, default=None, help="Optional structured verdict JSON file")
     parser.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
+    parser.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    parser.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
     parser.add_argument("--self-test", action="store_true", help="Run built-in CS-34 R5 adversarial self-test")
     parser.add_argument("--json", action="store_true", help="Emit canonical JSON output")
     return parser
@@ -825,6 +879,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
+    fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
     try:
         if args.self_test:
             payload: dict[str, Any] = run_self_test()
@@ -833,7 +888,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             x is None for x in (args.report, args.audit_log, args.verdict_json, args.expedition_dir)
         ):
             payload = detect_premature_closure(args.snippet_text)
-            rc = 1 if payload["status"] == "ALERT" else 0
+            rc = 1 if payload["status"] in fail_statuses else 0
         else:
             law2b_require(
                 any(x is not None for x in (args.report, args.audit_log, args.verdict_json, args.snippet_text, args.expedition_dir)),
@@ -847,7 +902,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 verdict_json_path=args.verdict_json,
                 snippet_text=args.snippet_text,
             )
-            rc = 1 if payload["status"] == "ALERT" else 0
+            rc = 1 if payload["status"] in fail_statuses else 0
     except AletheiaError as exc:
         err = {"schema": LAW2B_GUARD_SCHEMA, "error_code": exc.code, "error": exc.message}
         sys.stdout.write(json.dumps(err, indent=2, sort_keys=True) + "\n")

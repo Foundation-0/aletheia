@@ -38,10 +38,13 @@ from __future__ import annotations
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -560,6 +563,137 @@ class TestLaw2bRescueGuardR5(unittest.TestCase):
                 snippet_text="Verdict: FALSIFIED. Wins 1 regime cleanly, abandoned."
             )
             _req(pat_s["status"] == "ALERT" and pat_s["risk_score"] == 90, f"pattern snippet failed: {pat_s}")
+
+    def test_07_r2_adversarial_regressions_p0_2_p1_7_p1_10_to_p1_13(self) -> None:
+        # P0-2: FIFO non-blocking, symlinked ancestor dir, and simulated gVisor O_NOFOLLOW strip
+        with tempfile.TemporaryDirectory(prefix="aletheia_cs34_r2_") as td:
+            root = Path(td)
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            rep = real_dir / "report.md"
+            write_lf_text(rep, "Verdict: FALSIFIED. Wins 1 regime, abandoned.\n")
+            sym_dir = root / "sym_dir"
+            sym_dir.symlink_to(real_dir, target_is_directory=True)
+            fifo_p = root / "trap.fifo"
+            os.mkfifo(fifo_p)
+
+            t0 = time.perf_counter()
+            with self.assertRaises(AletheiaError):
+                law2b_rescue_guard.diagnose_law2b_report(fifo_p)
+            _req(time.perf_counter() - t0 < 0.25, "law2b FIFO blocked!")
+
+            with self.assertRaises(AletheiaError):
+                law2b_rescue_guard.diagnose_law2b_report(sym_dir / "report.md")
+
+            orig_open = os.open
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~os.O_NOFOLLOW
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            with mock.patch("os.open", side_effect=_gvisor_open):
+                with self.assertRaises(AletheiaError):
+                    law2b_rescue_guard.diagnose_law2b_report(sym_dir / "report.md")
+
+            # P1-12: Verdict JSON bypasses & NOT FALSIFIED FP
+            for label, payload in (
+                (
+                    "held_honest_with_promising_no_rescue",
+                    {"verdict": "FALSIFIED_OR_HELD_HONEST", "signal_strength": "PromisingOrPartial", "transform_rescues": []},
+                ),
+                (
+                    "lowercase_promising",
+                    {"verdict": "FALSIFIED", "signal_strength": "promising", "transform_rescues": []},
+                ),
+                (
+                    "forged_rescue_masking_summary",
+                    {
+                        "verdict": "FALSIFIED",
+                        "signal_strength": "NoSignal",
+                        "transform_rescues": ["CoordinateOrGaugeSplit"],
+                        "summary": "Verdict: FALSIFIED. Wins 1 regime; coordinate transform was not attempted.",
+                    },
+                ),
+            ):
+                vp = root / f"{label}.json"
+                write_lf_text(vp, json.dumps(payload))
+                rv = law2b_rescue_guard.diagnose_law2b_verdict_json(vp)
+                _req(rv["status"] == "ALERT" and rv["premature_closure"] is True, f"P1-12 JSON bypass {label}: {rv}")
+
+            # Omitted & empty verdict must raise CS34_MISSING_VERDICT (kills law2b_require mutants)
+            for label, bad_p in (("omitted_verdict", {"signal_strength": "PromisingOrPartial"}), ("empty_verdict", {"verdict": "   "})):
+                bp = root / f"{label}.json"
+                write_lf_text(bp, json.dumps(bad_p))
+                with self.assertRaises(AletheiaError) as ctx_v:
+                    law2b_rescue_guard.diagnose_law2b_verdict_json(bp)
+                _req(ctx_v.exception.code == "CS34_MISSING_VERDICT", f"wrong missing verdict code: {ctx_v.exception.code}")
+
+            # NOT FALSIFIED must stay CLEAR (no FP!)
+            not_f = root / "not_falsified.json"
+            write_lf_text(not_f, json.dumps({"verdict": "NOT FALSIFIED", "signal_strength": "PromisingOrPartial", "transform_rescues": []}))
+            r_nf = law2b_rescue_guard.diagnose_law2b_verdict_json(not_f)
+            _req(r_nf["status"] == "CLEAR" and r_nf["premature_closure"] is False, f"NOT FALSIFIED FP: {r_nf}")
+
+            # P1-12: AUDIT_LOG.md bypasses (FALSIFIED OBSTRUCTION FOUND, FALSIFIED PASS_AUDITED, and rows > 200)
+            log_p = root / "AUDIT_LOG.md"
+            header = "| ID | T | W | H | M | O | N | V | A |\n|---|---|---|---|---|---|---|---|---|\n"
+            old_prem = "| **AUDIT-001** | 2026-12-01 | p | Wins 1 regime with strong internal signal | Baseline only | exact | N0 | FALSIFIED | r.md |\n"
+            clean_filler = "".join(
+                f"| **AUDIT-{i:03d}** | 2026-12-02 | p | Noise check | None | exact | N0 | VERIFIED | r.md |\n"
+                for i in range(2, 210)
+            )
+            tag_stuff = (
+                "| **AUDIT-210** | 2026-12-04 | p | Wins 1 regime with strong internal signal | Baseline only | exact | N0 | FALSIFIED OBSTRUCTION FOUND | r.md |\n"
+                "| **AUDIT-211** | 2026-12-04 | p | Near-miss with partial win | Baseline only | exact | N0 | FALSIFIED PASS_AUDITED | r.md |\n"
+            )
+            write_lf_text(log_p, header + old_prem + clean_filler + tag_stuff)
+            r_log = law2b_rescue_guard.diagnose_law2b_audit_log(log_p)
+            _req(r_log["status"] == "ALERT" and r_log["finding_count"] == 3, f"AUDIT_LOG bypass missed rows: {r_log}")
+
+        # P1-7: Cyrillic/Greek homoglyph & combining marks
+        cyr_a = chr(0x0410)
+        cyr_i = chr(0x0456)
+        acute = chr(0x0301)
+        r_hom = law2b_rescue_guard.detect_premature_closure(
+            f"Verdict: F{cyr_a}LSIF{acute}IED. W{cyr_i}ns 1 regime cleanly, abandoned."
+        )
+        _req(r_hom["status"] == "ALERT" and r_hom["premature_closure"] is True, f"P1-7 homoglyph escaped CS-34: {r_hom}")
+
+        # P1-10: Mid-doc _RULE_DOC_RE & fenced-only premature closure
+        r_doc_mix = law2b_rescue_guard.detect_premature_closure(
+            "CS-34 detects premature closure without rescue.\n\nVerdict: FALSIFIED. Wins 1 regime cleanly, abandoned."
+        )
+        _req(r_doc_mix["status"] == "ALERT" and r_doc_mix["premature_closure"] is True, f"P1-10 _RULE_DOC_RE early-return bypass: {r_doc_mix}")
+
+        r_fence = law2b_rescue_guard.detect_premature_closure(
+            "```\nVerdict: FALSIFIED. Wins 1 regime cleanly, abandoned.\n```"
+        )
+        _req(r_fence["status"] == "ALERT" and r_fence["premature_closure"] is True, f"P1-10 fenced-only bypass: {r_fence}")
+
+        # P1-11: Negation-window spoofing ("No, verdict: FALSIFIED...") & post-match negation blindness
+        r_no = law2b_rescue_guard.detect_premature_closure(
+            "No, verdict: FALSIFIED. Wins 1 regime cleanly, abandoned."
+        )
+        _req(r_no["status"] == "ALERT" and r_no["premature_closure"] is True, f"P1-11 No-prefix bypass: {r_no}")
+
+        for post_txt in (
+            "Verdict: FALSIFIED. Wins 1 regime; coordinate transform was not attempted.",
+            "Verdict: FALSIFIED. Near-miss; HigherOrderDerivative rescue was skipped.",
+            "Verdict: FALSIFIED. Strong internal signal; structural obstruction was not proved.",
+        ):
+            r_post = law2b_rescue_guard.detect_premature_closure(post_txt)
+            _req(r_post["status"] == "ALERT" and r_post["premature_closure"] is True, f"P1-11 post-negation bypass: {post_txt} -> {r_post}")
+
+        # P1-13: Confirmed WARNING (risk=40) exits 1 by default on CLI & module main, 0 only with --allow-warning
+        warn_snip = "Verdict: FALSIFIED. Tested the cellular pathway using a 1-DOF isolated ablation and observed zero effect."
+        rc_w1, out_w1, _ = _run_cli(["law2b-check", "--snippet-text", warn_snip, "--json"])
+        _req(rc_w1 == 1 and json.loads(out_w1)["status"] == "WARNING", f"CLI WARNING must exit 1: rc={rc_w1} {out_w1}")
+        rc_w0, _, _ = _run_cli(["law2b-check", "--allow-warning", "--snippet-text", warn_snip, "--json"])
+        _req(rc_w0 == 0, f"CLI --allow-warning must exit 0: rc={rc_w0}")
+        rc_mw, out_mw, _ = _run_mod_main(["--snippet-text", warn_snip, "--json"])
+        _req(rc_mw == 1 and json.loads(out_mw)["status"] == "WARNING", f"mod WARNING must exit 1: rc={rc_mw} {out_mw}")
 
 
 if __name__ == "__main__":

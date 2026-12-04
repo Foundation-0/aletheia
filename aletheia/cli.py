@@ -6,7 +6,7 @@ Subcommands:
   - audit-check  Run automated R1-R4 hygiene, AST, 3-mode R4 parity, Lean 4, prereg & AUDIT_LOG checks
                  (R5 is `mutate`; R6/R7 not automated by this command)
   - mutate       Run generic AST refusal-site mutation testing (R5, incl. dict-verdict & accumulator checkers)
-  - diagnose     Run quantitative 12-pattern Anti-Cave relapse diagnostics (CS-01..CS-12)
+  - diagnose     Run quantitative Anti-Cave relapse diagnostics (CS-01..CS-12 + optional CS-33/CS-34)
   - handoff      Generate or validate portable `aletheia.compute_handoff.v1` manifests
   - install      Deploy Aletheia rules/skills/adapters to antigravity/claude-code/codex/cursor/gemini-cli/repo
   - ratchet      Run Aletheia Ratchet 5-gate demo or verify float-free hash-chained ratchet ledgers
@@ -275,6 +275,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_s12.add_argument("--board", type=Path, default=None, help="Optional swarm board JSONL file")
     p_s12.add_argument("--transcript", type=Path, default=None, help="Optional transcript JSONL file")
     p_s12.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
+    p_s12.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    p_s12.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
     p_s12.add_argument("--self-test", action="store_true", help="Run built-in CS-33 R5 adversarial self-test")
     p_s12.add_argument("--json", action="store_true", help="Emit JSON output")
 
@@ -285,6 +287,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_l2b.add_argument("--audit-log", type=Path, default=None, help="Optional verification/AUDIT_LOG.md file")
     p_l2b.add_argument("--verdict-json", type=Path, default=None, help="Optional structured verdict JSON file")
     p_l2b.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
+    p_l2b.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    p_l2b.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
     p_l2b.add_argument("--self-test", action="store_true", help="Run built-in CS-34 R5 adversarial self-test")
     p_l2b.add_argument("--json", action="store_true", help="Emit JSON output")
 
@@ -493,6 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if res["passed"] else 1
 
         if args.command == "sop12-check":
+            fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
             if args.self_test:
                 res = run_sop12_self_test()
                 _emit(res, as_json)
@@ -500,7 +505,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.reply_text is not None and args.board is None and args.transcript is None and args.expedition_dir is None:
                 res = detect_confirmation_stall(args.reply_text, user_text=args.user_text)
                 _emit(res, as_json)
-                return 1 if res["status"] == "ALERT" else 0
+                return 1 if res["status"] in fail_statuses else 0
             if not any(x is not None for x in (args.board, args.transcript, args.reply_text, args.expedition_dir)):
                 raise AletheiaError("CS33_NO_INPUT", "provide --self-test, --reply-text, --board, --transcript, or --expedition-dir")
             res = check_sop12_pattern(
@@ -511,9 +516,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 user_text=args.user_text,
             )
             _emit(res, as_json)
-            return 1 if res["status"] == "ALERT" else 0
+            return 1 if res["status"] in fail_statuses else 0
 
         if args.command == "law2b-check":
+            fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
             if args.self_test:
                 res = run_law2b_self_test()
                 _emit(res, as_json)
@@ -523,7 +529,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ):
                 res = detect_premature_closure(args.snippet_text)
                 _emit(res, as_json)
-                return 1 if res["status"] == "ALERT" else 0
+                return 1 if res["status"] in fail_statuses else 0
             if not any(x is not None for x in (args.report, args.audit_log, args.verdict_json, args.snippet_text, args.expedition_dir)):
                 raise AletheiaError(
                     "CS34_NO_INPUT",
@@ -537,7 +543,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 snippet_text=args.snippet_text,
             )
             _emit(res, as_json)
-            return 1 if res["status"] == "ALERT" else 0
+            return 1 if res["status"] in fail_statuses else 0
 
         if args.command == "cite-audit":
             if args.self_test:

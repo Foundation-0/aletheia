@@ -14,6 +14,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from ._strict_zone_b import open_regular_file
+
 
 class AletheiaError(ValueError):
     """Explicit structured validation error (never stripped by python3 -O)."""
@@ -155,9 +157,18 @@ def load_strict_json_file(
     *,
     allow_float: bool = True,
     require_object: bool = True,
+    max_bytes: int = 32 * 1024 * 1024,
 ) -> Any:
-    require_ok(path.is_file(), "FILE_NOT_FOUND", f"JSON file not found: {path}")
-    raw = path.read_bytes()
+    raw = open_regular_file(
+        path,
+        str(path),
+        err_cls=AletheiaError,
+        max_bytes=max_bytes,
+        path_code="INVALID_PATH",
+        not_reg_code="FILE_NOT_FOUND",
+        io_code="FILE_NOT_FOUND",
+        too_large_code="FILE_TOO_LARGE",
+    )
     require_ok(b"\r\n" not in raw, "CRLF_LINE_ENDINGS", f"CRLF line endings detected in {path}")
     try:
         text = raw.decode("utf-8")
@@ -171,15 +182,25 @@ def load_strict_jsonl_file(
     *,
     allow_float: bool = True,
     require_object: bool = True,
+    max_bytes: int = 32 * 1024 * 1024,
 ) -> list[Any]:
     """
     Strict line-delimited JSONL loader (v1.4, closes `WD-LEDGER-01`):
+      - Symlink-refusing, non-blocking `O_NOFOLLOW` + `fstat` regular-file bounded read
       - Rejects CRLF line endings and invalid UTF-8
       - Rejects whitespace-only non-empty tampered files (empty 0-byte file returns `[]`)
       - Rejects blank interior lines, duplicate keys at any depth, and `NaN`/`Infinity`.
     """
-    require_ok(path.is_file(), "FILE_NOT_FOUND", f"JSONL file not found: {path}")
-    raw = path.read_bytes()
+    raw = open_regular_file(
+        path,
+        str(path),
+        err_cls=AletheiaError,
+        max_bytes=max_bytes,
+        path_code="INVALID_PATH",
+        not_reg_code="FILE_NOT_FOUND",
+        io_code="FILE_NOT_FOUND",
+        too_large_code="FILE_TOO_LARGE",
+    )
     require_ok(b"\r\n" not in raw, "CRLF_LINE_ENDINGS", f"CRLF line endings detected in {path}")
     if len(raw) == 0:
         return []

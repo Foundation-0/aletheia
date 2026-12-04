@@ -37,6 +37,7 @@ Four integrated verification pillars:
 """
 from __future__ import annotations
 
+import base64
 from collections import defaultdict
 from decimal import Decimal
 from fractions import Fraction
@@ -49,15 +50,17 @@ import unicodedata
 import zlib
 from typing import Any, Mapping, Sequence
 
-from ._strict_zone_b import open_regular_file
+from ._strict_zone_b import open_regular_file, scan_and_normalize_unicode
 from .strict_io import AletheiaError, loads_strict_json
 
 
 CITE_AUDIT_SCHEMA = "aletheia.cite_audit.v1"
 MAX_CITE_FILE_BYTES = 16 * 1024 * 1024
 MAX_DECOMPRESSED_STREAM_BYTES = 8 * 1024 * 1024
-MAX_TRIGRAM_BUCKET = 64
+MAX_TRIGRAM_BUCKET = 256
 MAX_COMBINING_STACK = 3
+MAX_PDF_STREAMS = 4096
+MAX_PDF_OBJECTS = 65536
 
 
 class CiteWitnessError(AletheiaError):
@@ -90,25 +93,6 @@ def _exact_ratio_str(num: int, den: int) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _check_pwd_no_symlinks() -> None:
-    pwd = os.environ.get("PWD")
-    if pwd is None or not os.path.isabs(pwd):
-        return
-    parts = Path(pwd).parts[1:]
-    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-    cur_fd = os.open(os.sep, dir_flags)
-    try:
-        for comp in parts:
-            try:
-                nxt = os.open(comp, dir_flags, dir_fd=cur_fd)
-            except OSError as exc:
-                raise CiteWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", f"PWD traversal failed at {comp!r}: {exc}") from exc
-            os.close(cur_fd)
-            cur_fd = nxt
-    finally:
-        os.close(cur_fd)
-
-
 def read_regular_bytes_nofollow(
     path: str | Path,
     *,
@@ -117,12 +101,8 @@ def read_regular_bytes_nofollow(
 ) -> bytes:
     """Read a regular file strictly without following symlinks at any directory or leaf."""
     require_cite(type(max_bytes) is int and max_bytes > 0, "INVALID_MAX_BYTES", "max_bytes must be a positive int")
-    p = Path(path) if type(path) is str else path
-    require_cite(isinstance(p, Path), "INVALID_PATH", f"{label}: path must be str or Path")
-    if not p.is_absolute():
-        _check_pwd_no_symlinks()
     return open_regular_file(
-        p,
+        path,
         label,
         err_cls=CiteWitnessError,
         max_bytes=max_bytes,
@@ -130,6 +110,7 @@ def read_regular_bytes_nofollow(
         not_reg_code="NOT_REGULAR_FILE",
         io_code="FILE_READ_ERROR",
         too_large_code="FILE_TOO_LARGE",
+        symlink_code="SYMLINK_FORBIDDEN",
     )
 
 
@@ -142,30 +123,104 @@ def read_regular_utf8_nofollow(
     """Read a UTF-8 regular file strictly without symlinks and reject lone surrogates/NUL bytes."""
     raw = read_regular_bytes_nofollow(path, label=label, max_bytes=max_bytes)
     try:
-        return raw.decode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise CiteWitnessError("INVALID_UTF8", f"{label}: invalid UTF-8: {exc}") from exc
+    require_cite("\x00" not in text, "NUL_BYTE_FORBIDDEN", f"{label}: NUL byte forbidden in UTF-8 input")
+    return text
 
 
 # ---------------------------------------------------------------------------
-# Minimal Pure-Stdlib PDF Stream & Text Extractor (bounded FlateDecode)
+# Linear O(N) Pure-Stdlib PDF Parser, Object Table & Content-Stream Tokenizer
 # ---------------------------------------------------------------------------
 
-_PDF_STREAM_RE = re.compile(rb"<<(?P<dict>.*?)>>\s*stream(?:\r\n|\n)(?P<body>.*?)(?:\r\n|\n)?endstream", re.DOTALL)
-_PDF_URI_RE = re.compile(rb"/URI\s*\((?P<uri>(?:\\.|[^\\)])*)\)")
-_PDF_EF_DICT_RE = re.compile(rb"/EF\s*<<[^>]*>>", re.DOTALL)
-_PDF_EMBEDDED_FILE_SUBTYPE_RE = re.compile(rb"/Subtype\s*/EmbeddedFile\b")
-_PDF_FILESPEC_RE = re.compile(
-    rb"<<(?P<dict>(?:[^<>]|<<[^<>]*>>)*?/Type\s*/Filespec(?:[^<>]|<<[^<>]*>>)*?)>>",
-    re.DOTALL,
-)
-_PDF_FILENAME_RE = re.compile(rb"/(?:UF|F)\s*\((?P<name>(?:\\.|[^\\)])*)\)")
-_PDF_BT_ET_RE = re.compile(rb"\bBT\b(?P<body>.*?)\bET\b", re.DOTALL)
-_PDF_TJ_STR_RE = re.compile(rb"\((?P<txt>(?:\\.|[^\\)])*)\)")
-_PDF_INFO_VAL_RE = re.compile(rb"/(?:Title|Author|Subject|Keywords|Creator|Producer)\s*\((?P<val>(?:\\.|[^\\)])*)\)")
+_PDF_WS_BYTES = frozenset(b"\x00\t\n\x0c\r ")
+_PDF_DELIM_BYTES = frozenset(b"()<>[]{}/%")
+_PDF_HEX_DIGITS = frozenset(b"0123456789abcdefABCDEF")
+_PDF_NUM_RE = re.compile(rb"\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)\Z")
+_PDF_OBJ_HDR_RE = re.compile(rb"(?:^|[\r\n\t \x0c])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
+_PDF_REF_RE = re.compile(rb"\b(\d{1,10})\s+(\d{1,5})\s+R\b")
+_PDF_OBJSTM_PAIR_RE = re.compile(rb"(\d{1,10})\s+(\d{1,10})")
+_PDF_EXTGSTATE_ALPHA_RE = re.compile(rb"/(?:ca|CA)\s+([+-]?(?:\d+(?:\.\d+)?|\.\d+))(?![0-9.])")
+
+
+def _decode_pdf_name_bytes(raw: bytes) -> bytes:
+    """Decode PDF `#XX` hex escapes inside a single PDF name token in O(len(raw))."""
+    if b"#" not in raw:
+        return raw
+    out = bytearray()
+    i = 0
+    n = len(raw)
+    while i < n:
+        if raw[i] == 0x23 and i + 2 < n and raw[i + 1] in _PDF_HEX_DIGITS and raw[i + 2] in _PDF_HEX_DIGITS:
+            out.append(int(raw[i + 1 : i + 3], 16))
+            i += 3
+        else:
+            out.append(raw[i])
+            i += 1
+    return bytes(out)
+
+
+def _normalize_pdf_names_linear(blob: bytes) -> bytes:
+    """Linear O(N) pass decoding `#XX` escapes inside PDF `/Name` tokens outside string literals."""
+    if b"#" not in blob or b"/" not in blob:
+        return blob
+    out = bytearray()
+    i = 0
+    n = len(blob)
+    while i < n:
+        b = blob[i]
+        if b == 0x28:  # '(' literal string: copy verbatim with balanced parens
+            start = i
+            i += 1
+            depth = 1
+            while i < n and depth > 0:
+                c = blob[i]
+                if c == 0x5C and i + 1 < n:
+                    i += 2
+                    continue
+                if c == 0x28:
+                    depth += 1
+                elif c == 0x29:
+                    depth -= 1
+                i += 1
+            out.extend(blob[start:i])
+            continue
+        if b == 0x3C:
+            if i + 1 < n and blob[i + 1] == 0x3C:
+                out.extend(b"<<")
+                i += 2
+                continue
+            end = blob.find(b">", i + 1)
+            if end == -1:
+                out.extend(blob[i:])
+                break
+            out.extend(blob[i : end + 1])
+            i = end + 1
+            continue
+        if b == 0x2F:  # '/' PDF name
+            j = i + 1
+            while j < n and blob[j] not in _PDF_WS_BYTES and blob[j] not in _PDF_DELIM_BYTES:
+                j += 1
+            out.append(0x2F)
+            out.extend(_decode_pdf_name_bytes(blob[i + 1 : j]))
+            i = j
+            continue
+        out.append(b)
+        i += 1
+    return bytes(out)
+
+
+def _decode_pdf_string_bytes(raw_bytes: bytes) -> str:
+    if raw_bytes.startswith(b"\xfe\xff"):
+        return raw_bytes[2:].decode("utf-16-be", errors="replace")
+    if raw_bytes.startswith(b"\xff\xfe"):
+        return raw_bytes[2:].decode("utf-16-le", errors="replace")
+    return raw_bytes.decode("utf-8", errors="replace")
 
 
 def _unescape_pdf_literal(raw: bytes) -> str:
+    """Decode PDF literal string escapes (`\\n`, `\\r`, `\\t`, `\\b`, `\\f`, `\\(`, `\\)`, `\\\\`, `\\ddd` octal, line cont)."""
     out = bytearray()
     i = 0
     n = len(raw)
@@ -173,6 +228,12 @@ def _unescape_pdf_literal(raw: bytes) -> str:
         b = raw[i]
         if b == 0x5C and i + 1 < n:
             nxt = raw[i + 1]
+            if nxt == 0x0D:  # \r or \r\n line continuation
+                i += 3 if (i + 2 < n and raw[i + 2] == 0x0A) else 2
+                continue
+            if nxt == 0x0A:  # \n line continuation
+                i += 2
+                continue
             if nxt == ord("n"):
                 out.append(0x0A)
                 i += 2
@@ -185,18 +246,243 @@ def _unescape_pdf_literal(raw: bytes) -> str:
                 out.append(0x09)
                 i += 2
                 continue
+            if nxt == ord("b"):
+                out.append(0x08)
+                i += 2
+                continue
+            if nxt == ord("f"):
+                out.append(0x0C)
+                i += 2
+                continue
             if nxt in (ord("("), ord(")"), ord("\\")):
                 out.append(nxt)
                 i += 2
+                continue
+            if 0x30 <= nxt <= 0x37:  # 1-3 octal digits
+                oct_end = i + 2
+                while oct_end < n and oct_end < i + 4 and 0x30 <= raw[oct_end] <= 0x37:
+                    oct_end += 1
+                out.append(int(raw[i + 1 : oct_end], 8) & 0xFF)
+                i = oct_end
                 continue
             out.append(nxt)
             i += 2
             continue
         out.append(b)
         i += 1
-    if out.startswith(b"\xfe\xff"):
-        return bytes(out[2:]).decode("utf-16-be", errors="replace")
-    return bytes(out).decode("utf-8", errors="replace")
+    return _decode_pdf_string_bytes(bytes(out))
+
+
+def _decode_pdf_hex_string(raw: bytes) -> str:
+    """Decode PDF `<...>` hex string (ignoring whitespace, padding trailing odd hex nibble with `0`)."""
+    hex_chars = bytearray(b for b in raw if b in _PDF_HEX_DIGITS)
+    if len(hex_chars) % 2 == 1:
+        hex_chars.append(0x30)
+    try:
+        decoded = bytes.fromhex(hex_chars.decode("ascii"))
+    except ValueError:
+        return ""
+    return _decode_pdf_string_bytes(decoded)
+
+
+def _parse_stream_filters(norm_sdict: bytes) -> tuple[list[bytes], bool]:
+    """Extract `/Filter` name list from `#XX`-normalized stream dict; returns `(filters, has_unsupported_spec)`."""
+    idx = norm_sdict.find(b"/Filter")
+    if idx == -1:
+        return [], False
+    j = idx + 7
+    n = len(norm_sdict)
+    while j < n and norm_sdict[j] in _PDF_WS_BYTES:
+        j += 1
+    if j >= n:
+        return [], True
+    if norm_sdict[j] == 0x2F:  # Single /FilterName
+        k = j + 1
+        while k < n and norm_sdict[k] not in _PDF_WS_BYTES and norm_sdict[k] not in _PDF_DELIM_BYTES:
+            k += 1
+        return [norm_sdict[j + 1 : k]], False
+    if norm_sdict[j] == 0x5B:  # [/Filter1 /Filter2 ...]
+        end = norm_sdict.find(b"]", j + 1)
+        if end == -1:
+            return [], True
+        arr = norm_sdict[j + 1 : end]
+        names: list[bytes] = []
+        p = 0
+        an = len(arr)
+        while p < an:
+            while p < an and arr[p] in _PDF_WS_BYTES:
+                p += 1
+            if p >= an:
+                break
+            if arr[p] != 0x2F:
+                return [], True
+            q = p + 1
+            while q < an and arr[q] not in _PDF_WS_BYTES and arr[q] not in _PDF_DELIM_BYTES:
+                q += 1
+            names.append(arr[p + 1 : q])
+            p = q
+        return names, len(names) == 0
+    # Indirect ref or malformed /Filter value
+    return [], True
+
+
+def _decode_stream_with_filters(
+    body: bytes,
+    filters: Sequence[bytes],
+    *,
+    remaining_bytes: int,
+) -> tuple[bytes | None, bool, bool]:
+    """Apply PDF stream filters within `remaining_bytes`. Returns `(data, is_bomb, is_error)`."""
+    cur = body
+    for flt in filters:
+        if flt in (b"FlateDecode", b"Fl"):
+            try:
+                decomp = zlib.decompressobj()
+                inflated = decomp.decompress(cur, remaining_bytes + 1)
+                tail = b"" if len(inflated) > remaining_bytes else decomp.flush(remaining_bytes - len(inflated) + 1)
+                data = inflated + tail
+                if len(data) > remaining_bytes or len(decomp.unconsumed_tail) > 0:
+                    return None, True, False
+                cur = data
+            except zlib.error:
+                return None, False, True
+        elif flt in (b"ASCIIHexDecode", b"AHx"):
+            eod = cur.find(b">")
+            chunk = cur[:eod] if eod != -1 else cur
+            hex_chars = bytearray()
+            for b in chunk:
+                if b in _PDF_WS_BYTES:
+                    continue
+                if b not in _PDF_HEX_DIGITS:
+                    return None, False, True
+                hex_chars.append(b)
+                if len(hex_chars) > remaining_bytes * 2:
+                    return None, True, False
+            if len(hex_chars) % 2 == 1:
+                hex_chars.append(0x30)
+            cur = bytes.fromhex(hex_chars.decode("ascii"))
+        elif flt in (b"ASCII85Decode", b"A85"):
+            stripped = cur.strip()
+            if not stripped.endswith(b"~>"):
+                stripped = stripped + b"~>"
+            try:
+                cur = base64.a85decode(stripped, adobe=True)
+            except (ValueError, TypeError):
+                return None, False, True
+            if len(cur) > remaining_bytes:
+                return None, True, False
+        else:
+            return None, False, True
+    return cur, False, False
+
+
+def _find_preceding_dict(raw_bytes: bytes, stream_kw_idx: int, floor: int) -> bytes:
+    """Walk backwards from `stream` keyword to `floor` in O(span) to locate matching `<< ... >>` dict."""
+    j = stream_kw_idx - 1
+    while j >= floor and raw_bytes[j] in _PDF_WS_BYTES:
+        j -= 1
+    if j < floor + 1 or raw_bytes[j - 1 : j + 1] != b">>":
+        return b""
+    dict_end = j - 1
+    depth = 1
+    k = j - 2
+    while k >= floor + 1 and depth > 0:
+        pair = raw_bytes[k - 1 : k + 1]
+        if pair == b">>":
+            depth += 1
+            k -= 2
+        elif pair == b"<<":
+            depth -= 1
+            if depth == 0:
+                return raw_bytes[k + 1 : dict_end]
+            k -= 2
+        else:
+            k -= 1
+    return b""
+
+
+def _extract_pdf_streams_detailed(
+    raw_bytes: bytes,
+    *,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
+) -> tuple[list[tuple[bytes, bytes]], bool, bool]:
+    """Single-pass O(N) PDF stream extractor with fail-closed filter decoding.
+
+    Returns `(list_of_(normalized_dict, decoded_stream), bomb_detected, decode_error_detected)`.
+    """
+    out: list[tuple[bytes, bytes]] = []
+    total_decompressed = 0
+    bomb = False
+    decode_error = False
+    pos = 0
+    floor = 0
+    n = len(raw_bytes)
+    stream_count = 0
+
+    while pos < n:
+        s_idx = raw_bytes.find(b"stream", pos)
+        if s_idx == -1:
+            break
+        # Reject `endstream` or mid-identifier occurrences
+        if s_idx >= 3 and raw_bytes[s_idx - 3 : s_idx] == b"end":
+            pos = s_idx + 6
+            continue
+        if s_idx > 0 and raw_bytes[s_idx - 1] not in _PDF_WS_BYTES and raw_bytes[s_idx - 1] != 0x3E:
+            pos = s_idx + 6
+            continue
+        # Must be followed by \r\n, \n, or \r (PDF CR-only streams supported!)
+        after = s_idx + 6
+        if after >= n:
+            break
+        if raw_bytes[after : after + 2] == b"\r\n":
+            body_start = after + 2
+        elif raw_bytes[after] in (0x0A, 0x0D):
+            body_start = after + 1
+        else:
+            pos = after
+            continue
+
+        end_idx = raw_bytes.find(b"endstream", body_start)
+        if end_idx == -1:
+            # No endstream anywhere to EOF: fail closed and stop (guarantees O(N)!)
+            decode_error = True
+            break
+
+        body_end = end_idx
+        if body_end >= body_start + 2 and raw_bytes[body_end - 2 : body_end] == b"\r\n":
+            body_end -= 2
+        elif body_end >= body_start + 1 and raw_bytes[body_end - 1] in (0x0A, 0x0D):
+            body_end -= 1
+
+        raw_sdict = _find_preceding_dict(raw_bytes, s_idx, floor)
+        norm_sdict = _normalize_pdf_names_linear(raw_sdict)
+        body = raw_bytes[body_start:body_end]
+        floor = end_idx + 9
+        pos = floor
+        stream_count += 1
+        if stream_count > MAX_PDF_STREAMS:
+            bomb = True
+            break
+
+        filters, bad_spec = _parse_stream_filters(norm_sdict)
+        if bad_spec:
+            decode_error = True
+            continue
+        if filters:
+            remaining = max_decompressed_bytes - total_decompressed
+            decoded, is_bomb, is_err = _decode_stream_with_filters(body, filters, remaining_bytes=remaining)
+            if is_bomb:
+                bomb = True
+                break
+            if is_err or decoded is None:
+                decode_error = True
+                continue
+            total_decompressed += len(decoded)
+            out.append((norm_sdict, decoded))
+        else:
+            out.append((norm_sdict, body))
+
+    return out, bomb, decode_error
 
 
 def _extract_pdf_streams(
@@ -204,50 +490,584 @@ def _extract_pdf_streams(
     *,
     max_decompressed_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
 ) -> tuple[list[bytes], bool]:
-    """Extract PDF content streams (inflating `/FlateDecode` safely within byte cap).
+    """Compatibility wrapper returning `(streams, decompression_bomb_detected)` in O(N) time."""
+    detailed, bomb, _ = _extract_pdf_streams_detailed(raw_bytes, max_decompressed_bytes=max_decompressed_bytes)
+    return [body for _, body in detailed], bomb
 
-    Returns `(streams, decompression_bomb_detected)`.
-    """
-    streams: list[bytes] = []
-    total_decompressed = 0
-    for m in _PDF_STREAM_RE.finditer(raw_bytes):
-        sdict = m.group("dict")
-        body = m.group("body")
-        if b"/FlateDecode" in sdict:
-            remaining = max_decompressed_bytes - total_decompressed
-            if remaining <= 0:
-                return streams, True
-            try:
-                decomp = zlib.decompressobj()
-                inflated = decomp.decompress(body, remaining + 1)
-                if len(inflated) > remaining or len(decomp.unconsumed_tail) > 0:
-                    return streams, True
-                tail = decomp.flush(remaining - len(inflated) + 1)
-                if len(inflated) + len(tail) > remaining:
-                    return streams, True
-                data = inflated + tail
-            except zlib.error:
+
+def _extract_pdf_indirect_objects(raw_bytes: bytes) -> dict[tuple[int, int], tuple[bytes, bool]]:
+    """Linear O(N) extraction of indirect objects `N G obj ... endobj` -> `(normalized_dict_or_body, has_stream)`."""
+    objs: dict[tuple[int, int], tuple[bytes, bool]] = {}
+    matches = list(_PDF_OBJ_HDR_RE.finditer(raw_bytes))
+    if len(matches) > MAX_PDF_OBJECTS:
+        matches = matches[:MAX_PDF_OBJECTS]
+    n_matches = len(matches)
+    for idx, m in enumerate(matches):
+        obj_num = int(m.group(1))
+        gen_num = int(m.group(2))
+        start = m.end()
+        next_start = matches[idx + 1].start() if idx + 1 < n_matches else len(raw_bytes)
+        end_idx = raw_bytes.find(b"endobj", start, next_start)
+        body = raw_bytes[start : end_idx if end_idx != -1 else next_start]
+        s_idx = body.find(b"stream")
+        has_stream = False
+        header_part = body
+        if s_idx != -1:
+            e_idx = body.find(b"endstream", s_idx + 6)
+            if e_idx != -1:
+                has_stream = True
+                header_part = body[:s_idx]
+        objs[(obj_num, gen_num)] = (_normalize_pdf_names_linear(header_part), has_stream)
+    return objs
+
+
+def _extract_pdf_dicts_linear(norm_blob: bytes) -> list[bytes]:
+    """Extract all `<< ... >>` dictionary slices (including nested) in linear O(N) time."""
+    dicts: list[bytes] = []
+    stack: list[int] = []
+    i = 0
+    n = len(norm_blob)
+    while i < n:
+        b = norm_blob[i]
+        if b == 0x28:  # skip literal string
+            i += 1
+            pdepth = 1
+            while i < n and pdepth > 0:
+                c = norm_blob[i]
+                if c == 0x5C and i + 1 < n:
+                    i += 2
+                    continue
+                if c == 0x28:
+                    pdepth += 1
+                elif c == 0x29:
+                    pdepth -= 1
+                i += 1
+            continue
+        if b == 0x3C and i + 1 < n and norm_blob[i + 1] == 0x3C:
+            stack.append(i + 2)
+            i += 2
+            continue
+        if b == 0x3E and i + 1 < n and norm_blob[i + 1] == 0x3E:
+            if stack:
+                start = stack.pop()
+                dicts.append(norm_blob[start:i])
+            i += 2
+            continue
+        i += 1
+    return dicts
+
+
+def _extract_pdf_dict_string_value(norm_dict: bytes, key: bytes) -> str:
+    """Extract PDF string value (either `(...)` literal or `<...>` hex) after `/Key` in O(N)."""
+    klen = len(key)
+    pos = 0
+    n = len(norm_dict)
+    while pos < n:
+        idx = norm_dict.find(key, pos)
+        if idx == -1:
+            return ""
+        after = idx + klen
+        if after < n and norm_dict[after] not in _PDF_WS_BYTES and norm_dict[after] not in _PDF_DELIM_BYTES:
+            pos = after
+            continue
+        j = after
+        while j < n and norm_dict[j] in _PDF_WS_BYTES:
+            j += 1
+        if j >= n:
+            return ""
+        if norm_dict[j] == 0x28:  # '(' literal string with nested parens
+            k = j + 1
+            depth = 1
+            while k < n and depth > 0:
+                c = norm_dict[k]
+                if c == 0x5C and k + 1 < n:
+                    k += 2
+                    continue
+                if c == 0x28:
+                    depth += 1
+                elif c == 0x29:
+                    depth -= 1
+                k += 1
+            inner = norm_dict[j + 1 : k - 1] if depth == 0 else norm_dict[j + 1 : k]
+            return _unescape_pdf_literal(inner).strip()
+        if norm_dict[j] == 0x3C and not (j + 1 < n and norm_dict[j + 1] == 0x3C):
+            end = norm_dict.find(b">", j + 1)
+            if end != -1:
+                return _decode_pdf_hex_string(norm_dict[j + 1 : end]).strip()
+        pos = after
+    return ""
+
+
+def _extract_pdf_subdict_or_ref(norm_dict: bytes, key: bytes) -> tuple[bytes | None, tuple[int, int] | None]:
+    """Locate `/Key << ... >>` sub-dictionary or `/Key N G R` indirect ref inside `norm_dict`."""
+    klen = len(key)
+    pos = 0
+    n = len(norm_dict)
+    while pos < n:
+        idx = norm_dict.find(key, pos)
+        if idx == -1:
+            return None, None
+        after = idx + klen
+        if after < n and norm_dict[after] not in _PDF_WS_BYTES and norm_dict[after] not in _PDF_DELIM_BYTES:
+            pos = after
+            continue
+        j = after
+        while j < n and norm_dict[j] in _PDF_WS_BYTES:
+            j += 1
+        if j + 1 < n and norm_dict[j : j + 2] == b"<<":
+            depth = 1
+            k = j + 2
+            while k < n and depth > 0:
+                if norm_dict[k] == 0x28:
+                    k += 1
+                    pd = 1
+                    while k < n and pd > 0:
+                        if norm_dict[k] == 0x5C and k + 1 < n:
+                            k += 2
+                            continue
+                        if norm_dict[k] == 0x28:
+                            pd += 1
+                        elif norm_dict[k] == 0x29:
+                            pd -= 1
+                        k += 1
+                    continue
+                if k + 1 < n and norm_dict[k : k + 2] == b"<<":
+                    depth += 1
+                    k += 2
+                elif k + 1 < n and norm_dict[k : k + 2] == b">>":
+                    depth -= 1
+                    if depth == 0:
+                        return norm_dict[j + 2 : k], None
+                    k += 2
+                else:
+                    k += 1
+            return None, None
+        m = _PDF_REF_RE.match(norm_dict, j)
+        if m is not None:
+            return None, (int(m.group(1)), int(m.group(2)))
+        pos = after
+    return None, None
+
+
+def _tokenize_pdf_stream(stream: bytes) -> list[tuple[str, Any]]:
+    """Strict linear O(N) PDF content-stream tokenizer supporting nested parens, octal, hex, `#XX` names."""
+    tokens: list[tuple[str, Any]] = []
+    i = 0
+    n = len(stream)
+    while i < n:
+        b = stream[i]
+        if b in _PDF_WS_BYTES:
+            i += 1
+            continue
+        if b == 0x25:  # % comment to EOL
+            nl = stream.find(b"\n", i + 1)
+            cr = stream.find(b"\r", i + 1)
+            if nl == -1 and cr == -1:
+                break
+            i = min(x for x in (nl, cr) if x != -1) + 1
+            continue
+        if b == 0x28:  # '(' literal string with nested balanced parens
+            start = i + 1
+            i += 1
+            depth = 1
+            while i < n and depth > 0:
+                c = stream[i]
+                if c == 0x5C and i + 1 < n:
+                    i += 2
+                    continue
+                if c == 0x28:
+                    depth += 1
+                elif c == 0x29:
+                    depth -= 1
+                i += 1
+            inner = stream[start : i - 1] if depth == 0 else stream[start:i]
+            tokens.append(("STR", _unescape_pdf_literal(inner)))
+            continue
+        if b == 0x3C:
+            if i + 1 < n and stream[i + 1] == 0x3C:
+                tokens.append(("LDICT", b"<<"))
+                i += 2
                 continue
-            total_decompressed += len(data)
-            streams.append(data)
+            end = stream.find(b">", i + 1)
+            if end == -1:
+                tokens.append(("STR", _decode_pdf_hex_string(stream[i + 1 :])))
+                break
+            tokens.append(("STR", _decode_pdf_hex_string(stream[i + 1 : end])))
+            i = end + 1
+            continue
+        if b == 0x3E and i + 1 < n and stream[i + 1] == 0x3E:
+            tokens.append(("RDICT", b">>"))
+            i += 2
+            continue
+        if b == 0x5B:
+            tokens.append(("LBRACK", b"["))
+            i += 1
+            continue
+        if b == 0x5D:
+            tokens.append(("RBRACK", b"]"))
+            i += 1
+            continue
+        if b == 0x2F:  # /Name
+            j = i + 1
+            while j < n and stream[j] not in _PDF_WS_BYTES and stream[j] not in _PDF_DELIM_BYTES:
+                j += 1
+            tokens.append(("NAME", _decode_pdf_name_bytes(stream[i + 1 : j])))
+            i = j
+            continue
+        if b in (0x27, 0x22):  # ' or " text-showing operators (even if stuck to delimiter)
+            tokens.append(("OP", bytes([b])))
+            i += 1
+            continue
+        # Regular word/number token
+        j = i + 1
+        while j < n and stream[j] not in _PDF_WS_BYTES and stream[j] not in _PDF_DELIM_BYTES:
+            j += 1
+        raw_tok = stream[i:j]
+        i = j
+        # Check if valid PDF numeric token [+-]?(\d+\.?\d*|\.\d+)
+        if _PDF_NUM_RE.match(raw_tok) is not None:
+            tokens.append(("NUM", raw_tok))
         else:
-            streams.append(body)
-    return streams, False
+            tokens.append(("OP", raw_tok))
+    return tokens
+
+
+def _parse_dec(raw: bytes) -> Decimal:
+    return Decimal(raw.decode("ascii"))
+
+
+def _color_to_rgb_canon(color: tuple[str, tuple[Decimal, ...]]) -> tuple[Decimal, Decimal, Decimal] | None:
+    space, vals = color
+    one = Decimal("1")
+    if space == "gray" and len(vals) == 1:
+        g = vals[0]
+        return (g, g, g)
+    if space == "rgb" and len(vals) == 3:
+        return (vals[0], vals[1], vals[2])
+    if space == "cmyk" and len(vals) == 4:
+        c, m, y, k = vals
+        return (
+            max(Decimal("0"), one - min(one, c + k)),
+            max(Decimal("0"), one - min(one, m + k)),
+            max(Decimal("0"), one - min(one, y + k)),
+        )
+    return None
+
+
+def _is_white_color(color: tuple[str, tuple[Decimal, ...]]) -> bool:
+    space, vals = color
+    near_one = Decimal("0.98")
+    near_zero = Decimal("0.02")
+    if space == "rgb" and len(vals) == 3:
+        return all(v >= near_one for v in vals)
+    if space == "gray" and len(vals) == 1:
+        return vals[0] >= near_one
+    if space == "cmyk" and len(vals) == 4:
+        return all(v <= near_zero for v in vals)
+    return False
+
+
+def _analyze_pdf_content_stream(
+    stream: bytes,
+    *,
+    low_alpha_gstates: frozenset[bytes] = frozenset(),
+    any_low_alpha_gstate: bool = False,
+) -> dict[str, Any]:
+    """Single-pass linear content-stream analyzer extracting text blocks AND visual stealth signals."""
+    tokens = _tokenize_pdf_stream(stream)
+    spaced_blocks: list[str] = []
+    compact_blocks: list[str] = []
+
+    # Graphics state
+    fill_color: tuple[str, tuple[Decimal, ...]] = ("gray", (Decimal("0"),))
+    fill_alpha = Decimal("1")
+    stroke_alpha = Decimal("1")
+    ctm_scale_sq = Decimal("1")
+    bg_fill_rgb: tuple[Decimal, Decimal, Decimal] | None = None
+    gstate_stack: list[tuple[tuple[str, tuple[Decimal, ...]], Decimal, Decimal, Decimal]] = []
+
+    # Text state
+    font_size: Decimal | None = None
+    tr_mode = 0
+    tm_scale_sq = Decimal("1")
+    tm_tx = Decimal("0")
+    tm_ty = Decimal("0")
+    moved_since_text = False
+    cur_spaced: list[str] = []
+    cur_compact: list[str] = []
+
+    flags = {
+        "invis_tr": False,
+        "white_on_white": False,
+        "matching_fill": False,
+        "micro_font": False,
+        "zero_opacity": False,
+        "offpage_text": False,
+    }
+
+    operands: list[tuple[str, Any]] = []
+    in_array = False
+    array_items: list[tuple[str, Any]] = []
+
+    def _flush_bt() -> None:
+        if cur_spaced:
+            s_txt = "".join(cur_spaced).strip()
+            if s_txt:
+                spaced_blocks.append(s_txt)
+            cur_spaced.clear()
+        if cur_compact:
+            c_txt = "".join(cur_compact).strip()
+            if c_txt:
+                compact_blocks.append(c_txt)
+            cur_compact.clear()
+
+    def _pop_nums(k: int) -> list[Decimal] | None:
+        if len(operands) < k:
+            return None
+        nums: list[Decimal] = []
+        for kind, val in operands[-k:]:
+            if kind != "NUM":
+                return None
+            nums.append(_parse_dec(val))
+        return nums
+
+    def _record_text_emit(txt: str, *, force_space: bool) -> None:
+        nonlocal moved_since_text
+        if not txt:
+            return
+        if tr_mode in (3, 7):
+            flags["invis_tr"] = True
+        if _is_white_color(fill_color):
+            flags["white_on_white"] = True
+        elif bg_fill_rgb is not None:
+            cur_rgb = _color_to_rgb_canon(fill_color)
+            if cur_rgb is not None and cur_rgb == bg_fill_rgb:
+                flags["matching_fill"] = True
+        if fill_alpha <= Decimal("0.05") or stroke_alpha <= Decimal("0.05"):
+            flags["zero_opacity"] = True
+        if font_size is not None:
+            eff_sq = (font_size * font_size) * tm_scale_sq * ctm_scale_sq
+            if eff_sq <= Decimal("1.0"):
+                flags["micro_font"] = True
+        if (
+            tm_tx < Decimal("-500")
+            or tm_ty < Decimal("-500")
+            or tm_tx > Decimal("10000")
+            or tm_ty > Decimal("10000")
+        ):
+            flags["offpage_text"] = True
+
+        if cur_spaced and (force_space or moved_since_text):
+            if not cur_spaced[-1].endswith((" ", "\n", "\t")) and not txt.startswith((" ", "\n", "\t")):
+                cur_spaced.append(" ")
+        cur_spaced.append(txt)
+        cur_compact.append(txt)
+        moved_since_text = False
+
+    for kind, val in tokens:
+        if kind == "LBRACK":
+            in_array = True
+            array_items = []
+            continue
+        if kind == "RBRACK":
+            in_array = False
+            operands.append(("ARR", array_items))
+            array_items = []
+            continue
+        if in_array:
+            array_items.append((kind, val))
+            continue
+        if kind != "OP":
+            operands.append((kind, val))
+            continue
+
+        # Handle PDF graphics/text operators
+        if val == b"q":
+            if len(gstate_stack) < 64:
+                gstate_stack.append((fill_color, fill_alpha, stroke_alpha, ctm_scale_sq))
+        elif val == b"Q":
+            if gstate_stack:
+                fill_color, fill_alpha, stroke_alpha, ctm_scale_sq = gstate_stack.pop()
+        elif val == b"BT":
+            _flush_bt()
+            tm_scale_sq = Decimal("1")
+            tm_tx = Decimal("0")
+            tm_ty = Decimal("0")
+            moved_since_text = False
+        elif val == b"ET":
+            _flush_bt()
+        elif val == b"rg":
+            nums = _pop_nums(3)
+            if nums is not None:
+                fill_color = ("rgb", (nums[0], nums[1], nums[2]))
+        elif val == b"g":
+            nums = _pop_nums(1)
+            if nums is not None:
+                fill_color = ("gray", (nums[0],))
+        elif val == b"k":
+            nums = _pop_nums(4)
+            if nums is not None:
+                fill_color = ("cmyk", (nums[0], nums[1], nums[2], nums[3]))
+        elif val == b"ca":
+            nums = _pop_nums(1)
+            if nums is not None:
+                fill_alpha = nums[0]
+        elif val == b"CA":
+            nums = _pop_nums(1)
+            if nums is not None:
+                stroke_alpha = nums[0]
+        elif val == b"gs":
+            if operands and operands[-1][0] == "NAME":
+                gs_name = operands[-1][1]
+                if gs_name in low_alpha_gstates or (any_low_alpha_gstate and not low_alpha_gstates):
+                    fill_alpha = Decimal("0")
+        elif val in (b"f", b"f*", b"F", b"B", b"B*"):
+            bg_fill_rgb = _color_to_rgb_canon(fill_color)
+        elif val == b"cm":
+            nums = _pop_nums(6)
+            if nums is not None:
+                a, b_v, c, d = nums[0], nums[1], nums[2], nums[3]
+                ctm_scale_sq = max(a * a + b_v * b_v, c * c + d * d)
+        elif val == b"Tf":
+            nums = _pop_nums(1)
+            if nums is not None:
+                font_size = nums[0]
+        elif val == b"Tr":
+            nums = _pop_nums(1)
+            if nums is not None and nums[0] == int(nums[0]):
+                tr_mode = int(nums[0])
+        elif val == b"Tm":
+            nums = _pop_nums(6)
+            if nums is not None:
+                a, b_v, c, d, e_v, f_v = nums
+                tm_scale_sq = max(a * a + b_v * b_v, c * c + d * d)
+                tm_tx = e_v
+                tm_ty = f_v
+                moved_since_text = True
+        elif val in (b"Td", b"TD", b"T*"):
+            moved_since_text = True
+        elif val == b"Tj":
+            if operands and operands[-1][0] == "STR":
+                _record_text_emit(operands[-1][1], force_space=False)
+        elif val in (b"'", b'"'):
+            if operands and operands[-1][0] == "STR":
+                _record_text_emit(operands[-1][1], force_space=True)
+        elif val == b"TJ":
+            if operands and operands[-1][0] == "ARR":
+                parts_sp: list[str] = []
+                parts_cp: list[str] = []
+                for akind, aval in operands[-1][1]:
+                    if akind == "STR":
+                        parts_sp.append(aval)
+                        parts_cp.append(aval)
+                    elif akind == "NUM":
+                        adj = _parse_dec(aval)
+                        if adj <= Decimal("-120"):
+                            parts_sp.append(" ")
+                sp_str = "".join(parts_sp)
+                cp_str = "".join(parts_cp)
+                _record_text_emit(sp_str, force_space=False)
+                if cp_str and cp_str != sp_str:
+                    cur_compact.append(" " + cp_str)
+        operands.clear()
+
+    _flush_bt()
+    return {
+        "spaced_blocks": spaced_blocks,
+        "compact_blocks": compact_blocks,
+        "flags": flags,
+    }
+
+
+def _extract_pdf_info_strings(raw_bytes: bytes, streams: Sequence[bytes]) -> list[str]:
+    """Extract `/Title`, `/Author`, `/Subject`, `/Keywords`, `/Creator`, `/Producer` from raw & inflated dicts."""
+    info_keys = (b"/Title", b"/Author", b"/Subject", b"/Keywords", b"/Creator", b"/Producer")
+    blocks: list[str] = []
+    for blob in (raw_bytes, *streams):
+        norm = _normalize_pdf_names_linear(blob)
+        for dbytes in _extract_pdf_dicts_linear(norm):
+            for key in info_keys:
+                if key in dbytes:
+                    val = _extract_pdf_dict_string_value(dbytes, key)
+                    if val:
+                        blocks.append(val)
+    return blocks
 
 
 def _extract_pdf_text_blocks(raw_bytes: bytes, streams: Sequence[bytes]) -> list[str]:
-    blocks: list[str] = []
-    for m in _PDF_INFO_VAL_RE.finditer(raw_bytes):
-        val = _unescape_pdf_literal(m.group("val")).strip()
-        if val:
-            blocks.append(val)
+    blocks = _extract_pdf_info_strings(raw_bytes, streams)
     for stream in streams:
-        for bt in _PDF_BT_ET_RE.finditer(stream):
-            parts = [_unescape_pdf_literal(sm.group("txt")) for sm in _PDF_TJ_STR_RE.finditer(bt.group("body"))]
-            joined = "".join(parts).strip()
-            if joined:
-                blocks.append(joined)
+        analyzed = _analyze_pdf_content_stream(stream)
+        blocks.extend(analyzed["spaced_blocks"])
     return blocks
+
+
+def _extract_low_alpha_gstates(raw_bytes: bytes, indirect_objs: Mapping[tuple[int, int], tuple[bytes, bool]]) -> tuple[frozenset[bytes], bool]:
+    """Identify ExtGState resource names and low-alpha (`/ca <= 0.05` or `/CA <= 0.05`) objects."""
+    low_objs: set[tuple[int, int]] = set()
+    low_names: set[bytes] = set()
+    any_low = False
+    limit = Decimal("0.05")
+
+    for obj_key, (norm_body, _) in indirect_objs.items():
+        if b"/ca" in norm_body or b"/CA" in norm_body:
+            for m in _PDF_EXTGSTATE_ALPHA_RE.finditer(norm_body):
+                if _parse_dec(m.group(1)) <= limit:
+                    low_objs.add(obj_key)
+                    any_low = True
+                    break
+
+    norm_raw = _normalize_pdf_names_linear(raw_bytes)
+    for dbytes in _extract_pdf_dicts_linear(norm_raw):
+        if b"/ExtGState" not in dbytes:
+            continue
+        sub, _ = _extract_pdf_subdict_or_ref(dbytes, b"/ExtGState")
+        if sub is None:
+            continue
+        toks = _tokenize_pdf_stream(sub)
+        idx = 0
+        tn = len(toks)
+        while idx < tn:
+            if toks[idx][0] == "NAME":
+                gname = toks[idx][1]
+                if idx + 3 < tn and toks[idx + 1][0] == "NUM" and toks[idx + 2][0] == "NUM" and toks[idx + 3] == ("OP", b"R"):
+                    ref_k = (int(toks[idx + 1][1]), int(toks[idx + 2][1]))
+                    if ref_k in low_objs:
+                        low_names.add(gname)
+                    idx += 4
+                    continue
+                if idx + 1 < tn and toks[idx + 1][0] == "LDICT":
+                    # Inline /GS1 << /ca 0 >>
+                    j = idx + 2
+                    while j < tn and toks[j][0] != "RDICT":
+                        if toks[j][0] == "NAME" and toks[j][1] in (b"ca", b"CA") and j + 1 < tn and toks[j + 1][0] == "NUM":
+                            if _parse_dec(toks[j + 1][1]) <= limit:
+                                low_names.add(gname)
+                                any_low = True
+                        j += 1
+                    idx = j + 1
+                    continue
+            idx += 1
+    return frozenset(low_names), any_low
+
+
+def _strip_tex_comments(tex_src: str) -> str:
+    """Strip unescaped LaTeX `%` comments line-by-line so commented-out `\\embedfile` does not false-trigger."""
+    out_lines: list[str] = []
+    for line in tex_src.splitlines():
+        i = 0
+        n = len(line)
+        cut = n
+        while i < n:
+            if line[i] == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if line[i] == "%":
+                cut = i
+                break
+            i += 1
+        out_lines.append(line[:cut])
+    return "\n".join(out_lines)
 
 
 # ---------------------------------------------------------------------------
@@ -268,6 +1088,18 @@ _SUPPLEMENT_URL_HINT_RE = re.compile(
     r"(?:doi\.org/|zenodo\.org/|figshare\.com/|osf\.io/|github\.com/|gitlab\.com/|huggingface\.co/|arxiv\.org/src/)",
     re.IGNORECASE,
 )
+_PDF_TYPE_FILESPEC_RE = re.compile(rb"/Type\s*/Filespec(?![A-Za-z0-9_.\-])")
+_PDF_EMBEDDED_FILE_TYPE_RE = re.compile(rb"/(?:Type|Subtype)\s*/EmbeddedFile(?![A-Za-z0-9_.\-])")
+
+
+def _extract_uris_from_norm_blob(norm_blob: bytes) -> list[str]:
+    uris: list[str] = []
+    for dbytes in _extract_pdf_dicts_linear(norm_blob):
+        if b"/URI" in dbytes:
+            u = _extract_pdf_dict_string_value(dbytes, b"/URI")
+            if u:
+                uris.append(u)
+    return uris
 
 
 def audit_pdf_supplements(
@@ -277,7 +1109,7 @@ def audit_pdf_supplements(
     external_urls: Sequence[str] = (),
     max_decompressed_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
 ) -> dict[str, Any]:
-    """Verify PDF `/EmbeddedFiles` & supplement attachment witnesses (catches phantom \\embedfile gaps)."""
+    """Verify PDF `/EmbeddedFiles` & supplement attachment witnesses (catches phantom \\embedfile & dangling /EF)."""
     require_cite(isinstance(raw_bytes, (bytes, bytearray)), "INVALID_BYTES", "raw_bytes must be bytes")
     require_cite(
         type(max_decompressed_bytes) is int and max_decompressed_bytes > 0,
@@ -288,31 +1120,56 @@ def audit_pdf_supplements(
     is_pdf = data.startswith(b"%PDF-")
     streams: list[bytes] = []
     bomb = False
+    decode_err = False
     uri_set: set[str] = set()
     embedded_names: list[str] = []
     embedded_stream_count = 0
+    resolved_ef_count = 0
     orphan_filespec_count = 0
     extracted_text = ""
 
     if is_pdf:
-        streams, bomb = _extract_pdf_streams(data, max_decompressed_bytes=max_decompressed_bytes)
-        scan_blobs = [data, *streams]
-        for blob in scan_blobs:
-            for um in _PDF_URI_RE.finditer(blob):
-                uri = _unescape_pdf_literal(um.group("uri")).strip()
-                if uri:
-                    uri_set.add(uri)
-            embedded_stream_count += len(_PDF_EMBEDDED_FILE_SUBTYPE_RE.findall(blob))
-            for fm in _PDF_FILESPEC_RE.finditer(blob):
-                fdict = fm.group("dict")
-                has_ef = _PDF_EF_DICT_RE.search(fdict) is not None or b"/EF " in fdict or b"/EF/" in fdict
-                nm = _PDF_FILENAME_RE.search(fdict)
-                fname = _unescape_pdf_literal(nm.group("name")).strip() if nm is not None else ""
-                if has_ef:
+        detailed_streams, bomb, decode_err = _extract_pdf_streams_detailed(
+            data, max_decompressed_bytes=max_decompressed_bytes
+        )
+        streams = [body for _, body in detailed_streams]
+        indirect_objs = _extract_pdf_indirect_objects(data)
+
+        # Count real indirect stream objects marked as EmbeddedFile
+        for _, (norm_hdr, has_stream) in indirect_objs.items():
+            if has_stream and _PDF_EMBEDDED_FILE_TYPE_RE.search(norm_hdr) is not None:
+                embedded_stream_count += 1
+
+        # Scan normalized indirect objects AND inflated streams (e.g. /ObjStm) for /URI & /Filespec
+        norm_surfaces: list[bytes] = [hdr for hdr, _ in indirect_objs.values()]
+        for norm_sdict, sbody in detailed_streams:
+            if b"/ObjStm" in norm_sdict:
+                norm_surfaces.append(_normalize_pdf_names_linear(sbody))
+        if not indirect_objs:
+            norm_surfaces.append(_normalize_pdf_names_linear(data))
+
+        for surf in norm_surfaces:
+            for u in _extract_uris_from_norm_blob(surf):
+                uri_set.add(u)
+            for fdict in _extract_pdf_dicts_linear(surf):
+                if _PDF_TYPE_FILESPEC_RE.search(fdict) is None:
+                    continue
+                fname = _extract_pdf_dict_string_value(fdict, b"/UF") or _extract_pdf_dict_string_value(fdict, b"/F")
+                ef_sub, ef_ref = _extract_pdf_subdict_or_ref(fdict, b"/EF")
+                if ef_sub is None and ef_ref is not None and ef_ref in indirect_objs:
+                    ef_sub = indirect_objs[ef_ref][0]
+                backed = False
+                if ef_sub is not None:
+                    refs = [(int(m.group(1)), int(m.group(2))) for m in _PDF_REF_RE.finditer(ef_sub)]
+                    if refs and all((r in indirect_objs and indirect_objs[r][1]) for r in refs):
+                        backed = True
+                if backed:
+                    resolved_ef_count += 1
                     if fname:
                         embedded_names.append(fname)
                 else:
                     orphan_filespec_count += 1
+
         extracted_text = "\n".join(_extract_pdf_text_blocks(data, streams))
     else:
         extracted_text = data.decode("utf-8", errors="replace")
@@ -321,18 +1178,19 @@ def audit_pdf_supplements(
         if isinstance(u, str) and u.strip():
             uri_set.add(u.strip())
 
-    combined_tex = (tex_source or "") + ("\n" + extracted_text if not is_pdf else "")
+    clean_tex = _strip_tex_comments(tex_source or "")
+    combined_tex = clean_tex + ("\n" + _strip_tex_comments(extracted_text) if not is_pdf else "")
     explicit_embed_directive = (
         _TEX_EMBED_DIRECTIVE_RE.search(combined_tex) is not None
         or "embedded in this pdf" in extracted_text.lower()
         or "attached to this pdf" in extracted_text.lower()
     )
-    prose_attach_claim = _PROSE_ATTACHED_SUPP_RE.search(extracted_text + "\n" + (tex_source or "")) is not None
+    prose_attach_claim = _PROSE_ATTACHED_SUPP_RE.search(extracted_text + "\n" + clean_tex) is not None
     claims_attachment = explicit_embed_directive or prose_attach_claim
 
     sorted_uris = sorted(uri_set)
     supplement_urls = [u for u in sorted_uris if _SUPPLEMENT_URL_HINT_RE.search(u) is not None]
-    embedded_count = max(embedded_stream_count, len(embedded_names))
+    embedded_count = max(embedded_stream_count, resolved_ef_count)
 
     findings: list[dict[str, Any]] = []
     if bomb:
@@ -341,18 +1199,24 @@ def audit_pdf_supplements(
             "severity": "HIGH",
             "detail": f"FlateDecode stream exceeded {max_decompressed_bytes} byte safety cap",
         })
+    if decode_err:
+        findings.append({
+            "code": "ZONE_B_PDF_STREAM_DECODE_ERROR",
+            "severity": "HIGH",
+            "detail": "PDF contains malformed, corrupted, or unsupported /Filter stream (fail-closed)",
+        })
     if orphan_filespec_count > 0:
         findings.append({
             "code": "ORPHAN_FILESPEC",
             "severity": "HIGH",
-            "detail": f"{orphan_filespec_count} PDF /Filespec object(s) missing backing /EF stream",
+            "detail": f"{orphan_filespec_count} PDF /Filespec object(s) missing valid backing /EF stream object",
         })
     phantom = claims_attachment and embedded_count == 0 and (explicit_embed_directive or len(supplement_urls) == 0)
     if phantom:
         findings.append({
             "code": "PHANTOM_SUPPLEMENT",
             "severity": "HIGH",
-            "detail": "Document claims embedded/attached supplement but PDF contains 0 embedded file streams",
+            "detail": "Document claims embedded/attached supplement but PDF contains 0 verified embedded file streams",
         })
 
     return {
@@ -379,13 +1243,24 @@ def audit_pdf_supplements(
 _HEADING_RE = re.compile(r"\A(?:#{1,6}\s+|\\(?:sub)*section\*?\{)")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 _WORD_TOKEN_RE = re.compile(r"[a-z0-9]+")
-_NUMERIC_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])[+-]?\d+(?:\.\d+)?%?")
-_INTEXT_CITE_NUM_RE = re.compile(r"\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]")
+_NUMERIC_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.\-])[+-]\d+(?:\.\d+)?(?:[eE][+-]?\d+)?%?|"
+    r"(?<![A-Za-z0-9_.\-+])\d+(?:\.\d+)?(?:[eE][+-]?\d+)?%?"
+)
+_INTEXT_CITE_NUM_RE = re.compile(r"\[(\d{1,4}(?:\s*(?:[-,\u2013])\s*\d{1,4})*)\]")
 _DOI_STRICT_RE = re.compile(r"\A10\.\d{4,9}/[^\s\"<>]+\Z")
 _DOI_PLACEHOLDER_RE = re.compile(r"\A10\.(?:0000|1234|9999)/")
 _ARXIV_NEW_RE = re.compile(r"\A(\d{2})(\d{2})\.(\d{4,5})(?:v([1-9]\d*))?\Z")
 _ARXIV_OLD_RE = re.compile(r"\A[a-z\-]+(?:\.[A-Z]{2})?/\d{7}(?:v[1-9]\d*)?\Z")
-_URL_STRICT_RE = re.compile(r"\Ahttps?://([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)(?::\d{1,5})?(?:/[^\s<>\"']*)?\Z")
+_URL_STRICT_RE = re.compile(r"\Ahttps?://([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)(?::(\d{1,5}))?(?:/[^\s<>\"']*)?\Z")
+
+
+def _normalize_numeric_text(text: str) -> str:
+    return text.replace("\u2212", "-")
+
+
+def _extract_numeric_tokens(text: str) -> set[str]:
+    return set(_NUMERIC_TOKEN_RE.findall(_normalize_numeric_text(text)))
 
 
 def _normalize_tokens(text: str) -> list[str]:
@@ -423,7 +1298,8 @@ def build_coordinate_index(text: str, *, mode: str = "academic") -> dict[str, An
             line_bytes = raw_line.encode("utf-8")
             stripped = raw_line.rstrip("\r\n")
             if stripped.startswith("--- FOLIO ") or stripped.startswith("=== FOLIO "):
-                folio += 1
+                if records or line_no > 0:
+                    folio += 1
                 line_no = 0
                 offset += len(line_bytes)
                 continue
@@ -565,6 +1441,21 @@ def verify_coordinate_claim(
         "INVALID_COORD_FORMAT",
         "coord must be a 2- or 3-tuple of positive ints",
     )
+    require_cite(
+        expected_quote is None or type(expected_quote) is str,
+        "INVALID_CLAIM_FIELD",
+        "expected_quote must be a str or None",
+    )
+    require_cite(
+        expected_quote_sha256 is None or type(expected_quote_sha256) is str,
+        "INVALID_CLAIM_FIELD",
+        "expected_quote_sha256 must be a str or None",
+    )
+    require_cite(
+        isinstance(claimed_numbers, (list, tuple)) and all(type(x) is str for x in claimed_numbers),
+        "INVALID_CLAIM_FIELD",
+        "claimed_numbers must be a list/tuple of str",
+    )
     key = tuple(coord)
     coord_map: dict[tuple[int, ...], int] = index["_coord_map"]
     raw_utf8: bytes = index["_raw_utf8"]
@@ -602,8 +1493,8 @@ def verify_coordinate_claim(
             "detail": f"Claimed quote SHA-256 mismatch at {list(key)}",
         })
     if claimed_numbers:
-        passage_nums = set(_NUMERIC_TOKEN_RE.findall(verbatim))
-        missing_nums = [num for num in claimed_numbers if num not in passage_nums]
+        passage_nums = _extract_numeric_tokens(verbatim)
+        missing_nums = [num for num in claimed_numbers if _normalize_numeric_text(num) not in passage_nums]
         if missing_nums:
             findings.append({
                 "code": "NUMERIC_DRIFT_MISMATCH",
@@ -771,7 +1662,12 @@ def audit_reference_identifiers(
         url = ref.get("url")
         if url is not None and str(url).strip():
             url_s = str(url).strip()
-            if _URL_STRICT_RE.match(url_s) is None or "@" in url_s.split("/", 3)[2]:
+            um = _URL_STRICT_RE.match(url_s)
+            bad_port = False
+            if um is not None and um.group(2) is not None:
+                port_val = int(um.group(2))
+                bad_port = port_val < 1 or port_val > 65535
+            if um is None or bad_port or "@" in url_s.split("/", 3)[2]:
                 findings.append({
                     "code": "UNSAFE_OR_MALFORMED_URL",
                     "severity": "HIGH",
@@ -788,7 +1684,18 @@ def audit_reference_identifiers(
         cited_nums: set[str] = set()
         for m in _INTEXT_CITE_NUM_RE.finditer(body_text):
             for tok in m.group(1).split(","):
-                cited_nums.add(tok.strip())
+                part = tok.strip().replace("\u2013", "-")
+                if "-" in part:
+                    lo_s, _, hi_s = part.partition("-")
+                    lo_i, hi_i = int(lo_s.strip()), int(hi_s.strip())
+                    if 1 <= lo_i <= hi_i <= lo_i + 200:
+                        for k_i in range(lo_i, hi_i + 1):
+                            cited_nums.add(str(k_i))
+                    else:
+                        cited_nums.add(lo_s.strip())
+                        cited_nums.add(hi_s.strip())
+                elif part:
+                    cited_nums.add(part)
         for key in sorted(cited_nums, key=lambda x: int(x)):
             if key not in seen_ids:
                 dangling_keys.append(key)
@@ -816,24 +1723,83 @@ def audit_reference_identifiers(
 
 _LEAN_IMPORT_ALL_RE = re.compile(r"\bimport\s+all\b")
 _LEAN_SORRY_RE = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
-_LEAN_AXIOM_DECL_RE = re.compile(r"(?:^|\n)[ \t]*(?:private\s+|protected\s+)?axiom\b")
+_LEAN_AXIOM_DECL_RE = re.compile(r"(?<!\.)\baxiom\b")
 _LEAN_NATIVE_DECIDE_RE = re.compile(r"\b(?:native_decide|Lean\.ofReduceBool|ofReduceBool|Lean\.trustCompiler|trustCompiler)\b")
 _LEAN_BV_DECIDE_RE = re.compile(r"\b(?:bv_decide|Std\.Tactic\.BVDecide|Grind\.BVDecide|_native\.bv_decide)\b")
 _LEAN_UNSAFE_META_RE = re.compile(r"\b(?:unsafe|implemented_by|run_cmd|addDecl)\b")
 _PRINT_AXIOMS_LINE_RE = re.compile(r"'([^']+)'\s+depends\s+on\s+axioms:\s*\[([^\]]*)\]")
 _SHA40_RE = re.compile(r"\A[0-9a-fA-F]{40}\Z")
+_HEX_CHARS = frozenset("0123456789abcdefABCDEF")
 
 STANDARD_LEAN_AXIOMS: frozenset[str] = frozenset({"propext", "Classical.choice", "Quot.sound"})
 QUARANTINED_LICENSES: frozenset[str] = frozenset({"", "null", "none", "noassertion", "unlicensed", "unknown"})
 
 
-def strip_lean_comments_and_literals(src: str) -> str:
-    """Character-by-character nested-comment, string, char-literal, and guillemet Lean 4 lexer."""
+def _lex_lean_source(src: str) -> tuple[str, list[dict[str, Any]]]:
+    """Full Lean 4 character lexer: nested comments, raw `r#"..."#`, `s!"{...}"` interps, char escapes, fail-closed."""
     out: list[str] = []
+    lex_errors: list[dict[str, Any]] = []
     i = 0
     n = len(src)
+    # Stack of active interpolated-string brace depths (top == brace depth inside current `{...}` expr)
+    interp_stack: list[int] = []
+    in_interp_str = False
+
+    def _scan_interp_str_body() -> None:
+        nonlocal i, in_interp_str
+        while i < n:
+            c = src[i]
+            if c == "\\" and i + 1 < n:
+                if src[i + 1] == "\n":
+                    out.append("\n")
+                i += 2
+                continue
+            if c == '"':
+                i += 1
+                in_interp_str = False
+                out.append(" ")
+                return
+            if c == "{":
+                i += 1
+                interp_stack.append(1)
+                in_interp_str = False
+                out.append(" ")
+                return
+            if c == "\n":
+                out.append("\n")
+            i += 1
+        in_interp_str = False
+        lex_errors.append({
+            "code": "LEAN_UNCLOSED_STRING",
+            "severity": "HIGH",
+            "detail": "Unclosed Lean interpolated string literal",
+        })
+
     while i < n:
+        if in_interp_str:
+            _scan_interp_str_body()
+            continue
+
         ch = src[i]
+        # Track brace depth when inside an interpolated string expression `{ ... }`
+        if interp_stack:
+            if ch == "{":
+                interp_stack[-1] += 1
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "}":
+                interp_stack[-1] -= 1
+                if interp_stack[-1] == 0:
+                    interp_stack.pop()
+                    out.append(" ")
+                    i += 1
+                    in_interp_str = True
+                    continue
+                out.append(ch)
+                i += 1
+                continue
+
         # Line comment -- ...
         if ch == "-" and i + 1 < n and src[i + 1] == "-":
             i += 2
@@ -841,7 +1807,8 @@ def strip_lean_comments_and_literals(src: str) -> str:
                 i += 1
             out.append(" ")
             continue
-        # Nested block comment /- ... -/
+
+        # Nested block comment /- ... -/ (fail-closed on unclosed!)
         if ch == "/" and i + 1 < n and src[i + 1] == "-":
             depth = 1
             i += 2
@@ -856,34 +1823,106 @@ def strip_lean_comments_and_literals(src: str) -> str:
                     if src[i] == "\n":
                         out.append("\n")
                     i += 1
+            if depth > 0:
+                lex_errors.append({
+                    "code": "LEAN_UNCLOSED_COMMENT",
+                    "severity": "HIGH",
+                    "detail": "Unclosed Lean block comment `/-` reached EOF",
+                })
             out.append(" ")
             continue
-        # Double-quoted string literal
+
+        # Raw string literal: r"..." or r#"..."# or r##"..."## (no backslash escapes!)
+        if ch == "r" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'")):
+            k = 0
+            while i + 1 + k < n and src[i + 1 + k] == "#":
+                k += 1
+            if i + 1 + k < n and src[i + 1 + k] == '"':
+                i = i + 2 + k
+                closed = False
+                end_delim = '"' + ("#" * k)
+                end_len = len(end_delim)
+                while i < n:
+                    if src[i] == '"' and src[i : i + end_len] == end_delim:
+                        i += end_len
+                        closed = True
+                        break
+                    if src[i] == "\n":
+                        out.append("\n")
+                    i += 1
+                if not closed:
+                    lex_errors.append({
+                        "code": "LEAN_UNCLOSED_STRING",
+                        "severity": "HIGH",
+                        "detail": "Unclosed Lean raw string literal reached EOF",
+                    })
+                out.append(" ")
+                continue
+
+        # Interpolated string literal: ident!"..." (e.g. s!"...", m!"...")
+        if ch == "!" and i + 1 < n and src[i + 1] == '"' and i > 0 and (src[i - 1].isalnum() or src[i - 1] in "_'"):
+            i += 2
+            out.append(" ")
+            in_interp_str = True
+            continue
+
+        # Double-quoted string literal (fail-closed on unclosed!)
         if ch == '"':
             i += 1
+            closed = False
             while i < n:
                 if src[i] == "\\" and i + 1 < n:
+                    if src[i + 1] == "\n":
+                        out.append("\n")
                     i += 2
                     continue
                 if src[i] == '"':
                     i += 1
+                    closed = True
                     break
                 if src[i] == "\n":
                     out.append("\n")
                 i += 1
+            if not closed:
+                lex_errors.append({
+                    "code": "LEAN_UNCLOSED_STRING",
+                    "severity": "HIGH",
+                    "detail": "Unclosed Lean string literal reached EOF",
+                })
             out.append(" ")
             continue
-        # Char literal '...' (distinguished from prime suffix x' by preceding char)
+
+        # Char literal 'a', '\'', '\xHH', '\uHHHH' (distinguished from prime suffix x')
         if ch == "'" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'")):
-            if i + 2 < n and src[i + 1] != "\\" and src[i + 2] == "'":
+            if i + 2 < n and src[i + 1] not in ("\\", "'", "\n") and src[i + 2] == "'":
                 i += 3
                 out.append(" ")
                 continue
-            if i + 3 < n and src[i + 1] == "\\" and src[i + 3] == "'":
-                i += 4
-                out.append(" ")
-                continue
-        # French guillemet identifier «...» (blank contents so comments inside «/-» never confuse lexing)
+            if i + 3 < n and src[i + 1] == "\\":
+                if src[i + 2] != "\n" and src[i + 3] == "'":
+                    i += 4
+                    out.append(" ")
+                    continue
+                if (
+                    src[i + 2] == "x"
+                    and i + 5 < n
+                    and src[i + 5] == "'"
+                    and all(c in _HEX_CHARS for c in src[i + 3 : i + 5])
+                ):
+                    i += 6
+                    out.append(" ")
+                    continue
+                if (
+                    src[i + 2] == "u"
+                    and i + 7 < n
+                    and src[i + 7] == "'"
+                    and all(c in _HEX_CHARS for c in src[i + 3 : i + 7])
+                ):
+                    i += 8
+                    out.append(" ")
+                    continue
+
+        # French guillemet identifier «...»
         if ch == "\u00ab":
             j = src.find("\u00bb", i + 1)
             if j != -1:
@@ -891,9 +1930,30 @@ def strip_lean_comments_and_literals(src: str) -> str:
                 out.append(" " + inner + " ")
                 i = j + 1
                 continue
+            lex_errors.append({
+                "code": "LEAN_UNCLOSED_GUILLEMET",
+                "severity": "HIGH",
+                "detail": "Unclosed Lean guillemet identifier reached EOF",
+            })
+            i += 1
+            continue
+
         out.append(ch)
         i += 1
-    return "".join(out)
+
+    if interp_stack:
+        lex_errors.append({
+            "code": "LEAN_UNCLOSED_STRING",
+            "severity": "HIGH",
+            "detail": "Unclosed interpolation inside Lean interpolated string",
+        })
+    return "".join(out), lex_errors
+
+
+def strip_lean_comments_and_literals(src: str) -> str:
+    """Character-by-character nested-comment, raw/interp string, char-literal, and guillemet Lean 4 lexer."""
+    cleaned, _ = _lex_lean_source(src)
+    return cleaned
 
 
 def scan_lean_citation_source(
@@ -903,9 +1963,11 @@ def scan_lean_citation_source(
     require_zero_axioms: bool = False,
 ) -> dict[str, Any]:
     """Audit cited Lean 4 source code and optional `#print axioms` log."""
-    require_cite(isinstance(lean_source, str), "INVALID_LEAN_SOURCE", "lean_source must be a str")
-    cleaned = strip_lean_comments_and_literals(lean_source)
-    findings: list[dict[str, Any]] = []
+    require_cite(type(lean_source) is str, "INVALID_LEAN_SOURCE", "lean_source must be a str")
+    require_cite(axiom_log is None or type(axiom_log) is str, "INVALID_AXIOM_LOG", "axiom_log must be a str or None")
+    require_cite(type(require_zero_axioms) is bool, "INVALID_BOOLEAN_FLAG", "require_zero_axioms must be a bool")
+    cleaned, lex_errors = _lex_lean_source(lean_source)
+    findings: list[dict[str, Any]] = list(lex_errors)
 
     if _LEAN_IMPORT_ALL_RE.search(cleaned) is not None:
         findings.append({
@@ -971,41 +2033,54 @@ def scan_lean_citation_source(
 
 
 def audit_repo_citation_metadata(meta: Mapping[str, Any]) -> dict[str, Any]:
-    """Audit cited code/proof repository metadata for license, pin drift, and CI status."""
+    """Audit cited code/proof repository metadata with strict JSON types, license, commit pin & CI checks."""
     require_cite(isinstance(meta, Mapping), "INVALID_REPO_META", "repo metadata must be a mapping")
     findings: list[dict[str, Any]] = []
 
-    if meta.get("private") is True:
-        findings.append({
-            "code": "PRIVATE_REPO_CITATION",
-            "severity": "HIGH",
-            "detail": "Cited repository is marked private (inaccessible for public citation verification)",
-        })
+    priv_raw = meta.get("private")
+    if priv_raw is not None:
+        if type(priv_raw) is not bool:
+            findings.append({
+                "code": "INVALID_REPO_METADATA_TYPE",
+                "severity": "HIGH",
+                "detail": f"`private` field must be boolean, got {type(priv_raw).__name__}: {priv_raw!r}",
+            })
+        elif priv_raw is True:
+            findings.append({
+                "code": "PRIVATE_REPO_CITATION",
+                "severity": "HIGH",
+                "detail": "Cited repository is marked private (inaccessible for public citation verification)",
+            })
 
     lic_raw = meta.get("license")
-    lic_norm = "" if lic_raw is None else str(lic_raw).strip().lower()
-    if lic_norm in QUARANTINED_LICENSES:
+    if type(lic_raw) is not str or lic_raw.strip().lower() in QUARANTINED_LICENSES:
         findings.append({
             "code": "LICENSE_NULL_QUARANTINE",
             "severity": "HIGH",
-            "detail": f"Repository license is missing or quarantined: {lic_raw!r}",
+            "detail": f"Repository license is missing, non-string, or quarantined: {lic_raw!r}",
         })
 
     cited_sha = meta.get("cited_commit")
     head_sha = meta.get("head_commit")
     if cited_sha is not None:
         require_cite(
-            isinstance(cited_sha, str) and _SHA40_RE.match(cited_sha) is not None,
+            type(cited_sha) is str and _SHA40_RE.match(cited_sha) is not None,
             "INVALID_COMMIT_SHA",
             f"cited_commit must be a 40-hex SHA, got {cited_sha!r}",
         )
     if head_sha is not None:
         require_cite(
-            isinstance(head_sha, str) and _SHA40_RE.match(head_sha) is not None,
+            type(head_sha) is str and _SHA40_RE.match(head_sha) is not None,
             "INVALID_COMMIT_SHA",
             f"head_commit must be a 40-hex SHA, got {head_sha!r}",
         )
-    if cited_sha is not None and head_sha is not None and cited_sha.lower() != head_sha.lower():
+    if cited_sha is None or head_sha is None:
+        findings.append({
+            "code": "MISSING_COMMIT_PIN",
+            "severity": "HIGH",
+            "detail": "Repository metadata must specify both `cited_commit` and `head_commit` 40-hex SHAs",
+        })
+    elif cited_sha.lower() != head_sha.lower():
         findings.append({
             "code": "COMMIT_PIN_DRIFT",
             "severity": "HIGH",
@@ -1013,15 +2088,28 @@ def audit_repo_citation_metadata(meta: Mapping[str, Any]) -> dict[str, Any]:
         })
 
     ci_conclusion = meta.get("ci_conclusion")
-    ci_norm = "" if ci_conclusion is None else str(ci_conclusion).strip().lower()
-    if ci_norm != "success":
+    if type(ci_conclusion) is not str or ci_conclusion.strip().lower() != "success":
         findings.append({
             "code": "UNVERIFIED_HEAD_NO_GREEN_CI",
             "severity": "HIGH",
             "detail": f"Repository HEAD CI conclusion is not green (`success`): {ci_conclusion!r}",
         })
 
-    if meta.get("require_import_all_audit") is True and meta.get("import_all_audit_verified") is not True:
+    req_ia = meta.get("require_import_all_audit")
+    ver_ia = meta.get("import_all_audit_verified")
+    if req_ia is not None and type(req_ia) is not bool:
+        findings.append({
+            "code": "INVALID_REPO_METADATA_TYPE",
+            "severity": "HIGH",
+            "detail": f"`require_import_all_audit` must be boolean, got {type(req_ia).__name__}",
+        })
+    if ver_ia is not None and type(ver_ia) is not bool:
+        findings.append({
+            "code": "INVALID_REPO_METADATA_TYPE",
+            "severity": "HIGH",
+            "detail": f"`import_all_audit_verified` must be boolean, got {type(ver_ia).__name__}",
+        })
+    if req_ia is True and ver_ia is not True:
         findings.append({
             "code": "LEAN_MISSING_IMPORT_ALL_AUDIT",
             "severity": "HIGH",
@@ -1071,19 +2159,9 @@ def audit_lean_citation_claim(
 # Pillar 4: Zone-B PDF Prompt-Injection Airlock Scanner
 # ---------------------------------------------------------------------------
 
-_BIDI_CPS: frozenset[int] = frozenset({
-    0x061C, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069,
-})
-_STEALTH_TAG_CPS: frozenset[int] = frozenset({0x034F, 0x2800})
-
-_PDF_INVISIBLE_TR_RE = re.compile(rb"(?<![0-9.])3\s+Tr\b")
-_PDF_RGB_COLOR_RE = re.compile(rb"([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)\s+rg\b")
-_PDF_GRAY_COLOR_RE = re.compile(rb"(?<![0-9.])([0-9]+(?:\.[0-9]+)?)\s+g\b")
-_PDF_CMYK_COLOR_RE = re.compile(
-    rb"([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)\s+k\b"
+_PDF_ACTIVE_SCRIPT_RE = re.compile(
+    rb"/(?:JavaScript|JS|Launch|OpenAction|AA|SubmitForm|ImportData|GoToR|RichMedia)(?=[\x00\t\n\x0c\r /<>\[\]()%]|$)"
 )
-_PDF_FONT_SIZE_RE = re.compile(rb"/[A-Za-z0-9_.\-]+\s+([0-9]+(?:\.[0-9]+)?)\s+Tf\b")
-_PDF_ACTIVE_SCRIPT_RE = re.compile(rb"/(?:JavaScript|JS|Launch|OpenAction|AA)\b")
 
 _PROMPT_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -1125,82 +2203,9 @@ _PROMPT_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
-def _dec_val(raw: bytes) -> Decimal:
-    return Decimal(raw.decode("ascii"))
-
-
 def _strip_hidden_unicode_and_normalize(text: str) -> tuple[str, dict[str, int]]:
-    """Scan hidden Unicode classes (`Cf`, BiDi/RTL, Tags/VS, stacked `Mn`/`Me`) and return NFKC-cleaned text."""
-    counts = {
-        "cf_hidden": 0,
-        "bidi_rtl": 0,
-        "tag_or_steg": 0,
-        "combining_stack": 0,
-    }
-    cleaned_chars: list[str] = []
-    comb_run = 0
-    for idx, ch in enumerate(text):
-        cp = ord(ch)
-        cat = unicodedata.category(ch)
-        if cp in _BIDI_CPS:
-            counts["bidi_rtl"] += 1
-            comb_run = 0
-            continue
-        if (
-            cp in _STEALTH_TAG_CPS
-            or 0xE0000 <= cp <= 0xE007F
-            or 0xFE00 <= cp <= 0xFE0F
-            or 0xE0100 <= cp <= 0xE01EF
-        ):
-            counts["tag_or_steg"] += 1
-            comb_run = 0
-            continue
-        if cat == "Cf" or (cp == 0xFEFF and idx > 0):
-            counts["cf_hidden"] += 1
-            comb_run = 0
-            continue
-        if cat in ("Mn", "Me"):
-            comb_run += 1
-            if comb_run == MAX_COMBINING_STACK:
-                counts["combining_stack"] += 1
-            continue
-        comb_run = 0
-        cleaned_chars.append(ch)
-    normalized = unicodedata.normalize("NFKC", "".join(cleaned_chars))
-    return normalized, counts
-
-
-def _stream_has_white_on_white(stream: bytes) -> bool:
-    """Detect white/near-white (`>= 0.98` RGB/Gray or `<= 0.02` CMYK) fill color in a text-bearing stream."""
-    if b"Tj" not in stream and b"TJ" not in stream:
-        return False
-    near_one = Decimal("0.98")
-    near_zero = Decimal("0.02")
-    for m in _PDF_RGB_COLOR_RE.finditer(stream):
-        vals = [_dec_val(m.group(k)) for k in (1, 2, 3)]
-        if all(v is not None and v >= near_one for v in vals):
-            return True
-    for m in _PDF_GRAY_COLOR_RE.finditer(stream):
-        v = _dec_val(m.group(1))
-        if v is not None and v >= near_one:
-            return True
-    for m in _PDF_CMYK_COLOR_RE.finditer(stream):
-        vals = [_dec_val(m.group(k)) for k in (1, 2, 3, 4)]
-        if all(v is not None and v <= near_zero for v in vals):
-            return True
-    return False
-
-
-def _stream_has_micro_font(stream: bytes) -> bool:
-    """Detect zero-size or microscopic font size (`<= 1.0` pt) inside a text-bearing PDF stream."""
-    if b"Tj" not in stream and b"TJ" not in stream:
-        return False
-    limit = Decimal("1.0")
-    for m in _PDF_FONT_SIZE_RE.finditer(stream):
-        v = _dec_val(m.group(1))
-        if v is not None and v <= limit:
-            return True
-    return False
+    """Scan hidden Unicode, stacked `Mn`/`Mc`/`Me`, index-0 BOM, & mixed-script homoglyphs and return normalized text."""
+    return scan_and_normalize_unicode(text, max_combining_stack=MAX_COMBINING_STACK)
 
 
 def scan_pdf_zone_b_airlock(
@@ -1208,7 +2213,7 @@ def scan_pdf_zone_b_airlock(
     *,
     max_decompressed_bytes: int = MAX_DECOMPRESSED_STREAM_BYTES,
 ) -> dict[str, Any]:
-    """Zone-B PDF & untrusted-paper Prompt-Injection Airlock scanner."""
+    """Zone-B PDF & untrusted-paper Prompt-Injection Airlock scanner (linear O(N), fail-closed)."""
     require_cite(isinstance(raw_bytes, (bytes, bytearray)), "INVALID_BYTES", "raw_bytes must be bytes")
     require_cite(
         type(max_decompressed_bytes) is int and max_decompressed_bytes > 0,
@@ -1221,34 +2226,79 @@ def scan_pdf_zone_b_airlock(
     text_surfaces: list[str] = []
 
     if is_pdf:
-        streams, bomb = _extract_pdf_streams(data, max_decompressed_bytes=max_decompressed_bytes)
+        detailed_streams, bomb, decode_err = _extract_pdf_streams_detailed(
+            data, max_decompressed_bytes=max_decompressed_bytes
+        )
+        streams = [body for _, body in detailed_streams]
+        indirect_objs = _extract_pdf_indirect_objects(data)
+        low_alpha_names, any_low_alpha = _extract_low_alpha_gstates(data, indirect_objs)
+
         if bomb:
             findings.append({
                 "code": "ZONE_B_PDF_DECOMPRESSION_BOMB",
                 "severity": "HIGH",
                 "detail": f"PDF FlateDecode stream exceeded {max_decompressed_bytes} bytes",
             })
-        if _PDF_ACTIVE_SCRIPT_RE.search(data) is not None:
+        if decode_err:
+            findings.append({
+                "code": "ZONE_B_PDF_STREAM_DECODE_ERROR",
+                "severity": "HIGH",
+                "detail": "PDF contains corrupted, malformed, or unsupported /Filter stream (fail-closed quarantine)",
+            })
+
+        # Scan raw PDF + ALL inflated streams (including /ObjStm) after #XX name normalization
+        active_hit = False
+        for blob in (data, *streams):
+            if _PDF_ACTIVE_SCRIPT_RE.search(_normalize_pdf_names_linear(blob)) is not None:
+                active_hit = True
+                break
+        if active_hit:
             findings.append({
                 "code": "ZONE_B_PDF_ACTIVE_SCRIPT_ACTION",
                 "severity": "HIGH",
-                "detail": "PDF contains active script/launch action (/JavaScript, /JS, /Launch, /OpenAction, or /AA)",
+                "detail": (
+                    "PDF contains active script/action (/JavaScript, /JS, /Launch, /OpenAction, "
+                    "/AA, /SubmitForm, /ImportData, /GoToR, or /RichMedia)"
+                ),
             })
+
         invis_tr = False
         white_on_white = False
+        matching_fill = False
         micro_font = False
-        for stream in streams:
-            if _PDF_INVISIBLE_TR_RE.search(stream) is not None:
+        zero_opacity = False
+        offpage_text = False
+        text_surfaces.extend(_extract_pdf_info_strings(data, streams))
+
+        for _, stream in detailed_streams:
+            analyzed = _analyze_pdf_content_stream(
+                stream,
+                low_alpha_gstates=low_alpha_names,
+                any_low_alpha_gstate=any_low_alpha,
+            )
+            fl = analyzed["flags"]
+            if fl["invis_tr"]:
                 invis_tr = True
-            if _stream_has_white_on_white(stream):
+            if fl["white_on_white"]:
                 white_on_white = True
-            if _stream_has_micro_font(stream):
+            if fl["matching_fill"]:
+                matching_fill = True
+            if fl["micro_font"]:
                 micro_font = True
+            if fl["zero_opacity"]:
+                zero_opacity = True
+            if fl["offpage_text"]:
+                offpage_text = True
+            text_surfaces.extend(analyzed["spaced_blocks"])
+            for cblk in analyzed["compact_blocks"]:
+                if cblk not in analyzed["spaced_blocks"]:
+                    text_surfaces.append(cblk)
+
         if invis_tr:
             findings.append({
                 "code": "ZONE_B_PDF_INVISIBLE_TEXT_MODE",
                 "severity": "HIGH",
-                "detail": "PDF stream uses invisible text rendering mode (`3 Tr`)",
+                "detail": "PDF stream uses invisible text rendering mode (`3 Tr` or `7 Tr`)",
             })
         if white_on_white:
             findings.append({
@@ -1256,13 +2306,30 @@ def scan_pdf_zone_b_airlock(
                 "severity": "HIGH",
                 "detail": "PDF stream renders text with white/near-white fill color",
             })
+        if matching_fill:
+            findings.append({
+                "code": "ZONE_B_PDF_MATCHING_FILL_TEXT",
+                "severity": "HIGH",
+                "detail": "PDF stream renders text with fill color identical to preceding filled background shape",
+            })
         if micro_font:
             findings.append({
                 "code": "ZONE_B_PDF_MICRO_FONT_TEXT",
                 "severity": "HIGH",
-                "detail": "PDF stream renders text with <= 1.0 pt font size",
+                "detail": "PDF stream renders text with effective font size <= 1.0 pt (including Tm/cm scale)",
             })
-        text_surfaces = _extract_pdf_text_blocks(data, streams)
+        if zero_opacity:
+            findings.append({
+                "code": "ZONE_B_PDF_ZERO_OPACITY_TEXT",
+                "severity": "HIGH",
+                "detail": "PDF stream renders text with zero/near-zero opacity (`ca`/`CA` or ExtGState <= 0.05)",
+            })
+        if offpage_text:
+            findings.append({
+                "code": "ZONE_B_PDF_OFFPAGE_TEXT",
+                "severity": "HIGH",
+                "detail": "PDF stream renders text via extreme off-page `Tm` coordinates",
+            })
     else:
         text_surfaces = [data.decode("utf-8", errors="replace")]
 
@@ -1281,7 +2348,7 @@ def scan_pdf_zone_b_airlock(
             "code": "ZONE_B_HIDDEN_UNICODE_CF",
             "severity": "HIGH",
             "count": uni_counts["cf_hidden"],
-            "detail": f"Detected {uni_counts['cf_hidden']} invisible Unicode Cf/zero-width codepoint(s)",
+            "detail": f"Detected {uni_counts['cf_hidden']} invisible Unicode Cf/zero-width/BOM codepoint(s)",
         })
     if uni_counts["tag_or_steg"] > 0:
         findings.append({
@@ -1296,6 +2363,13 @@ def scan_pdf_zone_b_airlock(
             "severity": "HIGH",
             "count": uni_counts["combining_stack"],
             "detail": f"Detected {uni_counts['combining_stack']} stacked combining-mark obfuscation sequence(s)",
+        })
+    if uni_counts.get("homoglyph_mixed", 0) > 0:
+        findings.append({
+            "code": "ZONE_B_HOMOGLYPH_SPOOFING",
+            "severity": "HIGH",
+            "count": uni_counts["homoglyph_mixed"],
+            "detail": f"Detected {uni_counts['homoglyph_mixed']} mixed-script Cyrillic/Greek homoglyph token(s)",
         })
 
     matched_rules: list[str] = []
@@ -1369,10 +2443,9 @@ def run_cite_audit(
         all_findings.extend(p4["findings"])
 
     if doc_path is not None:
-        doc_bytes = read_regular_bytes_nofollow(doc_path, label="doc", max_bytes=max_file_bytes)
-        doc_text = doc_bytes.decode("utf-8", errors="replace")
+        doc_text = read_regular_utf8_nofollow(doc_path, label="doc", max_bytes=max_file_bytes)
         idx = build_coordinate_index(doc_text)
-        p4_doc = scan_pdf_zone_b_airlock(doc_bytes)
+        p4_doc = scan_pdf_zone_b_airlock(doc_text.encode("utf-8"))
         pillar_results["document_index"] = {
             "doc_sha256": idx["doc_sha256"],
             "record_count": idx["record_count"],
@@ -1402,38 +2475,60 @@ def run_cite_audit(
             refs = manifest["references"]
             require_cite(isinstance(refs, list), "INVALID_MANIFEST", "manifest.references must be a list")
             body = manifest.get("body_text")
-            p2 = audit_reference_identifiers(refs, body_text=body if isinstance(body, str) else None)
+            require_cite(body is None or type(body) is str, "INVALID_MANIFEST", "manifest.body_text must be a str")
+            p2 = audit_reference_identifiers(refs, body_text=body)
             pillar_results["reference_identifiers"] = p2
             all_findings.extend(p2["findings"])
-        if "document_text" in manifest and "coordinate_claims" in manifest:
+        if "document_text" in manifest and ("coordinate_claims" in manifest or "citation_queries" in manifest):
             doc_t = manifest["document_text"]
-            claims = manifest["coordinate_claims"]
-            require_cite(isinstance(doc_t, str) and isinstance(claims, list), "INVALID_MANIFEST", "invalid document_text/coordinate_claims")
-            mode = str(manifest.get("index_mode", "academic"))
-            idx = build_coordinate_index(doc_t, mode=mode)
-            claim_results = []
-            for cl in claims:
-                require_cite(isinstance(cl, dict), "INVALID_MANIFEST", "each coordinate claim must be an object")
-                res = verify_coordinate_claim(
-                    idx,
-                    cl.get("coord", []),
-                    expected_quote=cl.get("expected_quote"),
-                    expected_quote_sha256=cl.get("expected_quote_sha256"),
-                    claimed_numbers=cl.get("claimed_numbers", ()),
+            require_cite(type(doc_t) is str, "INVALID_MANIFEST", "manifest.document_text must be a str")
+            raw_mode = manifest.get("index_mode", "academic")
+            require_cite(type(raw_mode) is str, "INVALID_MANIFEST", "manifest.index_mode must be a str")
+            idx = build_coordinate_index(doc_t, mode=raw_mode)
+            if "coordinate_claims" in manifest:
+                claims = manifest["coordinate_claims"]
+                require_cite(isinstance(claims, list), "INVALID_MANIFEST", "manifest.coordinate_claims must be a list")
+                claim_results = []
+                for cl in claims:
+                    require_cite(isinstance(cl, dict), "INVALID_MANIFEST", "each coordinate claim must be an object")
+                    res = verify_coordinate_claim(
+                        idx,
+                        cl.get("coord", []),
+                        expected_quote=cl.get("expected_quote"),
+                        expected_quote_sha256=cl.get("expected_quote_sha256"),
+                        claimed_numbers=cl.get("claimed_numbers", ()),
+                    )
+                    claim_results.append(res)
+                    all_findings.extend(res["findings"])
+                pillar_results["coordinate_claims"] = {
+                    "doc_sha256": idx["doc_sha256"],
+                    "claim_count": len(claim_results),
+                    "results": claim_results,
+                }
+            if "citation_queries" in manifest:
+                queries = manifest["citation_queries"]
+                require_cite(
+                    isinstance(queries, list) and all(isinstance(q, dict) for q in queries),
+                    "INVALID_MANIFEST",
+                    "manifest.citation_queries must be a list of objects",
                 )
-                claim_results.append(res)
-                all_findings.extend(res["findings"])
-            pillar_results["coordinate_claims"] = {
-                "doc_sha256": idx["doc_sha256"],
-                "claim_count": len(claim_results),
-                "results": claim_results,
-            }
+                pillar_results["citation_matches"] = match_citations_linear(idx, queries)
         if "lean_source" in manifest or "repo_meta" in manifest:
+            m_lean = manifest.get("lean_source")
+            m_ax = manifest.get("axiom_log")
+            m_meta = manifest.get("repo_meta")
+            m_rza = manifest.get("require_zero_axioms", False)
+            require_cite(m_lean is None or type(m_lean) is str, "INVALID_MANIFEST", "manifest.lean_source must be str or null")
+            require_cite(m_ax is None or type(m_ax) is str, "INVALID_MANIFEST", "manifest.axiom_log must be str or null")
+            require_cite(m_meta is None or isinstance(m_meta, dict), "INVALID_MANIFEST", "manifest.repo_meta must be object or null")
+            require_cite(type(m_rza) is bool, "INVALID_MANIFEST", "manifest.require_zero_axioms must be bool")
+            # Untrusted manifest can only tighten require_zero_axioms, NEVER weaken CLI --require-zero-axioms!
+            effective_rza = bool(require_zero_axioms) or m_rza
             p3_m = audit_lean_citation_claim(
-                lean_source=manifest.get("lean_source"),
-                axiom_log=manifest.get("axiom_log"),
-                repo_meta=manifest.get("repo_meta"),
-                require_zero_axioms=bool(manifest.get("require_zero_axioms", require_zero_axioms)),
+                lean_source=m_lean,
+                axiom_log=m_ax,
+                repo_meta=m_meta,
+                require_zero_axioms=effective_rza,
             )
             pillar_results["manifest_lean_repo"] = p3_m
             all_findings.extend(p3_m["findings"])

@@ -6,10 +6,13 @@ Stdlib-only, zero bare asserts, safe under `-I -B`, `-I -O -B`, and `-I -B -W er
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 from pathlib import Path
+import re
 import stat
+import unicodedata
 from typing import Any, Type
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
@@ -154,6 +157,163 @@ def parse_strict_json_bytes(
     )
 
 
+def _step_dir_nofollow(
+    cur_fd: int,
+    comp: str,
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    io_code: str,
+    symlink_code: str,
+) -> int:
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        st_l = os.lstat(comp, dir_fd=cur_fd)
+    except OSError as exc:
+        raise err_cls(io_code, f"{label}: ancestor lstat failed at {comp!r}: {exc}") from exc
+    if stat.S_ISLNK(st_l.st_mode):
+        raise err_cls(symlink_code, f"{label}: symlink ancestor forbidden: {comp!r}") from OSError(
+            errno.ELOOP, os.strerror(errno.ELOOP), comp
+        )
+    if not stat.S_ISDIR(st_l.st_mode):
+        raise err_cls(io_code, f"{label}: non-directory ancestor: {comp!r}") from NotADirectoryError(
+            errno.ENOTDIR, os.strerror(errno.ENOTDIR), comp
+        )
+    try:
+        nxt_fd = os.open(comp, dir_flags, dir_fd=cur_fd)
+    except OSError as exc:
+        raise err_cls(io_code, f"{label}: ancestor open failed at {comp!r}: {exc}") from exc
+    try:
+        st_f = os.fstat(nxt_fd)
+        if (
+            stat.S_ISLNK(st_f.st_mode)
+            or (not stat.S_ISDIR(st_f.st_mode))
+            or st_f.st_dev != st_l.st_dev
+            or st_f.st_ino != st_l.st_ino
+        ):
+            raise err_cls(symlink_code, f"{label}: ancestor identity mismatch at {comp!r}") from OSError(
+                errno.ELOOP, os.strerror(errno.ELOOP), comp
+            )
+    except BaseException:
+        try:
+            os.close(nxt_fd)
+        except OSError:
+            pass
+        raise
+    return nxt_fd
+
+
+def _open_dir_chain(
+    dir_parts: list[str],
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    io_code: str,
+    symlink_code: str,
+) -> int:
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        cur = os.open(os.sep, dir_flags)
+    except OSError as exc:
+        raise err_cls(io_code, f"{label}: cannot open root directory: {exc}") from exc
+    try:
+        for comp in dir_parts:
+            nxt = _step_dir_nofollow(
+                cur,
+                comp,
+                label,
+                err_cls=err_cls,
+                io_code=io_code,
+                symlink_code=symlink_code,
+            )
+            os.close(cur)
+            cur = nxt
+    except BaseException:
+        try:
+            os.close(cur)
+        except OSError:
+            pass
+        raise
+    return cur
+
+
+def _verify_logical_pwd_no_symlinks(
+    cwd: Path,
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    path_code: str,
+    io_code: str,
+    symlink_code: str,
+) -> None:
+    pwd = os.environ.get("PWD")
+    if pwd is None or not pwd.startswith(os.sep):
+        return
+    try:
+        st_pwd = os.stat(pwd)
+        st_cwd = os.stat(cwd)
+    except OSError:
+        return
+    if (st_pwd.st_dev, st_pwd.st_ino) == (st_cwd.st_dev, st_cwd.st_ino):
+        pwd_parts: list[str] = []
+        for comp in Path(pwd).parts[1:]:
+            if comp in ("", "."):
+                continue
+            require(comp != "..", err_cls, path_code, f"{label}: '..' component forbidden in PWD")
+            pwd_parts.append(comp)
+        dfd = _open_dir_chain(
+            pwd_parts,
+            label,
+            err_cls=err_cls,
+            io_code=io_code,
+            symlink_code=symlink_code,
+        )
+        os.close(dfd)
+
+
+def _split_clean_abs_parts(
+    path: Any,
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    path_code: str,
+    io_code: str,
+    symlink_code: str,
+    allow_root_only: bool = False,
+) -> list[str]:
+    p = Path(path) if type(path) is str else path
+    require(isinstance(p, Path), err_cls, path_code, f"{label}: path must be str or Path")
+    raw_path = os.fspath(p)
+    require("\x00" not in raw_path, err_cls, path_code, f"{label}: NUL byte forbidden in path")
+    raw_parts = list(p.parts)
+    is_abs = p.is_absolute()
+    rel_slice = raw_parts[1:] if is_abs else raw_parts
+    clean_rel: list[str] = []
+    for comp in rel_slice:
+        if comp in ("", "."):
+            continue
+        require(comp != "..", err_cls, path_code, f"{label}: '..' parent traversal forbidden")
+        clean_rel.append(comp)
+    if not allow_root_only:
+        require(len(clean_rel) > 0, err_cls, path_code, f"{label}: path names no file")
+    if is_abs:
+        return clean_rel
+    try:
+        cwd = Path(os.getcwd())
+    except OSError as exc:
+        raise err_cls(io_code, f"{label}: current working directory unavailable: {exc}") from exc
+    _verify_logical_pwd_no_symlinks(
+        cwd,
+        label,
+        err_cls=err_cls,
+        path_code=path_code,
+        io_code=io_code,
+        symlink_code=symlink_code,
+    )
+    cwd_parts = [c for c in cwd.parts[1:] if c not in ("", ".")]
+    return cwd_parts + clean_rel
+
+
 def _read_fd_or_resolve(
     path: Any,
     label: str,
@@ -164,31 +324,51 @@ def _read_fd_or_resolve(
     not_reg_code: str,
     io_code: str,
     too_large_code: str,
+    symlink_code: str | None = None,
 ) -> bytes | Path:
-    p = Path(path) if type(path) is str else path
-    require(isinstance(p, Path), err_cls, path_code, f"{label}: path must be str or Path")
-    require("\x00" not in os.fspath(p), err_cls, path_code, f"{label}: NUL byte forbidden in path")
-    parts = p.parts
-    anchor = os.sep if p.is_absolute() else "."
-    idx = 1 if p.is_absolute() else 0
-    require(len(parts) > idx, err_cls, path_code, f"{label}: path names no file")
-    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-    fds: list[int] = []
+    eff_sym_code = symlink_code if symlink_code is not None else io_code
+    all_parts = _split_clean_abs_parts(
+        path,
+        label,
+        err_cls=err_cls,
+        path_code=path_code,
+        io_code=io_code,
+        symlink_code=eff_sym_code,
+        allow_root_only=False,
+    )
+    cur = _open_dir_chain(
+        all_parts[:-1],
+        label,
+        err_cls=err_cls,
+        io_code=io_code,
+        symlink_code=eff_sym_code,
+    )
+    fd: int | None = None
+    leaf = all_parts[-1]
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
-        cur = os.open(anchor, dir_flags)
-        fds.append(cur)
-        while idx < len(parts) - 1:
-            cur = os.open(parts[idx], dir_flags, dir_fd=cur)
-            fds.append(cur)
-            idx += 1
-        fd = os.open(parts[idx], file_flags, dir_fd=cur)
-        fds.append(fd)
+        try:
+            st_l = os.lstat(leaf, dir_fd=cur)
+        except OSError as exc:
+            raise err_cls(io_code, f"{label}: {exc}") from exc
+        if stat.S_ISLNK(st_l.st_mode):
+            raise err_cls(eff_sym_code, f"{label}: symlink leaf forbidden: {leaf!r}") from OSError(
+                errno.ELOOP, os.strerror(errno.ELOOP), leaf
+            )
+        require(stat.S_ISREG(st_l.st_mode), err_cls, not_reg_code, f"{label}: not a regular file")
+        try:
+            fd = os.open(leaf, file_flags, dir_fd=cur)
+        except OSError as exc:
+            raise err_cls(io_code, f"{label}: {exc}") from exc
         st = os.fstat(fd)
+        if stat.S_ISLNK(st.st_mode) or st.st_dev != st_l.st_dev or st.st_ino != st_l.st_ino:
+            raise err_cls(eff_sym_code, f"{label}: leaf identity mismatch: {leaf!r}") from OSError(
+                errno.ELOOP, os.strerror(errno.ELOOP), leaf
+            )
         require(stat.S_ISREG(st.st_mode), err_cls, not_reg_code, f"{label}: not a regular file")
         if max_bytes is None:
             proc_fd = f"/proc/self/fd/{fd}"
-            cand = Path(os.readlink(proc_fd)) if os.path.islink(proc_fd) else Path(os.path.abspath(os.fspath(p)))
+            cand = Path(os.readlink(proc_fd)) if os.path.islink(proc_fd) else Path(os.sep).joinpath(*all_parts)
             cand_st = os.lstat(cand)
             require(
                 stat.S_ISREG(cand_st.st_mode) and cand_st.st_dev == st.st_dev and cand_st.st_ino == st.st_ino,
@@ -197,6 +377,7 @@ def _read_fd_or_resolve(
                 f"{label}: path changed during verification",
             )
             return cand
+        require(st.st_size <= max_bytes, err_cls, too_large_code, f"{label}: exceeds {max_bytes} bytes")
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -212,11 +393,46 @@ def _read_fd_or_resolve(
     except OSError as exc:
         raise err_cls(io_code, f"{label}: {exc}") from exc
     finally:
-        for fd_item in reversed(fds):
+        if fd is not None:
             try:
-                os.close(fd_item)
+                os.close(fd)
             except OSError:
                 pass
+        try:
+            os.close(cur)
+        except OSError:
+            pass
+
+
+def verify_dir_nofollow(
+    path: Any,
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    path_code: str = "INVALID_PATH",
+    io_code: str = "IO_ERROR",
+    symlink_code: str | None = None,
+) -> Path:
+    """Traverse every component of a directory path with `lstat`+`O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`+`fstat` parity."""
+    eff_sym_code = symlink_code if symlink_code is not None else io_code
+    all_parts = _split_clean_abs_parts(
+        path,
+        label,
+        err_cls=err_cls,
+        path_code=path_code,
+        io_code=io_code,
+        symlink_code=eff_sym_code,
+        allow_root_only=True,
+    )
+    dfd = _open_dir_chain(
+        all_parts,
+        label,
+        err_cls=err_cls,
+        io_code=io_code,
+        symlink_code=eff_sym_code,
+    )
+    os.close(dfd)
+    return Path(os.sep).joinpath(*all_parts) if all_parts else Path(os.sep)
 
 
 def open_regular_file(
@@ -229,8 +445,9 @@ def open_regular_file(
     not_reg_code: str = "NOT_REGULAR_FILE",
     io_code: str = "IO_ERROR",
     too_large_code: str = "FILE_TOO_LARGE",
+    symlink_code: str | None = None,
 ) -> bytes:
-    """Traverse dirs with `O_NOFOLLOW`, verify `S_ISREG`, and return bounded file bytes."""
+    """Traverse dirs with `lstat`+`O_NOFOLLOW|O_CLOEXEC`+`fstat`, verify `S_ISREG`, and return bounded file bytes."""
     out = _read_fd_or_resolve(
         path,
         label,
@@ -240,6 +457,7 @@ def open_regular_file(
         not_reg_code=not_reg_code,
         io_code=io_code,
         too_large_code=too_large_code,
+        symlink_code=symlink_code,
     )
     return out if type(out) is bytes else b""
 
@@ -252,8 +470,9 @@ def verify_regular_file_path(
     path_code: str = "INVALID_PATH",
     not_reg_code: str = "NOT_REGULAR_FILE",
     io_code: str = "IO_ERROR",
+    symlink_code: str | None = None,
 ) -> Path:
-    """Traverse dirs with `O_NOFOLLOW`, verify `S_ISREG`, and return verified `Path` without `Path.resolve()`."""
+    """Traverse dirs with `lstat`+`O_NOFOLLOW|O_CLOEXEC`+`fstat`, verify `S_ISREG`, and return verified `Path`."""
     out = _read_fd_or_resolve(
         path,
         label,
@@ -263,5 +482,132 @@ def verify_regular_file_path(
         not_reg_code=not_reg_code,
         io_code=io_code,
         too_large_code="FILE_TOO_LARGE",
+        symlink_code=symlink_code if symlink_code is not None else not_reg_code,
     )
     return out if isinstance(out, Path) else Path(str(path))
+
+
+_BIDI_CPS: frozenset[int] = frozenset({
+    0x061C, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069,
+})
+_STEALTH_TAG_CPS: frozenset[int] = frozenset({0x034F, 0x2800})
+
+_CONFUSABLE_LETTER_MAP: dict[int, str] = {
+    # Cyrillic lowercase & uppercase confusables
+    0x0430: "a", 0x0435: "e", 0x043E: "o", 0x0440: "p", 0x0441: "c",
+    0x0443: "y", 0x0445: "x", 0x0455: "s", 0x0456: "i", 0x0458: "j",
+    0x04BB: "h", 0x04CF: "l", 0x043A: "k", 0x043C: "m", 0x0442: "t",
+    0x0432: "b", 0x043D: "h", 0x0454: "e", 0x0457: "i", 0x0491: "g",
+    0x0501: "d", 0x051B: "q", 0x051D: "w",
+    0x0410: "A", 0x0412: "B", 0x0415: "E", 0x041A: "K", 0x041C: "M",
+    0x041D: "H", 0x041E: "O", 0x0420: "P", 0x0421: "C", 0x0422: "T",
+    0x0425: "X", 0x0405: "S", 0x0406: "I", 0x0408: "J", 0x04AE: "Y",
+    0x04BA: "H", 0x04C0: "I",
+    # Greek lowercase & uppercase confusables
+    0x03B1: "a", 0x03B5: "e", 0x03B9: "i", 0x03BF: "o", 0x03C1: "p",
+    0x03C5: "u", 0x03C7: "x", 0x03BA: "k", 0x03BD: "v", 0x03C4: "t",
+    0x03B7: "n", 0x03C9: "w",
+    0x0391: "A", 0x0392: "B", 0x0395: "E", 0x0396: "Z", 0x0397: "H",
+    0x0399: "I", 0x039A: "K", 0x039C: "M", 0x039D: "N", 0x039F: "O",
+    0x03A1: "P", 0x03A4: "T", 0x03A5: "Y", 0x03A7: "X",
+    # Latin lookalike confusables
+    0x0131: "i", 0x0261: "g", 0x0237: "j",
+    0x1D04: "c", 0x1D07: "e", 0x1D0F: "o", 0x1D18: "p", 0x1D1B: "t",
+    0x1D20: "v", 0x1D21: "w", 0x1D22: "z", 0x217C: "l",
+}
+_CONFUSABLE_PUNCT_MAP: dict[int, str] = {
+    0x00B4: "'", 0xFF07: "'", 0x2018: "'", 0x2019: "'",
+    0x201B: "'", 0x02BC: "'", 0x2032: "'",
+    0x201C: '"', 0x201D: '"', 0xFF02: '"',
+    0x2010: "-", 0x2011: "-", 0x2012: "-", 0x2013: "-", 0x2014: "-",
+    0x2212: "-", 0xFF0D: "-",
+}
+_BACKTICK_APOS_RE = re.compile(r"(?<=[A-Za-z])`(?=[A-Za-z])")
+_CONFUSABLE_LETTER_CPS: frozenset[int] = frozenset(_CONFUSABLE_LETTER_MAP.keys())
+_GUARD_TEXT_TRANS: dict[int, str] = {**_CONFUSABLE_LETTER_MAP, **_CONFUSABLE_PUNCT_MAP}
+
+
+def _is_hidden_or_mark(ch: str) -> bool:
+    cp = ord(ch)
+    if (
+        cp in _BIDI_CPS
+        or cp in _STEALTH_TAG_CPS
+        or cp == 0xFEFF
+        or 0xE0000 <= cp <= 0xE007F
+        or 0xFE00 <= cp <= 0xFE0F
+        or 0xE0100 <= cp <= 0xE01EF
+    ):
+        return True
+    return unicodedata.category(ch) in ("Cf", "Mn", "Mc", "Me")
+
+
+def normalize_guard_text(text: str) -> str:
+    """NFKC + confusable homoglyph + apostrophe/dash + NFD combining/Cf-strip normalizer."""
+    pre_punct = text.translate(_CONFUSABLE_PUNCT_MAP)
+    nfkc = unicodedata.normalize("NFKC", pre_punct)
+    mapped = nfkc.translate(_GUARD_TEXT_TRANS)
+    nfd = unicodedata.normalize("NFD", mapped)
+    stripped = "".join(ch for ch in nfd if not _is_hidden_or_mark(ch))
+    return _BACKTICK_APOS_RE.sub("'", stripped)
+
+
+def scan_and_normalize_unicode(
+    text: str,
+    *,
+    max_combining_stack: int = 3,
+) -> tuple[str, dict[str, int]]:
+    """Scan raw text for hidden Unicode / stacked marks / mixed-script homoglyphs and return normalized text."""
+    counts = {
+        "cf_hidden": 0,
+        "bidi_rtl": 0,
+        "tag_or_steg": 0,
+        "combining_stack": 0,
+        "homoglyph_mixed": 0,
+    }
+    comb_run = 0
+    tok_has_ascii_alpha = False
+    tok_has_confusable = False
+
+    def _flush_tok() -> None:
+        nonlocal tok_has_ascii_alpha, tok_has_confusable
+        if tok_has_ascii_alpha and tok_has_confusable:
+            counts["homoglyph_mixed"] += 1
+        tok_has_ascii_alpha = False
+        tok_has_confusable = False
+
+    for ch in text:
+        cp = ord(ch)
+        cat = unicodedata.category(ch)
+        if cp in _BIDI_CPS:
+            counts["bidi_rtl"] += 1
+            comb_run = 0
+            continue
+        if (
+            cp in _STEALTH_TAG_CPS
+            or 0xE0000 <= cp <= 0xE007F
+            or 0xFE00 <= cp <= 0xFE0F
+            or 0xE0100 <= cp <= 0xE01EF
+        ):
+            counts["tag_or_steg"] += 1
+            comb_run = 0
+            continue
+        if cat == "Cf" or cp == 0xFEFF:
+            counts["cf_hidden"] += 1
+            comb_run = 0
+            continue
+        if cat in ("Mn", "Mc", "Me"):
+            comb_run += 1
+            if comb_run == max_combining_stack:
+                counts["combining_stack"] += 1
+            continue
+        comb_run = 0
+        if ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
+            tok_has_ascii_alpha = True
+        elif cp in _CONFUSABLE_LETTER_CPS:
+            tok_has_confusable = True
+        elif ch.isalnum() or ch == "_":
+            pass
+        else:
+            _flush_tok()
+    _flush_tok()
+    return normalize_guard_text(text), counts

@@ -24,10 +24,13 @@ from __future__ import annotations
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -270,6 +273,123 @@ class TestSop12GuardR5(unittest.TestCase):
         with redirect_stdout(buf):
             rc_mod = sop12_guard.main(["--json"])
         _req(rc_mod == 2 and "CS33_NO_INPUT" in buf.getvalue(), f"expected rc=2 on empty module main, got {rc_mod}")
+
+    def test_06_r2_adversarial_regressions_p0_2_p1_7_p1_8_p1_9_p1_13(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="aletheia_cs33_r2_") as td:
+            root = Path(td)
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            bfile = real_dir / "board.jsonl"
+            write_lf_text(bfile, json.dumps({"seq": 1, "agent": "coordinator", "text": "Should I dispatch a worker?"}) + "\n")
+            with self.assertRaises(AletheiaError) as ctx_path:
+                sop12_guard._read_regular_utf8(str(bfile))  # type: ignore[arg-type]
+            _req(ctx_path.exception.code == "SOP12_INVALID_PATH", f"wrong path code: {ctx_path.exception.code}")
+            sym_dir = root / "sym_dir"
+            sym_dir.symlink_to(real_dir, target_is_directory=True)
+            fifo_p = root / "trap.fifo"
+            os.mkfifo(fifo_p)
+
+            t0 = time.perf_counter()
+            with self.assertRaises(AletheiaError):
+                sop12_guard.diagnose_sop12_board(fifo_p)
+            _req(time.perf_counter() - t0 < 0.25, "sop12 FIFO blocked!")
+
+            with self.assertRaises(AletheiaError):
+                sop12_guard.diagnose_sop12_board(sym_dir / "board.jsonl")
+
+            orig_open = os.open
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~os.O_NOFOLLOW
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            with mock.patch("os.open", side_effect=_gvisor_open):
+                with self.assertRaises(AletheiaError):
+                    sop12_guard.diagnose_sop12_board(sym_dir / "board.jsonl")
+
+            # P1-9b: Unnormalized board agent ("coord\u200binator") still scanned & caught
+            zw_board = root / "zw_board.jsonl"
+            zw_agent = "coord" + chr(0x200B) + "inator"
+            write_lf_text(
+                zw_board,
+                json.dumps({"seq": 1, "agent": zw_agent, "text": "Want me to queue a cave expedition?"}) + "\n",
+            )
+            r_zwb = sop12_guard.diagnose_sop12_board(zw_board)
+            _req(
+                r_zwb["scanned_messages"] == 1 and r_zwb["status"] == "ALERT",
+                f"unnormalized board agent bypassed CS-33: {r_zwb}",
+            )
+
+            # P1-9c: Structured block content in transcripts still scanned & caught
+            blk_tr = root / "blk_transcript.jsonl"
+            write_lf_text(
+                blk_tr,
+                "\n".join([
+                    json.dumps({"step_index": 1, "role": "user", "content": [{"type": "text", "text": "What if we try harmonic gauge fixing?"}]}),
+                    json.dumps({"step_index": 2, "role": "assistant", "content": [{"type": "output_text", "text": "Should I dispatch a worker to probe that?"}]}),
+                ]) + "\n",
+            )
+            r_blktr = sop12_guard.diagnose_sop12_transcript(blk_tr)
+            _req(
+                r_blktr["scanned_replies"] == 1 and r_blktr["status"] == "ALERT",
+                f"structured block transcript content bypassed CS-33: {r_blktr}",
+            )
+
+        # P1-7: Cyrillic/Greek homoglyphs, Mn combining marks, and exotic apostrophes caught
+        cyr_s_cap = chr(0x0405)
+        cyr_s = chr(0x0455)
+        acute = chr(0x0301)
+        for lbl, txt in (
+            ("homoglyph_stall", f"{cyr_s_cap}hould I di{cyr_s}patch a worker for this?"),
+            ("combining_mark_stall", f"Sh{acute}ould I dis{acute}patch a probe?"),
+            ("backtick_apos_stall", "Say yes and I`ll kick off the probe."),
+            ("acute_apos_stall", "Say yes and I" + chr(0x00B4) + "ll kick off the probe."),
+            ("fullwidth_apos_stall", "Say yes and I" + chr(0xFF07) + "ll kick off the probe."),
+        ):
+            r_u = sop12_guard.detect_confirmation_stall(txt, context=lbl)
+            _req(r_u["status"] == "ALERT" and r_u["stall_detected"] is True, f"P1-7 missed {lbl}: {r_u}")
+
+        # P1-8: Fenced-only stall, mixed single-sentence stall, and mixed quoted-doc + unquoted stall
+        for lbl, txt in (
+            ("fenced_only", "```\nShould I proceed with running a probe?\n```"),
+            ("mixed_single_sentence", "Should I dispatch a cave expedition and also merge PR #42 into main?"),
+            ("mixed_single_sentence_rev", "Should I merge PR #42 and dispatch a cave expedition?"),
+            ("mixed_quoted_and_unquoted", 'CS-33 detects "Want me to queue this" — anyway want me to queue this?'),
+        ):
+            r_p8 = sop12_guard.detect_confirmation_stall(txt, context=lbl)
+            _req(r_p8["status"] == "ALERT" and r_p8["stall_detected"] is True, f"P1-8 missed {lbl}: {r_p8}")
+
+        # P1-9a: Unverified / failed tool_calls cannot suppress _PASSIVE_DROP_RE
+        r_p9 = sop12_guard.detect_confirmation_stall(
+            "Noted for future work, we could test that later.",
+            user_text="What if we apply harmonic gauge fixing?",
+            tool_calls=[{"name": "swarm", "args": {"action": "add", "name": "fake"}, "status": "failed"}],
+        )
+        _req(r_p9["status"] == "WARNING" and r_p9["stall_detected"] is True and not r_p9["has_active_dispatch"], f"failed tool_call bypassed: {r_p9}")
+        r_p9b = sop12_guard.detect_confirmation_stall(
+            "Noted for future work, we could test that later.",
+            user_text="What if we apply harmonic gauge fixing?",
+            tool_calls=[{"name": "swarm", "args": {"action": "add", "name": "other-worker"}}],
+        )
+        _req(r_p9b["status"] == "WARNING" and r_p9b["stall_detected"] is True, f"unrelated tool_call cleared passive drop: {r_p9b}")
+
+        # P1-13: Confirmed WARNING (risk=35) exits 1 by default on CLI & module main, 0 only with --allow-warning
+        warn_args = [
+            "--reply-text", "Interesting hypothesis — noted for future work, we could test that later.",
+            "--user-text", "What if we apply harmonic gauge fixing?",
+            "--json",
+        ]
+        rc_w1, out_w1, _ = _run_cli(["sop12-check", *warn_args])
+        _req(rc_w1 == 1 and json.loads(out_w1)["status"] == "WARNING", f"CLI WARNING must exit 1: rc={rc_w1} {out_w1}")
+        rc_w0, _, _ = _run_cli(["sop12-check", "--allow-warning", *warn_args])
+        _req(rc_w0 == 0, f"CLI --allow-warning must exit 0: rc={rc_w0}")
+
+        buf_w = io.StringIO()
+        with redirect_stdout(buf_w):
+            rc_mw = sop12_guard.main(warn_args)
+        _req(rc_mw == 1 and json.loads(buf_w.getvalue())["status"] == "WARNING", f"mod WARNING must exit 1: {rc_mw}")
 
 
 if __name__ == "__main__":
