@@ -61,10 +61,24 @@ TRANSFORM_FAMILIES: tuple[str, ...] = (
 
 _FENCED_CODE_RE = re.compile(r"```[^\n]*\n?(.*?)```", re.DOTALL)
 _FENCE_EXAMPLE_FRAMING_RE = re.compile(
-    r"\b(?:law\s*2b|cs-?34|example|anti[- ]?pattern|forbids?|guards?|detects?|demo|template)\b",
+    r"\b(?:law\s*2b|cs-?34|anti[- ]?pattern|anti[- ]?premature)\b",
     re.IGNORECASE,
 )
-_CLAUSE_SPLIT_RE = re.compile(r"(?:\n+|(?<=[.?!])\s+)")
+_CLAUSE_SPLIT_RE = re.compile(
+    r"(?:\n+|(?<=[.?!;:])\s+|\s+(?:--|—|–|\|)\s+|"
+    r",\s+(?=(?:yet|but|however|though|although|still|meanwhile|nevertheless|nonetheless|"
+    r"verdict\b|status\b|strong\b|promising\b|our\b|this\b|wins\b|falsified\b|abandoned\b|"
+    r"the\s+(?:study|experiment|probe|track|hypothesis|run)\b))|"
+    r"\s+(?:but|yet|however)\s+|"
+    r"\s+and\s+(?=(?:verdict\b|status\b|our\b|this\b|strong\b|promising\b|we\b|"
+    r"the\s+(?:study|experiment|probe|track|run)\b)))",
+    re.IGNORECASE,
+)
+_EXPLICIT_STUDY_VERDICT_RE = re.compile(
+    r"(?:\b(?:verdict|status|outcome|conclusion)\s*[:=]|\b(?:verdict|status)\s+(?:is\s+)?(?:falsified|n0_falsified|falsified_raw)\b|"
+    r"\b(?:our|this)\s+(?:study|probe|run|track|experiment|hypothesis|signal)\b)",
+    re.IGNORECASE,
+)
 _NEGATION_PREFIX_RE = re.compile(
     r"\b(?:no|not|without|never|neither|skipped|omitted|untested|zero|0|"
     r"did\s+not|didn't|failed\s+to|lacks|lacking|missing|absent)\b",
@@ -471,9 +485,12 @@ def detect_premature_closure(
     stripped = _strip_fenced_blocks(text)
     norm = _normalize_text(stripped)
 
-    # Filter ONLY individual rule-doc meta-clauses (NEVER short-circuit the whole document!)
+    # Filter ONLY pure rule-doc meta-clauses (NEVER drop clauses carrying explicit study/verdict declarations!)
     clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(norm) if c.strip()]
-    kept_clauses = [c for c in clauses if _RULE_DOC_RE.search(c) is None]
+    kept_clauses = [
+        c for c in clauses
+        if _RULE_DOC_RE.search(c) is None or _EXPLICIT_STUDY_VERDICT_RE.search(c) is not None
+    ]
     if clauses and not kept_clauses:
         return {
             "schema": LAW2B_GUARD_SCHEMA,
@@ -869,8 +886,10 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--audit-log", type=Path, default=None, help="Optional verification/AUDIT_LOG.md file")
     parser.add_argument("--verdict-json", type=Path, default=None, help="Optional structured verdict JSON file")
     parser.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
-    parser.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
-    parser.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
+    warn_grp = parser.add_mutually_exclusive_group()
+    warn_grp.add_argument("--fail-on-warning", dest="fail_on_warning", action="store_true", help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    warn_grp.add_argument("--allow-warning", dest="fail_on_warning", action="store_false", help="Exit 0 on WARNING (fail only on ALERT)")
+    parser.set_defaults(fail_on_warning=True)
     parser.add_argument("--self-test", action="store_true", help="Run built-in CS-34 R5 adversarial self-test")
     parser.add_argument("--json", action="store_true", help="Emit canonical JSON output")
     return parser
@@ -879,7 +898,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
-    fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
+    fail_statuses = ("ALERT", "WARNING") if args.fail_on_warning else ("ALERT",)
     try:
         if args.self_test:
             payload: dict[str, Any] = run_self_test()

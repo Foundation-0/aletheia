@@ -54,7 +54,7 @@ _RESEARCH_ACTION_IN_CLAUSE_RE = re.compile(
     re.IGNORECASE,
 )
 _FENCE_EXAMPLE_FRAMING_RE = re.compile(
-    r"\b(?:sop-?12|cs-?33|forbids?|anti[- ]?pattern|example|never\s+(?:emit|say|ask)|bad\s+reply|do\s+not\s+ask)\b",
+    r"\b(?:sop-?12|cs-?33|anti[- ]?pattern|never\s+(?:emit|say|ask)|bad\s+reply|do\s+not\s+ask)\b",
     re.IGNORECASE,
 )
 
@@ -785,8 +785,10 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--board", type=Path, default=None, help="Optional swarm board JSONL file")
     parser.add_argument("--transcript", type=Path, default=None, help="Optional transcript JSONL file")
     parser.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace dir")
-    parser.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
-    parser.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
+    warn_grp = parser.add_mutually_exclusive_group()
+    warn_grp.add_argument("--fail-on-warning", dest="fail_on_warning", action="store_true", help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    warn_grp.add_argument("--allow-warning", dest="fail_on_warning", action="store_false", help="Exit 0 on WARNING (fail only on ALERT)")
+    parser.set_defaults(fail_on_warning=True)
     parser.add_argument("--self-test", action="store_true", help="Run built-in R5 adversarial self-test")
     parser.add_argument("--json", action="store_true", help="Emit canonical JSON output")
     return parser
@@ -795,7 +797,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
-    fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
+    fail_statuses = ("ALERT", "WARNING") if args.fail_on_warning else ("ALERT",)
     try:
         if args.self_test:
             payload: dict[str, Any] = run_self_test()

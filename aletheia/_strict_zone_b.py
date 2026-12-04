@@ -487,6 +487,152 @@ def verify_regular_file_path(
     return out if isinstance(out, Path) else Path(str(path))
 
 
+def walk_regular_files_nofollow(
+    base_dir: Any,
+    label: str,
+    *,
+    suffix: str,
+    err_cls: Type[ValueError],
+    skip_dirs: frozenset[str] = frozenset(),
+    max_bytes: int = MAX_FILE_BYTES,
+    missing_ok: bool = True,
+    path_code: str = "INVALID_PATH",
+    not_reg_code: str = "NOT_REGULAR_FILE",
+    io_code: str = "IO_ERROR",
+    too_large_code: str = "FILE_TOO_LARGE",
+    symlink_code: str = "SYMLINK_FORBIDDEN",
+) -> list[tuple[Path, bytes]]:
+    """Recursively walk `base_dir` via `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` + `O_NOFOLLOW|O_NONBLOCK` + `fstat` `S_ISREG`.
+
+    Fails closed immediately on any symlink directory, symlink file, or non-regular matching file (e.g. FIFO/device)
+    without blocking or escaping outside `base_dir`.
+    """
+    all_parts = _split_clean_abs_parts(
+        base_dir,
+        label,
+        err_cls=err_cls,
+        path_code=path_code,
+        io_code=io_code,
+        symlink_code=symlink_code,
+        allow_root_only=True,
+    )
+    abs_base = Path(os.sep).joinpath(*all_parts) if all_parts else Path(os.sep)
+    if missing_ok and all_parts:
+        try:
+            st_base = os.lstat(abs_base)
+        except FileNotFoundError:
+            return []
+        except OSError as exc:
+            raise err_cls(io_code, f"{label}: lstat failed: {exc}") from exc
+        if stat.S_ISLNK(st_base.st_mode):
+            raise err_cls(symlink_code, f"{label}: symlink directory forbidden: {abs_base.name!r}") from OSError(
+                errno.ELOOP, os.strerror(errno.ELOOP), abs_base.name
+            )
+        if not stat.S_ISDIR(st_base.st_mode):
+            raise err_cls(not_reg_code, f"{label}: non-directory at {abs_base.name!r}")
+
+    root_fd = _open_dir_chain(
+        all_parts,
+        label,
+        err_cls=err_cls,
+        io_code=io_code,
+        symlink_code=symlink_code,
+    )
+    results: list[tuple[Path, bytes]] = []
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+    def _walk(cur_fd: int, cur_path: Path) -> None:
+        try:
+            names = sorted(os.listdir(cur_fd))
+        except OSError as exc:
+            raise err_cls(io_code, f"{label}: listdir failed: {exc}") from exc
+        for name in names:
+            entry_path = cur_path / name
+            try:
+                st_l = os.lstat(name, dir_fd=cur_fd)
+            except OSError as exc:
+                raise err_cls(io_code, f"{label}: lstat failed at {name!r}: {exc}") from exc
+            if stat.S_ISLNK(st_l.st_mode):
+                raise err_cls(symlink_code, f"{label}: symlink forbidden: {name!r}") from OSError(
+                    errno.ELOOP, os.strerror(errno.ELOOP), name
+                )
+            if stat.S_ISDIR(st_l.st_mode):
+                if name in skip_dirs:
+                    continue
+                sub_fd = _step_dir_nofollow(
+                    cur_fd,
+                    name,
+                    label,
+                    err_cls=err_cls,
+                    io_code=io_code,
+                    symlink_code=symlink_code,
+                )
+                try:
+                    _walk(sub_fd, entry_path)
+                finally:
+                    try:
+                        os.close(sub_fd)
+                    except OSError:
+                        pass
+                continue
+            if not name.endswith(suffix):
+                continue
+            require(
+                stat.S_ISREG(st_l.st_mode),
+                err_cls,
+                not_reg_code,
+                f"{label}: non-regular file forbidden: {name!r}",
+            )
+            fd: int | None = None
+            try:
+                try:
+                    fd = os.open(name, file_flags, dir_fd=cur_fd)
+                except OSError as exc:
+                    raise err_cls(io_code, f"{label}: open failed at {name!r}: {exc}") from exc
+                st_f = os.fstat(fd)
+                if (
+                    stat.S_ISLNK(st_f.st_mode)
+                    or st_f.st_dev != st_l.st_dev
+                    or st_f.st_ino != st_l.st_ino
+                ):
+                    raise err_cls(symlink_code, f"{label}: leaf identity mismatch: {name!r}") from OSError(
+                        errno.ELOOP, os.strerror(errno.ELOOP), name
+                    )
+                require(
+                    stat.S_ISREG(st_f.st_mode),
+                    err_cls,
+                    not_reg_code,
+                    f"{label}: non-regular file forbidden: {name!r}",
+                )
+                require(st_f.st_size <= max_bytes, err_cls, too_large_code, f"{label}: {name!r} exceeds {max_bytes} bytes")
+                chunks: list[bytes] = []
+                total = 0
+                while True:
+                    chunk = os.read(fd, _READ_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    require(total <= max_bytes, err_cls, too_large_code, f"{label}: {name!r} exceeds {max_bytes} bytes")
+                    chunks.append(chunk)
+                results.append((entry_path, b"".join(chunks)))
+            finally:
+                if fd is not None:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+
+    try:
+        _walk(root_fd, abs_base)
+    finally:
+        try:
+            os.close(root_fd)
+        except OSError:
+            pass
+    results.sort(key=lambda item: item[0].as_posix())
+    return results
+
+
 _BIDI_CPS: frozenset[int] = frozenset({
     0x061C, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069,
 })

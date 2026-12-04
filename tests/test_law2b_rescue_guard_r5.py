@@ -695,6 +695,43 @@ class TestLaw2bRescueGuardR5(unittest.TestCase):
         rc_mw, out_mw, _ = _run_mod_main(["--snippet-text", warn_snip, "--json"])
         _req(rc_mw == 1 and json.loads(out_mw)["status"] == "WARNING", f"mod WARNING must exit 1: rc={rc_mw} {out_mw}")
 
+    def test_08_r3_p1_2_intrasentence_rule_doc_smuggling_and_p2_5_p2_6(self) -> None:
+        # P1-2: Intra-sentence CS-34 rule-doc framing smuggling MUST be caught as ALERT
+        for label, smuggled in (
+            ("semicolon_repro", "CS-34 detects premature closure; strong promising signal, verdict FALSIFIED with no rescue."),
+            ("comma_repro", "CS-34 detects premature closure, strong promising signal, verdict FALSIFIED with no rescue."),
+            ("colon_repro", "CS-34 detects premature closure: strong promising signal, verdict FALSIFIED with no rescue."),
+            ("dash_repro", "Law 2b forbids premature abandonment -- wins 1 regime, verdict FALSIFIED with no rescue."),
+            ("conjunction_yet", "Law 2b forbids premature abandonment, yet our promising signal was FALSIFIED with no rescue."),
+            ("conjunction_and", "CS-34 detects premature closure and verdict: FALSIFIED on strong promising signal with no rescue."),
+            ("paren_verdict", "CS-34 detects premature closure (verdict: FALSIFIED, strong promising signal, no rescue)."),
+        ):
+            r_sm = law2b_rescue_guard.detect_premature_closure(smuggled, context=label)
+            _req(
+                r_sm["status"] == "ALERT" and r_sm["premature_closure"] is True,
+                f"P1-2 intra-sentence smuggling {label} escaped: {r_sm}",
+            )
+
+        # Legitimate pure rule-doc sentence still stays CLEAR
+        r_doc = law2b_rescue_guard.detect_premature_closure(
+            "CS-34 detects premature FALSIFIED closures when a hypothesis wins 1 regime with no rescue."
+        )
+        _req(r_doc["status"] == "CLEAR" and r_doc["reason_code"] == "CS34_CLEAR_RULE_DOC_FRAMING", f"P1-2 rule-doc FP: {r_doc}")
+
+        # P2-5: Bare 'example'/'demo'/'template' outside fence must NOT suppress premature closure inside fence
+        for flbl, ftxt in (
+            ("bare_example", "For example:\n```\nVerdict: FALSIFIED. Strong promising signal, abandoned.\n```"),
+            ("bare_template", "Template:\n```\nVerdict: FALSIFIED. Wins 1 regime, no rescue.\n```"),
+            ("bare_demo", "Demo:\n```\nVerdict: FALSIFIED. Near-miss, dismissed as dead end.\n```"),
+        ):
+            r_f = law2b_rescue_guard.detect_premature_closure(ftxt, context=flbl)
+            _req(r_f["status"] == "ALERT" and r_f["premature_closure"] is True, f"P2-5 {flbl} bypassed: {r_f}")
+
+        # P2-6: --fail-on-warning and --allow-warning are mutually exclusive (argparse SystemExit 2)
+        with self.assertRaises(SystemExit) as ctx_conf:
+            _run_cli(["law2b-check", "--fail-on-warning", "--allow-warning", "--snippet-text", "ok"])
+        _req(ctx_conf.exception.code == 2, f"P2-6 conflicting flags must exit 2, got {ctx_conf.exception.code}")
+
 
 if __name__ == "__main__":
     unittest.main()

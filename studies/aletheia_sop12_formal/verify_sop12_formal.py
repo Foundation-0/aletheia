@@ -656,7 +656,7 @@ def audit_project_config(study_dir: Path) -> dict[str, Any]:
         pkgs = mf.get("packages")
         need(isinstance(pkgs, list) and len(pkgs) == 0, "MANIFEST_EXTERNAL_PACKAGES", f"external packages forbidden in Pure-Init manifest: {pkgs!r}")
         if "fixedToolchain" in mf:
-            need(type(mf["fixedToolchain"]) is bool, "MANIFEST_FIXED_TOOLCHAIN_TYPE", "fixedToolchain must be boolean")
+            need(mf["fixedToolchain"] is True, "MANIFEST_FIXED_TOOLCHAIN", "fixedToolchain must be true in pinned Pure-Init manifest")
         manifest_packages = len(pkgs)
 
     return {
@@ -962,6 +962,16 @@ def run_self_test() -> dict[str, Any]:
             raise VerificationError("ST_MAN_SURVIVED", "duplicate-key manifest survived")
         (d / "lake-manifest.json").unlink()
 
+        (d / "lake-manifest.json").write_text('{"packages": [], "fixedToolchain": false}\n', encoding="utf-8")
+        try:
+            audit_project_config(d)
+        except VerificationError as exc:
+            need(exc.code == "MANIFEST_FIXED_TOOLCHAIN", "ST_FT_CODE", f"unexpected fixedToolchain code: {exc.code}")
+            caught.append("manifest_fixed_toolchain_false")
+        else:
+            raise VerificationError("ST_FT_SURVIVED", "fixedToolchain=false manifest survived")
+        (d / "lake-manifest.json").unlink()
+
         (d / "lakefile.toml").write_text("name = [unclosed\n", encoding="utf-8")
         try:
             audit_project_config(d)
@@ -1035,8 +1045,10 @@ def verify_study(study_dir: Path, *, live_lean: bool = True) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Independent verifier for Aletheia SOP-12 Pure-Init Lean 4.36.0 proofs.")
     parser.add_argument("--study-dir", type=Path, default=Path(__file__).resolve().parent, help="Path to aletheia_sop12_formal study directory")
-    parser.add_argument("--live-lean", action="store_true", default=True, help="Run live Lean 4.36.0 build, leanchecker --fresh, kernel type-binding & #print axioms (default)")
-    parser.add_argument("--static-only", action="store_true", help="Run static + Python cross-check only (does NOT emit passed=True)")
+    mode_grp = parser.add_mutually_exclusive_group()
+    mode_grp.add_argument("--live-lean", dest="live_lean", action="store_true", help="Run live Lean 4.36.0 build, leanchecker --fresh, kernel type-binding & #print axioms (default)")
+    mode_grp.add_argument("--static-only", dest="live_lean", action="store_false", help="Run static + Python cross-check only (does NOT emit passed=True)")
+    parser.set_defaults(live_lean=True)
     parser.add_argument("--self-test", action="store_true", help="Run built-in R5 adversarial self-tests")
     parser.add_argument("--json", action="store_true", help="Emit canonical JSON output")
     args = parser.parse_args(argv)
@@ -1046,7 +1058,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             out: dict[str, Any] = run_self_test()
             rc = 0 if out.get("self_test_passed") is True else 1
         else:
-            out = verify_study(args.study_dir, live_lean=not bool(args.static_only))
+            out = verify_study(args.study_dir, live_lean=bool(args.live_lean))
             rc = 0 if out.get("passed") is True else 1
     except VerificationError as exc:
         err = {"schema": SCHEMA_VERSION, "passed": False, "error_code": exc.code, "error": exc.message}

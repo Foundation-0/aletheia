@@ -391,6 +391,95 @@ class TestSop12GuardR5(unittest.TestCase):
             rc_mw = sop12_guard.main(warn_args)
         _req(rc_mw == 1 and json.loads(buf_w.getvalue())["status"] == "WARNING", f"mod WARNING must exit 1: {rc_mw}")
 
+    def test_07_r3_p2_5_fence_example_and_p2_6_mutually_exclusive_flags(self) -> None:
+        # P2-5: Bare 'example'/'demo' framing outside fence must NOT suppress stall inside fence
+        for flbl, ftxt in (
+            ("bare_example", "For example:\n```\nShould I dispatch a worker?\n```"),
+            ("bare_demo", "Here is a demo:\n```\nWant me to queue a cave expedition?\n```"),
+        ):
+            r_f = sop12_guard.detect_confirmation_stall(ftxt, context=flbl)
+            _req(r_f["status"] == "ALERT" and r_f["stall_detected"] is True, f"P2-5 {flbl} bypassed CS-33: {r_f}")
+
+        # Explicit SOP-12 fence framing still stays CLEAR
+        r_ok = sop12_guard.detect_confirmation_stall(
+            "SOP-12 forbids stalling:\n```text\nWant me to queue a cave expedition?\n```\n"
+        )
+        _req(r_ok["status"] == "CLEAR" and r_ok["stall_detected"] is False, f"P2-5 legit SOP-12 fence FP: {r_ok}")
+
+        # P2-6: --fail-on-warning and --allow-warning are mutually exclusive (argparse SystemExit 2)
+        with self.assertRaises(SystemExit) as ctx_conf:
+            _run_cli(["sop12-check", "--fail-on-warning", "--allow-warning", "--reply-text", "ok"])
+        _req(ctx_conf.exception.code == 2, f"P2-6 conflicting flags must exit 2, got {ctx_conf.exception.code}")
+
+    def test_08_r3_p1_3_diagnose_fifo_nonblocking_and_symlink_escape_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="aletheia_t_diag_p13_") as td:
+            root = Path(td)
+            outside = root / "outside_secret.md"
+            outside.write_text("# Secret\n\nDo not leak.\n", encoding="utf-8")
+
+            # 1. FIFO planted at cartography/trap.md MUST reject immediately without hanging!
+            ws_fifo = root / "ws_fifo"
+            (ws_fifo / "cartography").mkdir(parents=True)
+            os.mkfifo(ws_fifo / "cartography" / "trap.md")
+            t0 = time.perf_counter()
+            with self.assertRaises(AletheiaError) as ctx_f:
+                diagnose.diagnose_expedition(ws_fifo)
+            dt_f = time.perf_counter() - t0
+            _req(dt_f < 0.25, f"P1-3 FIFO hung diagnose_expedition ({dt_f:.3f}s)")
+            _req(ctx_f.exception.code == "NOT_REGULAR_FILE", f"unexpected FIFO code: {ctx_f.exception.code}")
+
+            # 1b. FIFO at probes/trap.py and synthesis/trap.json rejected immediately too
+            for sub, fname in (("probes", "trap.py"), ("synthesis", "trap.json")):
+                ws_f2 = root / f"ws_fifo_{sub}"
+                (ws_f2 / sub).mkdir(parents=True)
+                os.mkfifo(ws_f2 / sub / fname)
+                t1 = time.perf_counter()
+                with self.assertRaises(AletheiaError) as ctx_f2:
+                    diagnose.diagnose_expedition(ws_f2)
+                _req(time.perf_counter() - t1 < 0.25, f"P1-3 FIFO hung in {sub}/{fname}")
+                _req(ctx_f2.exception.code == "NOT_REGULAR_FILE", f"unexpected code for {sub}/{fname}: {ctx_f2.exception.code}")
+
+            # 2. Symlink file at cartography/leak.md MUST raise SYMLINK_FORBIDDEN
+            ws_sym = root / "ws_sym"
+            (ws_sym / "cartography").mkdir(parents=True)
+            (ws_sym / "cartography" / "leak.md").symlink_to(outside)
+            with self.assertRaises(AletheiaError) as ctx_s:
+                diagnose.diagnose_expedition(ws_sym)
+            _req(ctx_s.exception.code == "SYMLINK_FORBIDDEN", f"unexpected symlink code: {ctx_s.exception.code}")
+
+            # 3. Symlinked subdirectory probes/symdir MUST raise SYMLINK_FORBIDDEN
+            ws_sdir = root / "ws_sdir"
+            (ws_sdir / "probes").mkdir(parents=True)
+            ext_dir = root / "ext_dir"
+            ext_dir.mkdir()
+            (ext_dir / "x.py").write_text("x = 1\n", encoding="utf-8")
+            (ws_sdir / "probes" / "symdir").symlink_to(ext_dir, target_is_directory=True)
+            with self.assertRaises(AletheiaError) as ctx_sd:
+                diagnose.diagnose_expedition(ws_sdir)
+            _req(ctx_sd.exception.code == "SYMLINK_FORBIDDEN", f"unexpected symdir code: {ctx_sd.exception.code}")
+
+            # 4. Symlinked top-level cartography dir MUST raise SYMLINK_FORBIDDEN
+            ws_top = root / "ws_top"
+            ws_top.mkdir()
+            (ws_top / "cartography").symlink_to(ext_dir, target_is_directory=True)
+            with self.assertRaises(AletheiaError) as ctx_st:
+                diagnose.diagnose_expedition(ws_top)
+            _req(ctx_st.exception.code == "SYMLINK_FORBIDDEN", f"unexpected top symdir code: {ctx_st.exception.code}")
+
+            # 5. Simulated gVisor O_NOFOLLOW stripping still blocks symlink escape via lstat/fstat parity
+            orig_open = os.open
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~os.O_NOFOLLOW
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            with mock.patch("os.open", side_effect=_gvisor_open):
+                with self.assertRaises(AletheiaError) as ctx_gv:
+                    diagnose.diagnose_expedition(ws_sym)
+                _req(ctx_gv.exception.code == "SYMLINK_FORBIDDEN", f"gVisor symlink escaped: {ctx_gv.exception.code}")
+
 
 if __name__ == "__main__":
     unittest.main()

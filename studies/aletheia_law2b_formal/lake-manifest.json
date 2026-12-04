@@ -3,4 +3,4 @@
  "packages": [],
  "name": "Law2bTransformRescue",
  "lakeDir": ".lake",
- "fixedToolchain": false}
+ "fixedToolchain": true}

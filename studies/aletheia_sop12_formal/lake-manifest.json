@@ -3,4 +3,4 @@
  "packages": [],
  "name": "Sop12ZeroDrop",
  "lakeDir": ".lake",
- "fixedToolchain": false}
+ "fixedToolchain": true}

@@ -275,8 +275,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_s12.add_argument("--board", type=Path, default=None, help="Optional swarm board JSONL file")
     p_s12.add_argument("--transcript", type=Path, default=None, help="Optional transcript JSONL file")
     p_s12.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
-    p_s12.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
-    p_s12.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
+    s12_warn = p_s12.add_mutually_exclusive_group()
+    s12_warn.add_argument("--fail-on-warning", dest="fail_on_warning", action="store_true", help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    s12_warn.add_argument("--allow-warning", dest="fail_on_warning", action="store_false", help="Exit 0 on WARNING (fail only on ALERT)")
+    p_s12.set_defaults(fail_on_warning=True)
     p_s12.add_argument("--self-test", action="store_true", help="Run built-in CS-33 R5 adversarial self-test")
     p_s12.add_argument("--json", action="store_true", help="Emit JSON output")
 
@@ -287,8 +289,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_l2b.add_argument("--audit-log", type=Path, default=None, help="Optional verification/AUDIT_LOG.md file")
     p_l2b.add_argument("--verdict-json", type=Path, default=None, help="Optional structured verdict JSON file")
     p_l2b.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
-    p_l2b.add_argument("--fail-on-warning", action="store_true", default=True, help="Exit 1 on WARNING as well as ALERT (default: enabled)")
-    p_l2b.add_argument("--allow-warning", action="store_true", help="Exit 0 on WARNING (fail only on ALERT)")
+    l2b_warn = p_l2b.add_mutually_exclusive_group()
+    l2b_warn.add_argument("--fail-on-warning", dest="fail_on_warning", action="store_true", help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    l2b_warn.add_argument("--allow-warning", dest="fail_on_warning", action="store_false", help="Exit 0 on WARNING (fail only on ALERT)")
+    p_l2b.set_defaults(fail_on_warning=True)
     p_l2b.add_argument("--self-test", action="store_true", help="Run built-in CS-34 R5 adversarial self-test")
     p_l2b.add_argument("--json", action="store_true", help="Emit JSON output")
 
@@ -497,7 +501,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if res["passed"] else 1
 
         if args.command == "sop12-check":
-            fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
+            fail_statuses = ("ALERT", "WARNING") if args.fail_on_warning else ("ALERT",)
             if args.self_test:
                 res = run_sop12_self_test()
                 _emit(res, as_json)
@@ -519,7 +523,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1 if res["status"] in fail_statuses else 0
 
         if args.command == "law2b-check":
-            fail_statuses = ("ALERT",) if args.allow_warning else ("ALERT", "WARNING")
+            fail_statuses = ("ALERT", "WARNING") if args.fail_on_warning else ("ALERT",)
             if args.self_test:
                 res = run_law2b_self_test()
                 _emit(res, as_json)
