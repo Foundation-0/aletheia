@@ -22,3 +22,4 @@ Status values:
 | `check_040`, `check_042`, `check_045` | Foundation-0/cave-expedition | not on main at 9729839 | `9729839` | none on main | none |
 | `NEXT_WAVES_COMPUTE.md` | Foundation-0/cave-expedition | not on main at 9729839 | `9729839` | none on main | none |
 | `AUDIT-006R` instrument, `project-asma#101` | Foundation-0/project-asma | main (merged as `f2f92ee`, 2026-11-22) | `de88b12` | `studies/expedition-mobius-ropt/optimal_inertia_rank.py` | `84aba2bdce27c1243ee5e3de2a2d248126c17ad2337269c43c227e099367f7c9` |
+| `verify_transformed_fits.py` and its Law 2b records, cited by the history-of-science domain pack | Foundation-0/hist0ria | PR-only | `f5704fc`, read 2026-12-03 | `excavations/transformed-fits/` on PR 1, branch `excavation/other-houses-and-transformed-fits` | `64d1c842c5de24eeac7c5030ef78a9bbbd25ab41b6a97e9ab37ff5bf459d9143` (verifier) |

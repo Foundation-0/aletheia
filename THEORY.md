@@ -158,4 +158,4 @@ Applying Laws 1–5 honestly to Aletheia's own claims requires recording its cla
 - **Formal Specification:** [`spec/LAWS_AND_GATES.md`](spec/LAWS_AND_GATES.md)
 - **Empirical Evidence:** [`evidence/cave-expedition-case-study.md`](evidence/cave-expedition-case-study.md), [`evidence/symbiosis-wave2-case-study.md`](evidence/symbiosis-wave2-case-study.md), [`evidence/symbiosis-round3-10labs-case-study.md`](evidence/symbiosis-round3-10labs-case-study.md), & [`evidence/symbiosis-round4-ramanujan-hawking-case-study.md`](evidence/symbiosis-round4-ramanujan-hawking-case-study.md)
 - **Executable 3-Second Demonstration:** [`examples/worked_resonance_cycle/README.md`](examples/worked_resonance_cycle/README.md)
-- **Domain Adaptation Packs (6 Disciplines):** [`domains/README.md`](domains/README.md)
+- **Domain Adaptation Packs (7 Disciplines):** [`domains/README.md`](domains/README.md)
