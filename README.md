@@ -150,8 +150,9 @@ aletheia/
 ├── aletheia/                                  # Executable Python 3 stdlib CLI v2.1.0 (init, audit-check, mutate, diagnose, gate-v2, safety-scan, ratchet, mde, calculus, handoff, install, twin-check, research-verify)
 ├── tests/                                     # Self-verifying stdlib test & R5 mutation suite (tests/run_all.py, test_gates_v2_r5.py, test_safety_r5.py, test_audit_walk_fail_closed.py, test_twin_check.py, test_external_evidence.py, test_research_dag.py)
 ├── examples/
-│   └── worked_resonance_cycle/                # 3-second zero-float executable demo of a full Aletheia breakthrough cycle
-├── domains/                                   # 6 practitioner Domain Adaptation Packs + Rosetta Stone index (domains/README.md)
+│   ├── worked_resonance_cycle/                # 3-second zero-float executable demo of a full Aletheia breakthrough cycle
+│   └── law2b_transmitted_number/              # 1-second zero-float demo of Law 2b: one rescue certified, one fit refused
+├── domains/                                   # 7 practitioner Domain Adaptation Packs + Rosetta Stone index (domains/README.md)
 │   ├── mathematics-and-formal-proof.md
 │   ├── theoretical-and-computational-physics.md
 │   ├── biology-and-life-sciences.md
