@@ -6,6 +6,7 @@ Stdlib-only, zero bare asserts, safe under `-I -B`, `-I -O -B`, and `-I -B -W er
 """
 from __future__ import annotations
 
+from collections import Counter
 import errno
 from functools import lru_cache
 import json
@@ -823,7 +824,6 @@ def _is_tag_or_vs_cp(cp: int) -> bool:
 
 _REPLACEMENT_CP = 0xFFFD
 MAX_DP_CHUNK_VIS = 2048
-_DP_RAW_SEEK_BLOCK = 65536
 
 
 def _classify_hidden_cp(cp: int, cat: str) -> int:
@@ -1108,9 +1108,12 @@ def _compile_anchor_index(
             valid_pref_set.add(p[:plen])
     terms = [w for w in anchor_words if len(w) >= 2] + [p for p in anchor_prefixes if p]
     trie_pat = _build_trie_regex_pattern(terms)
-    full_pat = (r"\d(?:\d|/\d)|" + trie_pat) if trie_pat else r"\d(?:\d|/\d)"
-    flags = re.IGNORECASE | (re.ASCII if all(t.isascii() for t in terms) else 0)
-    anchor_multi_re = re.compile(full_pat, flags)
+    if not trie_pat:
+        anchor_multi_re = re.compile(r"\d(?:\d|/\d)")
+    elif all(t.isascii() for t in terms):
+        anchor_multi_re = re.compile(r"\d(?:\d|/\d)|(?ai:" + trie_pat + ")")
+    else:
+        anchor_multi_re = re.compile(r"\d(?:\d|/\d)|" + trie_pat, re.IGNORECASE)
     term_charsets = tuple(sorted({frozenset(t.lower()) for t in terms}, key=len))
     return frozenset(valid_pref_set), max_word_len, anchor_multi_re, term_charsets
 
@@ -1121,13 +1124,25 @@ def _compile_char_run_re(chars: Sequence[str]) -> re.Pattern[str]:
     return re.compile("[" + "".join(re.escape(c) for c in sorted(chars)) + "]+")
 
 
-def _extract_hidden_positions(raw_span: str, hidden_run_re: re.Pattern[str]) -> frozenset[int]:
+def _extract_hidden_positions(
+    raw_span: str,
+    hidden_run_re: re.Pattern[str],
+    *,
+    strip_all_trans: Mapping[int, None],
+    collapse_trans: Mapping[int, str] | None = None,
+) -> frozenset[int]:
     """Extract interior hidden-boundary offsets relative to `raw_span`'s visible chars in C-speed split."""
-    if hidden_run_re.search(raw_span) is None:
-        return frozenset()
+    if collapse_trans is None:
+        if hidden_run_re.search(raw_span) is None:
+            return frozenset()
+        work_span = raw_span
+    else:
+        if len(raw_span.translate(strip_all_trans)) == len(raw_span):
+            return frozenset()
+        work_span = raw_span.translate(collapse_trans)
     hidden_pos: set[int] = set()
     acc = 0
-    for part in hidden_run_re.split(raw_span):
+    for part in hidden_run_re.split(work_span):
         if not part:
             continue
         if acc > 0:
@@ -1140,10 +1155,11 @@ def _build_resegmented_view(
     nfd: str,
     v_raw: str,
     strip_all_trans: Mapping[int, None],
+    all_hidden_list: Sequence[str],
     all_hidden_chars: frozenset[str],
+    has_ascii_hidden: bool,
     vis_ws_set: frozenset[str],
     distinct_vis_lower: frozenset[str],
-    hidden_run_re: re.Pattern[str],
     anchor_words: frozenset[str],
     anchor_prefixes: tuple[str, ...],
 ) -> str:
@@ -1180,6 +1196,14 @@ def _build_resegmented_view(
     if not active_spans:
         return _BACKTICK_APOS_RE.sub("'", v_raw)
 
+    if len(all_hidden_list) <= 16:
+        hidden_run_re = _compile_char_run_re(all_hidden_list)
+        collapse_trans: dict[int, str] | None = None
+    else:
+        h_mark = all_hidden_list[0]
+        hidden_run_re = re.compile(re.escape(h_mark) + "+")
+        collapse_trans = {ord(ch): h_mark for ch in all_hidden_list[1:]}
+
     raw_len = len(nfd)
     raw_cur = 0
     vis_cur = 0
@@ -1188,24 +1212,41 @@ def _build_resegmented_view(
         nonlocal raw_cur, vis_cur
         if target_vis <= vis_cur:
             return raw_cur
-        while raw_cur < raw_len:
-            nxt_raw = min(raw_len, raw_cur + _DP_RAW_SEEK_BLOCK)
-            blk_vis = len(nfd[raw_cur:nxt_raw].translate(strip_all_trans))
-            if vis_cur + blk_vis >= target_vis:
-                break
-            raw_cur = nxt_raw
-            vis_cur += blk_vis
-        lo = raw_cur
-        hi = min(raw_len, raw_cur + _DP_RAW_SEEK_BLOCK)
         need = target_vis - vis_cur
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if len(nfd[raw_cur:mid].translate(strip_all_trans)) < need:
-                lo = mid + 1
-            else:
-                hi = mid
-        vis_cur = target_vis
-        raw_cur = lo
+        while need > 0 and raw_cur < raw_len:
+            if nfd[raw_cur] in all_hidden_chars:
+                raw_cur += 1
+                if raw_cur < raw_len and nfd[raw_cur] in all_hidden_chars:
+                    if collapse_trans is None:
+                        m = hidden_run_re.match(nfd, raw_cur)
+                        raw_cur = m.end() if m is not None else raw_cur + 1
+                    else:
+                        step = 64
+                        while raw_cur < raw_len:
+                            probe = nfd[raw_cur : min(raw_len, raw_cur + step)]
+                            if not probe.translate(strip_all_trans):
+                                raw_cur += len(probe)
+                                if step < 65536:
+                                    step *= 2
+                            elif step > 1:
+                                step //= 2
+                            else:
+                                break
+                continue
+            if need == 1:
+                raw_cur += 1
+                vis_cur += 1
+                break
+            nxt = min(raw_len, raw_cur + need)
+            chunk = nfd[raw_cur:nxt]
+            v_cnt = (
+                len(chunk)
+                if (not has_ascii_hidden and chunk.isascii())
+                else len(chunk.translate(strip_all_trans))
+            )
+            raw_cur = nxt
+            vis_cur += v_cnt
+            need -= v_cnt
         return raw_cur
 
     out: list[str] = []
@@ -1217,7 +1258,12 @@ def _build_resegmented_view(
             r_start = _seek_raw_for_vis(vs)
             r_end = _seek_raw_for_vis(ve)
             raw_span = nfd[r_start:r_end]
-            hidden_pos = _extract_hidden_positions(raw_span, hidden_run_re)
+            hidden_pos = _extract_hidden_positions(
+                raw_span,
+                hidden_run_re,
+                strip_all_trans=strip_all_trans,
+                collapse_trans=collapse_trans,
+            )
             if hidden_pos:
                 out.append(
                     _resegment_hidden_token(
@@ -1250,7 +1296,12 @@ def _build_resegmented_view(
                     and bool(raw_span)
                     and (raw_span[0] in all_hidden_chars)
                 )
-                hidden_pos = _extract_hidden_positions(raw_span, hidden_run_re)
+                hidden_pos = _extract_hidden_positions(
+                    raw_span,
+                    hidden_run_re,
+                    strip_all_trans=strip_all_trans,
+                    collapse_trans=collapse_trans,
+                )
                 if hidden_pos:
                     vis_win = v_raw[cur:window_end]
                     ckey = (vis_win, hidden_pos)
@@ -1322,6 +1373,7 @@ def normalize_guard_text_views(
     nfd = _prepare_guard_nfd(text)
     distinct_chars = set(nfd)
     present_mask = 0
+    has_ascii_hidden = False
     hidden_by_bit: dict[int, list[str]] = {1: [], 2: [], 4: [], 8: []}
     vis_ws_chars: list[str] = []
 
@@ -1330,6 +1382,8 @@ def normalize_guard_text_views(
         if cls_bit:
             present_mask |= cls_bit
             hidden_by_bit[cls_bit].append(ch)
+            if ord(ch) < 0x80:
+                has_ascii_hidden = True
         elif ch.isspace():
             vis_ws_chars.append(ch)
 
@@ -1384,15 +1438,15 @@ def normalize_guard_text_views(
         for ch in distinct_chars:
             if ch not in all_hidden_set:
                 distinct_vis_lower.update(ch.lower())
-        hidden_run_re = _compile_char_run_re(all_hidden_list)
         reseg_v = _build_resegmented_view(
             nfd,
             v_raw,
             strip_all_trans,
+            all_hidden_list,
             all_hidden_set,
+            has_ascii_hidden,
             frozenset(vis_ws_chars),
             frozenset(distinct_vis_lower),
-            hidden_run_re,
             anchor_words,
             anchor_prefixes,
         )
@@ -1418,6 +1472,13 @@ def scan_unicode_counts(
         "homoglyph_mixed": 0,
     }
     distinct = set(text)
+    freq: Counter[str] | None = Counter(text) if len(distinct) > 256 else None
+    uc = unicodedata.category
+    opaque_cats = _OPAQUE_BAD_CATS
+    bidi_cps = _BIDI_CPS
+    allowed_ctrl = _ALLOWED_CONTROL_CPS
+    comb_cats = _COMBINING_CATS
+    confusable_cps = _CONFUSABLE_LETTER_CPS
     bidi_chars: list[str] = []
     tag_chars: list[str] = []
     cc_chars: list[str] = []
@@ -1426,38 +1487,85 @@ def scan_unicode_counts(
     has_ascii_alpha = False
     has_confusable = False
 
-    for ch in distinct:
+    def _is_scan_skip(ch: str) -> bool:
+        cat = uc(ch)
+        if cat in opaque_cats or cat in comb_cats or cat == "Cf":
+            return True
         cp = ord(ch)
-        cat = unicodedata.category(ch)
-        if cp in _BIDI_CPS:
-            bidi_chars.append(ch)
-        elif _is_tag_or_vs_cp(cp) or cat in _OPAQUE_BAD_CATS:
-            tag_chars.append(ch)
-        elif cat == "Cc" and cp not in _ALLOWED_CONTROL_CPS:
-            cc_chars.append(ch)
+        return (
+            cp in bidi_cps
+            or _is_tag_or_vs_cp(cp)
+            or (cat == "Cc" and cp not in allowed_ctrl)
+            or cp in (0xFEFF, 0x00AD)
+        )
+
+    for ch, ch_cnt in (freq.items() if freq is not None else ((c, 0) for c in distinct)):
+        cat = uc(ch)
+        if cat in opaque_cats:
+            if freq is not None:
+                counts["tag_or_steg"] += ch_cnt
+            else:
+                tag_chars.append(ch)
+            continue
+        cp = ord(ch)
+        if cp in bidi_cps:
+            if freq is not None:
+                counts["bidi_rtl"] += ch_cnt
+            else:
+                bidi_chars.append(ch)
+        elif _is_tag_or_vs_cp(cp):
+            if freq is not None:
+                counts["tag_or_steg"] += ch_cnt
+            else:
+                tag_chars.append(ch)
+        elif cat == "Cc" and cp not in allowed_ctrl:
+            if freq is not None:
+                counts["cc_control"] += ch_cnt
+            else:
+                cc_chars.append(ch)
         elif cat == "Cf" or cp in (0xFEFF, 0x00AD):
-            cf_chars.append(ch)
-        elif cat in _COMBINING_CATS:
+            if freq is not None:
+                counts["cf_hidden"] += ch_cnt
+            else:
+                cf_chars.append(ch)
+        elif cat in comb_cats:
             comb_chars.append(ch)
         elif ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
             has_ascii_alpha = True
-        elif cp in _CONFUSABLE_LETTER_CPS:
+        elif cp in confusable_cps:
             has_confusable = True
 
-    if bidi_chars:
-        counts["bidi_rtl"] = sum(text.count(ch) for ch in bidi_chars)
-    if tag_chars:
-        counts["tag_or_steg"] = sum(text.count(ch) for ch in tag_chars)
-    if cc_chars:
-        counts["cc_control"] = sum(text.count(ch) for ch in cc_chars)
-    if cf_chars:
-        counts["cf_hidden"] = sum(text.count(ch) for ch in cf_chars)
+    if freq is None and (bidi_chars or tag_chars or cc_chars or cf_chars):
+        if max(len(bidi_chars), len(tag_chars), len(cc_chars), len(cf_chars)) > 16:
+            bucket_freq = Counter(text)
+            if bidi_chars:
+                counts["bidi_rtl"] = sum(bucket_freq[ch] for ch in bidi_chars)
+            if tag_chars:
+                counts["tag_or_steg"] = sum(bucket_freq[ch] for ch in tag_chars)
+            if cc_chars:
+                counts["cc_control"] = sum(bucket_freq[ch] for ch in cc_chars)
+            if cf_chars:
+                counts["cf_hidden"] = sum(bucket_freq[ch] for ch in cf_chars)
+        else:
+            if bidi_chars:
+                counts["bidi_rtl"] = sum(text.count(ch) for ch in bidi_chars)
+            if tag_chars:
+                counts["tag_or_steg"] = sum(text.count(ch) for ch in tag_chars)
+            if cc_chars:
+                counts["cc_control"] = sum(text.count(ch) for ch in cc_chars)
+            if cf_chars:
+                counts["cf_hidden"] = sum(text.count(ch) for ch in cf_chars)
     if comb_chars and max_combining_stack >= 1:
         if len(comb_chars) == 1:
             needle = comb_chars[0] * max_combining_stack
             if needle in text:
                 comb_pat = re.compile(re.escape(comb_chars[0]) + "{" + str(max_combining_stack) + ",}")
                 counts["combining_stack"] = sum(1 for _ in comb_pat.finditer(text))
+        elif len(comb_chars) > 64:
+            lead_c = comb_chars[0]
+            comb_trans = {ord(c): lead_c for c in comb_chars[1:]}
+            comb_pat = re.compile(re.escape(lead_c) + "{" + str(max_combining_stack) + ",}")
+            counts["combining_stack"] = sum(1 for _ in comb_pat.finditer(text.translate(comb_trans)))
         else:
             comb_pat = re.compile(
                 "[" + "".join(re.escape(c) for c in sorted(comb_chars)) + "]{" + str(max_combining_stack) + ",}"
@@ -1465,7 +1573,17 @@ def scan_unicode_counts(
             counts["combining_stack"] = sum(1 for _ in comb_pat.finditer(text))
 
     if has_ascii_alpha and has_confusable:
-        skip_chars = frozenset(bidi_chars) | frozenset(tag_chars) | frozenset(cc_chars) | frozenset(cf_chars) | frozenset(comb_chars)
+        skip_chars = (
+            frozenset(c for c in distinct if _is_scan_skip(c))
+            if freq is not None
+            else (
+                frozenset(bidi_chars)
+                | frozenset(tag_chars)
+                | frozenset(cc_chars)
+                | frozenset(cf_chars)
+                | frozenset(comb_chars)
+            )
+        )
         tok_has_ascii_alpha = False
         tok_has_confusable = False
         for ch in text:

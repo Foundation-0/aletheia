@@ -152,9 +152,9 @@ _PDF_WS_BYTES = frozenset(b"\x00\t\n\x0c\r ")
 _PDF_DELIM_BYTES = frozenset(b"()<>[]{}/%")
 _PDF_HEX_DIGITS = frozenset(b"0123456789abcdefABCDEF")
 _PDF_NUM_RE = re.compile(rb"\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)\Z")
-_PDF_OBJ_HDR_RE = re.compile(rb"(?:^|[\r\n\t \x0c])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
+_PDF_OBJ_HDR_RE = re.compile(rb"(?:^|[\x00\r\n\t \x0c)\]}>])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
 _PDF_OBJ_START_AT_RE = re.compile(rb"\d{1,10}[\t \r\n]+\d{1,5}[\t \r\n]+obj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
-_PDF_INT_OBJ_RE = re.compile(rb"(?:^|[\r\n\t \x0c])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj[\x00\t\n\x0c\r ]+(\d{1,10})[\x00\t\n\x0c\r ]+endobj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
+_PDF_INT_OBJ_RE = re.compile(rb"(?:^|[\x00\r\n\t \x0c)\]}>])(\d{1,10})[\t \r\n]+(\d{1,5})[\t \r\n]+obj[\x00\t\n\x0c\r ]+(\d{1,10})[\x00\t\n\x0c\r ]+endobj(?=[\x00\t\n\x0c\r /<(\[%]|$)")
 _PDF_REF_RE = re.compile(rb"\b(\d{1,10})\s+(\d{1,5})\s+R\b")
 _PDF_OBJSTM_PAIR_RE = re.compile(rb"(\d+)\s+(\d+)")
 _PDF_BOUNDARY_KEYWORDS = (b"xref", b"trailer", b"startxref", b"%%EOF")
@@ -2251,6 +2251,11 @@ def _extract_low_alpha_gstates(
                         any_low = True
                     idx = end_j
                     continue
+                bad_extgstate_alpha = True
+                low_names.add(gname)
+                any_low = True
+                idx = _consume_pdf_value(toks, idx + 1)
+                continue
             idx += 1
 
     # Pass 2: Single-pass O(N) /ExtGState discovery across stream-stripped indirect headers & /ObjStm blobs.
