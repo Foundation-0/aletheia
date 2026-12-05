@@ -36,6 +36,7 @@ import unicodedata
 from typing import Any, Sequence
 
 from ._strict_zone_b import (
+    extract_regex_anchor_vocab,
     normalize_guard_text as _zb_normalize_guard_text,
     normalize_guard_text_views as _zb_normalize_guard_text_views,
     open_regular_file,
@@ -301,6 +302,23 @@ _PASSIVE_DROP_RE = re.compile(
 )
 
 
+_SOP12_ANCHOR_WORDS, _SOP12_ANCHOR_PREFIXES = extract_regex_anchor_vocab(
+    [
+        *(rx for _, rx in _CONFIRM_GATE_PATTERNS),
+        _LEADING_MODAL_RE,
+        _COORD_ACTION_SPLIT_RE,
+        *(rx for _, rx in _EXEMPT_EXTERNAL_GATE_PATTERNS),
+        _RULE_DOC_FRAMING_RE,
+        *(rx for _, rx in _DISPATCH_TEXT_PATTERNS),
+        _PI_INSIGHT_RE,
+        _PASSIVE_DROP_RE,
+        _RESEARCH_ACTION_IN_CLAUSE_RE,
+        _FENCE_RULE_REF_RE,
+        _FENCE_EXAMPLE_CUE_RE,
+    ]
+)
+
+
 def normalize_guard_text(text: str) -> str:
     """Normalize text via NFKC, homoglyph folding, combining-mark/Cf stripping, and quote/dash unification."""
     require_ok(type(text) is str, "INVALID_TEXT_TYPE", f"expected str, got {type(text).__name__}")
@@ -556,11 +574,20 @@ def detect_confirmation_stall(
     """
     require_ok(type(reply_text) is str, "INVALID_TEXT_TYPE", f"expected str, got {type(reply_text).__name__}")
     reply_views = tuple(
-        v.replace("\r\n", "\n").replace("\r", "\n") for v in _zb_normalize_guard_text_views(reply_text)
+        v.replace("\r\n", "\n").replace("\r", "\n")
+        for v in _zb_normalize_guard_text_views(
+            reply_text,
+            anchor_words=_SOP12_ANCHOR_WORDS,
+            anchor_prefixes=_SOP12_ANCHOR_PREFIXES,
+        )
     )
     if user_text is not None:
         require_ok(type(user_text) is str, "INVALID_TEXT_TYPE", f"expected str, got {type(user_text).__name__}")
-        user_views = _zb_normalize_guard_text_views(user_text)
+        user_views = _zb_normalize_guard_text_views(
+            user_text,
+            anchor_words=_SOP12_ANCHOR_WORDS,
+            anchor_prefixes=_SOP12_ANCHOR_PREFIXES,
+        )
         pi_insight_detected = any(bool(_PI_INSIGHT_RE.search(uv)) for uv in user_views)
     else:
         pi_insight_detected = False

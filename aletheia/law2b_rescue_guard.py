@@ -45,6 +45,7 @@ import unicodedata
 from typing import Any, Sequence
 
 from ._strict_zone_b import (
+    extract_regex_anchor_vocab,
     normalize_guard_text as _zb_normalize_guard_text,
     normalize_guard_text_views as _zb_normalize_guard_text_views,
     open_regular_file,
@@ -387,6 +388,27 @@ _SIMPLIFIED_SCOPE_FLAG_RE = re.compile(
 )
 
 
+_LAW2B_ANCHOR_WORDS, _LAW2B_ANCHOR_PREFIXES = extract_regex_anchor_vocab(
+    [
+        _FALSIFIED_RE,
+        *(rx for _, rx in _PROMISING_PATTERNS),
+        *(rx for _, rx in _TRANSFORM_PATTERNS),
+        *(rx for _, rx in _OBSTRUCTION_PATTERNS),
+        _MULTIPART_SYSTEM_RE,
+        _ONE_DOF_ABLATION_RE,
+        _FULL_SYSTEM_OVERCLAIM_RE,
+        _SIMPLIFIED_SCOPE_FLAG_RE,
+        _NEGATION_PREFIX_RE,
+        _FALSIFIED_NEG_PREFIX_RE,
+        _POST_NEGATION_RE,
+        _RULE_DOC_RE,
+        _EXPLICIT_STUDY_VERDICT_RE,
+        _GENERIC_RULE_HYPOTHETICAL_RE,
+        _BARE_DECLARATIVE_FALSIFIED_RE,
+    ]
+)
+
+
 def law2b_require(cond: bool, code: str, message: str) -> None:
     """Explicit named trust-path guard for `aletheia mutate --guards law2b_require`."""
     require_ok(cond, code, message)
@@ -617,7 +639,14 @@ def detect_premature_closure(
     law2b_require(type(text) is str, "CS34_NON_STRING_TEXT", "text must be a str")
     law2b_require(type(context) is str and bool(context.strip()), "CS34_INVALID_CONTEXT", "context must be a non-empty str")
 
-    views = tuple(v.replace("\r\n", "\n").replace("\r", "\n") for v in _zb_normalize_guard_text_views(text))
+    views = tuple(
+        v.replace("\r\n", "\n").replace("\r", "\n")
+        for v in _zb_normalize_guard_text_views(
+            text,
+            anchor_words=_LAW2B_ANCHOR_WORDS,
+            anchor_prefixes=_LAW2B_ANCHOR_PREFIXES,
+        )
+    )
     best: dict[str, Any] | None = None
     for view in views:
         cand = _detect_premature_closure_single_view(view, context=context)

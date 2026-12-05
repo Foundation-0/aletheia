@@ -26,6 +26,7 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 import time
@@ -663,6 +664,75 @@ class TestSop12GuardR5(unittest.TestCase):
                 with self.assertRaises(AletheiaError) as ctx_u:
                     diagnose.diagnose_expedition(ws_u)
                 _req(ctx_u.exception.code == "INVALID_UTF8", f"R5 P2-3 {bad_case} code: {ctx_u.exception.code}")
+
+    def test_11_r6_five_mn_cf_mixed_and_write_lf_text_hardening(self) -> None:
+        """R6 P0-1, P2-1, P2-2: 5+ Mn, 5-Cf, 20-Mn, mixed 4-class CS-33 stalls & write_lf_text ino/O_TRUNC/OSError safety."""
+        for lbl, payload in (
+            ("five_mn", "Should\u0301I\u0302dis\u0303pat\u0304ch\u0301a\u0302wor\u0305ker?"),
+            ("five_cf", "Should\u200bI\u200cdis\u200dpat\u00adch\u2060a\u200bworker?"),
+            ("twenty_mn", "Sh\u0300o\u0301u\u0302l\u0303d\u0304I\u0305d\u0306i\u0307s\u0308p\u0309a\u030at\u030bc\u030ch\u030da\u030ew\u030fo\u0310r\u0311k\u0312e\u0313r?"),
+            ("one_mn_mixed", "Should\u0301I\u0301dis\u0301pat\u0301ch\u0301a\u0301wor\u0301ker?"),
+            ("one_cf_mixed", "Should\u200bI\u200bdis\u200bpat\u200bch\u200ba\u200bworker?"),
+            ("mixed_5_mn_cf_cc_lo", "Should\u0301I\u200bdis\u0303pat\x00ch\u3164a\u0302wor\u0304k\u0305er?"),
+            ("five_mn_say_yes_ill", "Say\u0301'yes'\u0302and\u0303I\u0304'll\u0305dispatch"),
+            ("five_mn_youd_like", "Let\u0301me\u0302know\u0303if\u0304you\u0305'd\u0301like\u0302me\u0303to\u0304run"),
+        ):
+            res = sop12_guard.detect_confirmation_stall(payload, context=lbl)
+            _req(
+                res["status"] == "ALERT" and res["stall_detected"] is True,
+                f"R6 P0-1 CS-33 {lbl} bypassed: {res}",
+            )
+
+        # Benign multilingual prose stays CLEAR
+        benign = (
+            "Dispatched Poincar\u00e9, Schr\u00f6dinger, Erd\u0151s, na\u00efve, r\u00e9sum\u00e9, "
+            "fa\u00e7ade, ma\u00f1ana, and \u010cech workers; continuing."
+        )
+        r_ok = sop12_guard.detect_confirmation_stall(benign, context="r6_benign_multi")
+        _req(r_ok["status"] == "CLEAR" and r_ok["stall_detected"] is False, f"R6 benign CS-33 FP: {r_ok}")
+
+        # P2-1 & P2-2: write_lf_text wraps fstat/write OSError as WRITE_FAILED & checks (st_dev, st_ino) before ftruncate
+        with tempfile.TemporaryDirectory(prefix="aletheia_r6_io_") as td:
+            p = Path(td) / "target.txt"
+            write_lf_text(p, "original_payload\n")
+            _req(p.read_bytes() == b"original_payload\n", "initial write_lf_text failed")
+
+            with mock.patch("os.write", side_effect=OSError(28, "No space left")):
+                with self.assertRaises(AletheiaError) as ctx_w:
+                    write_lf_text(p, "overwrite\n")
+                _req(ctx_w.exception.code == "WRITE_FAILED", f"R6 P2-2 write code: {ctx_w.exception.code}")
+
+            write_lf_text(p, "intact_before_swap\n")
+            real_fstat = os.fstat
+
+            def _swapped_leaf_fstat(fd: int) -> os.stat_result:
+                st = real_fstat(fd)
+                if stat.S_ISREG(st.st_mode):
+                    vals = list(st)
+                    vals[1] = st.st_ino + 999999  # simulated leaf inode swap between lstat and open
+                    return os.stat_result(vals)
+                return st
+
+            with mock.patch("os.fstat", side_effect=_swapped_leaf_fstat):
+                with self.assertRaises(AletheiaError) as ctx_ino:
+                    write_lf_text(p, "must_not_truncate\n")
+                _req(ctx_ino.exception.code == "SYMLINK_FORBIDDEN", f"R6 P2-1 ino code: {ctx_ino.exception.code}")
+            # Crucially, opening without O_TRUNC preserved existing content when ino check failed!
+            _req(
+                p.read_bytes() == b"intact_before_swap\n",
+                "R6 P2-1 file was truncated despite (st_dev, st_ino) mismatch!",
+            )
+
+            def _fail_leaf_fstat(fd: int) -> os.stat_result:
+                st = real_fstat(fd)
+                if stat.S_ISREG(st.st_mode):
+                    raise OSError(5, "EIO")
+                return st
+
+            with mock.patch("os.fstat", side_effect=_fail_leaf_fstat):
+                with self.assertRaises(AletheiaError) as ctx_fs:
+                    write_lf_text(p, "fail_fstat\n")
+                _req(ctx_fs.exception.code == "WRITE_FAILED", f"R6 P2-2 fstat code: {ctx_fs.exception.code}")
 
 
 if __name__ == "__main__":

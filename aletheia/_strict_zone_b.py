@@ -7,13 +7,14 @@ Stdlib-only, zero bare asserts, safe under `-I -B`, `-I -O -B`, and `-I -B -W er
 from __future__ import annotations
 
 import errno
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
 import re
 import stat
 import unicodedata
-from typing import Any, Type
+from typing import Any, Sequence, Type
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_JSON_DEPTH = 64
@@ -184,7 +185,10 @@ def _step_dir_nofollow(
     except OSError as exc:
         raise err_cls(io_code, f"{label}: ancestor open failed at {comp!r}: {exc}") from exc
     try:
-        st_f = os.fstat(nxt_fd)
+        try:
+            st_f = os.fstat(nxt_fd)
+        except OSError as exc:
+            raise err_cls(io_code, f"{label}: ancestor fstat failed at {comp!r}: {exc}") from exc
         if (
             stat.S_ISLNK(st_f.st_mode)
             or (not stat.S_ISDIR(st_f.st_mode))
@@ -727,9 +731,8 @@ def walk_regular_files_nofollow(
                                 os.close(fd)
                             except OSError:
                                 pass
-                for sub_item in reversed(sub_dirs):
-                    stack.append(sub_item)
-                sub_dirs.clear()
+                while sub_dirs:
+                    stack.append(sub_dirs.pop())
             finally:
                 for sub_fd, _ in sub_dirs:
                     try:
@@ -846,73 +849,348 @@ def normalize_guard_text(text: str) -> str:
     return _BACKTICK_APOS_RE.sub("'", stripped)
 
 
-def normalize_guard_text_views(text: str) -> tuple[str, ...]:
-    """Return deduplicated normalized guard text views symmetric across ALL invisible/control evasion classes.
+_WS_SPLIT_RE = re.compile(r"(\s+)")
+_FRAC_NUM_RE = re.compile(r"\A\d+(?:/\d+)?\Z")
+_RX_BRACE_QUANT_RE = re.compile(r"\{\d+(?:,\d*)?\}")
+_RX_BOUNDARY_ESC_RE = re.compile(r"\\[bBAZ]")
+_RX_STEM_OPT_GRP_RE = re.compile(r"([A-Za-z0-9_']+)\(\?:([A-Za-z0-9_'|?-]+)\)\?")
+_RX_STEM_ALT_GRP_RE = re.compile(r"([A-Za-z0-9_']+)\(\?:([^()]+)\)")
+_RX_HYPHEN_PAIR_RE = re.compile(r"([A-Za-z0-9_']+)(?:\[- \]\?|-\?)([A-Za-z0-9_']+)")
+_RX_OPT_APOS_RE = re.compile(r"([A-Za-z0-9_']+)'\?([A-Za-z0-9_']+)")
+_RX_PREFIX_STEM_RE = re.compile(r"([A-Za-z0-9_']{3,})\\w[*+]")
+_RX_OPT_CHAR_RE = re.compile(r"([A-Za-z0-9_']{2,})\?")
+_RX_CHARCLASS_RE = re.compile(r"\[[^\]]*\]")
+_RX_ESCAPE_RE = re.compile(r"\\.")
+_RX_WORD_TOK_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_'-]*")
+_RX_SIMPLE_ALT_RE = re.compile(r"\A[-']?[A-Za-z0-9_'-]+\Z")
 
-    Disjoint hidden/control classes:
+
+def extract_regex_anchor_vocab(
+    patterns: Sequence[re.Pattern[str]],
+    *,
+    extra_words: Sequence[str] = (),
+) -> tuple[frozenset[str], tuple[str, ...]]:
+    """Deterministically extract lowercase word tokens and `\\w*` prefix stems from compiled guard regexes."""
+    words: set[str] = {w.lower() for w in extra_words if w}
+    prefixes: set[str] = set()
+
+    for pat in patterns:
+        src = pat.pattern
+        src = _RX_BRACE_QUANT_RE.sub(" ", src)
+        src = _RX_BOUNDARY_ESC_RE.sub(" ", src)
+        for m in _RX_PREFIX_STEM_RE.finditer(src):
+            prefixes.add(m.group(1).lower())
+        for m in _RX_HYPHEN_PAIR_RE.finditer(src):
+            a = m.group(1).lower()
+            b = m.group(2).lower()
+            words.add(a)
+            words.add(b)
+            words.add(f"{a}-{b}")
+            words.add(f"{a}{b}")
+        for m in _RX_OPT_APOS_RE.finditer(src):
+            a = m.group(1).lower()
+            b = m.group(2).lower()
+            words.add(f"{a}'{b}")
+            words.add(f"{a}{b}")
+        for m in _RX_STEM_OPT_GRP_RE.finditer(src):
+            stem = m.group(1).lower()
+            words.add(stem)
+            for alt in m.group(2).split("|"):
+                if not alt:
+                    continue
+                if "-?" in alt:
+                    a_h = alt.replace("-?", "-").lower()
+                    a_n = alt.replace("-?", "").lower()
+                    words.add(stem + a_h)
+                    words.add(stem + a_n)
+                    words.add(a_n)
+                else:
+                    words.add(stem + alt.lower())
+                    words.add(alt.lower().lstrip("-'"))
+        for m in _RX_STEM_ALT_GRP_RE.finditer(src):
+            stem = m.group(1).lower()
+            for alt in m.group(2).split("|"):
+                if _RX_SIMPLE_ALT_RE.fullmatch(alt):
+                    words.add(stem + alt.lower())
+        for m in _RX_OPT_CHAR_RE.finditer(src):
+            tok = m.group(1).lower()
+            words.add(tok)
+            if len(tok) >= 2:
+                words.add(tok[:-1])
+        cleaned = _RX_CHARCLASS_RE.sub(" ", src)
+        cleaned = _RX_ESCAPE_RE.sub(" ", cleaned)
+        for m in _RX_WORD_TOK_RE.finditer(cleaned):
+            tok = m.group(0).strip("-'").lower()
+            if tok and not tok.isdigit():
+                words.add(tok)
+                if "-" in tok:
+                    for part in tok.split("-"):
+                        if part and not part.isdigit():
+                            words.add(part)
+
+    clean_words = frozenset(w for w in words if w and not w.isdigit())
+    clean_prefixes = tuple(sorted(p for p in prefixes if len(p) >= 3))
+    return clean_words, clean_prefixes
+
+
+def _resegment_hidden_token(
+    token: str,
+    hidden_pos: frozenset[int],
+    anchor_words: frozenset[str],
+    anchor_prefixes: tuple[str, ...],
+    valid_prefixes: frozenset[str],
+    max_word_len: int,
+) -> str:
+    """Exact O(N) DP word-boundary reconstruction over hidden/punctuation boundaries inside one glued token."""
+    n = len(token)
+    bounds_set: set[int] = {0, n} | hidden_pos
+    for idx, ch in enumerate(token):
+        if not (ch.isalnum() or ch == "_"):
+            bounds_set.add(idx)
+            bounds_set.add(idx + 1)
+    bounds = sorted(bounds_set)
+    m = len(bounds) - 1
+    if m <= 1:
+        return token
+
+    lower_tok = token.lower()
+    dp_score = [-1] * (m + 1)
+    dp_multi = [0] * (m + 1)
+    dp_prev = [0] * (m + 1)
+    dp_matched = [False] * (m + 1)
+    dp_score[0] = 0
+
+    for k in range(m):
+        base_score = dp_score[k]
+        if base_score < 0:
+            continue
+        base_multi = dp_multi[k]
+        start = bounds[k]
+
+        # Skip transition: keep span [bounds[k], bounds[k+1]) unmatched
+        if base_score > dp_score[k + 1] or (
+            base_score == dp_score[k + 1] and base_multi > dp_multi[k + 1]
+        ):
+            dp_score[k + 1] = base_score
+            dp_multi[k + 1] = base_multi
+            dp_prev[k + 1] = k
+            dp_matched[k + 1] = False
+
+        # Only start anchor matches on alphanumeric characters
+        first_ch = lower_tok[start]
+        if not first_ch.isalnum():
+            continue
+        is_digit_start = first_ch.isdigit()
+
+        k2 = k + 1
+        while k2 <= m:
+            end = bounds[k2]
+            wlen = end - start
+            if wlen > max_word_len:
+                break
+            sub = lower_tok[start:end]
+            has_pref = sub in valid_prefixes
+            is_stem_match = wlen >= 4 and bool(anchor_prefixes) and sub.startswith(anchor_prefixes)
+            is_num_match = is_digit_start and (_FRAC_NUM_RE.fullmatch(sub) is not None)
+            if not has_pref and not is_stem_match and not is_num_match:
+                if not (is_digit_start and sub[-1] in "0123456789/"):
+                    break
+            is_anchor = (sub in anchor_words) or is_stem_match or is_num_match
+            if is_anchor:
+                cand_score = base_score + (wlen * wlen)
+                cand_multi = base_multi + (1 if wlen >= 2 else 0)
+                if cand_score > dp_score[k2] or (
+                    cand_score == dp_score[k2] and cand_multi > dp_multi[k2]
+                ):
+                    dp_score[k2] = cand_score
+                    dp_multi[k2] = cand_multi
+                    dp_prev[k2] = k
+                    dp_matched[k2] = True
+            k2 += 1
+
+    if dp_multi[m] == 0:
+        return token
+
+    # Backtrack chosen edges [(start, end, is_matched), ...]
+    edges: list[tuple[int, int, bool]] = []
+    cur = m
+    while cur > 0:
+        prv = dp_prev[cur]
+        edges.append((bounds[prv], bounds[cur], dp_matched[cur]))
+        cur = prv
+    edges.reverse()
+
+    out_parts: list[str] = []
+    prev_matched = False
+    for idx, (a, b, is_m) in enumerate(edges):
+        if idx > 0 and (a in hidden_pos) and (prev_matched or is_m):
+            out_parts.append(" ")
+        out_parts.append(token[a:b])
+        prev_matched = is_m
+    return "".join(out_parts)
+
+
+@lru_cache(maxsize=16)
+def _compile_anchor_index(
+    anchor_words: frozenset[str],
+    anchor_prefixes: tuple[str, ...],
+) -> tuple[frozenset[str], int]:
+    """Precompute prefix lookup set & bounded max word length once per guard vocabulary."""
+    max_word_len = max((len(w) for w in anchor_words), default=0)
+    if anchor_prefixes:
+        max_word_len = max(max_word_len, max(len(p) for p in anchor_prefixes) + 12)
+    if max_word_len < 8:
+        max_word_len = 8
+    valid_pref_set: set[str] = set()
+    for w in anchor_words:
+        for plen in range(1, len(w) + 1):
+            valid_pref_set.add(w[:plen])
+    for p in anchor_prefixes:
+        for plen in range(1, len(p) + 1):
+            valid_pref_set.add(p[:plen])
+    return frozenset(valid_pref_set), max_word_len
+
+
+def _build_resegmented_view(
+    segments: Sequence[str | int],
+    anchor_words: frozenset[str],
+    anchor_prefixes: tuple[str, ...],
+) -> str:
+    """Reconstruct inter-word spaces across intra-class/multi-cp hidden boundaries in O(N) time."""
+    valid_prefixes, max_word_len = _compile_anchor_index(anchor_words, anchor_prefixes)
+
+    out: list[str] = []
+    tok_parts: list[str] = []
+    tok_len = 0
+    tok_hidden_pos: set[int] = set()
+    pending_hidden = False
+
+    def _flush_token() -> None:
+        nonlocal tok_len, pending_hidden
+        if not tok_parts:
+            pending_hidden = False
+            return
+        tok_str = "".join(tok_parts)
+        if tok_hidden_pos:
+            out.append(
+                _resegment_hidden_token(
+                    tok_str,
+                    frozenset(tok_hidden_pos),
+                    anchor_words,
+                    anchor_prefixes,
+                    valid_prefixes,
+                    max_word_len,
+                )
+            )
+        else:
+            out.append(tok_str)
+        tok_parts.clear()
+        tok_hidden_pos.clear()
+        tok_len = 0
+        pending_hidden = False
+
+    for seg in segments:
+        if type(seg) is int:
+            if tok_len > 0:
+                pending_hidden = True
+            continue
+        pieces = _WS_SPLIT_RE.split(seg)
+        for piece in pieces:
+            if not piece:
+                continue
+            if piece[0].isspace():
+                _flush_token()
+                out.append(piece)
+            else:
+                if pending_hidden and tok_len > 0:
+                    tok_hidden_pos.add(tok_len)
+                pending_hidden = False
+                tok_parts.append(piece)
+                tok_len += len(piece)
+    _flush_token()
+    return _BACKTICK_APOS_RE.sub("'", "".join(out))
+
+
+def normalize_guard_text_views(
+    text: str,
+    *,
+    anchor_words: frozenset[str] = frozenset(),
+    anchor_prefixes: tuple[str, ...] = (),
+) -> tuple[str, ...]:
+    """Return deduplicated normalized guard text views in strict O(N) time & O(N) RAM.
+
+    Disjoint hidden/control classes (run-length-encoded into 4-bit class bitmasks, zero per-char tuples):
       - `0` (`cc_opaque`): disallowed `Cc` controls (NUL/C0/DEL/C1 excl. TAB/LF/CR) + `Cs`/`Co`/`Cn`
       - `1` (`blank_filler`): invisible `Lo`/`So`/blank fillers (`U+3164`, `U+115F`, `U+1160`, `U+FFA0`, `U+2800`, `U+180E`, `U+17B4`, `U+17B5`)
       - `2` (`cf_bidi_tag`): `Cf`, BiDi overrides/isolates, Tags, Variation Selectors, and `U+034F`/`U+FEFF`/`U+00AD`
       - `3` (`mark`): combining marks (`Mn`/`Mc`/`Me` excl. `U+034F` already in class `2`)
 
-    Emits:
+    Emits (100% independent of distinct-codepoint count `n_cps`, zero `n_cps > 4` subset-dropping cliff):
       - View 0 (`stripped`): strips all hidden/control/filler/mark chars to `""` (fast single-pass path on clean text).
-      - Full symmetric class powerset (`2^k - 1`, `<= 15` views) over all classes present in `text`, defeating
-        EVERY cross-class inter-word + intra-word combination (including `Cf`-inter + `Cc`/`Lo`-intra,
-        `Cc`-inter + `Lo`-intra, `Mn`-inter + `Cc`/`Cf`/`Lo`-intra, and all-invisible-to-space).
-      - Intra-class distinct-codepoint symmetry when `>= 2` distinct hidden codepoints appear (e.g. `U+200B`-inter
-        + `U+200C`-intra both in `Cf`), bounded cleanly in O(N) time.
+      - Fixed 4-class powerset (`<= 2^4 = 16` total class views, including full space-replacement `" "` and every
+        cross-class partition of `Cc`, `Lo/So-filler`, `Cf`, and `Mn/Mc/Me`).
+      - When `anchor_words` is provided, at most 1 additional O(N) DP hidden-boundary resegmented view
+        defeating arbitrary intra-class / mixed-role obfuscation (1, 5, 13, or 50+ distinct `Mn`/`Cf`/`Cc`/`Lo` cps).
     """
     nfd = _prepare_guard_nfd(text)
-    segments: list[str | tuple[int, int]] = []
+    segments: list[str | int] = []
     vis_buf: list[str] = []
     strip_parts: list[str] = []
-    present_classes: set[int] = set()
-    distinct_cps: list[int] = []
-    seen_cps: set[int] = set()
+    present_mask = 0
+    cur_run_mask = 0
 
     for ch in nfd:
         cp = ord(ch)
         if cp in _ALLOWED_CONTROL_CPS:
+            if cur_run_mask:
+                segments.append(cur_run_mask)
+                cur_run_mask = 0
             vis_buf.append(ch)
             strip_parts.append(ch)
             continue
         cat = unicodedata.category(ch)
         if cat == "Cc" or cat in _OPAQUE_BAD_CATS:
-            cls = 0
+            cls_bit = 1
         elif cp in _BLANK_FILLER_CPS:
-            cls = 1
+            cls_bit = 2
         elif (cp in _BIDI_CPS) or _is_tag_or_vs_cp(cp) or (cp in _INVISIBLE_FILLER_CPS) or (cat == "Cf"):
-            cls = 2
+            cls_bit = 4
         elif cat in _COMBINING_CATS:
-            cls = 3
+            cls_bit = 8
         else:
+            if cur_run_mask:
+                segments.append(cur_run_mask)
+                cur_run_mask = 0
             vis_buf.append(ch)
             strip_parts.append(ch)
             continue
         if vis_buf:
             segments.append("".join(vis_buf))
             vis_buf.clear()
-        segments.append((cls, cp))
-        present_classes.add(cls)
-        if cp not in seen_cps:
-            seen_cps.add(cp)
-            distinct_cps.append(cp)
+        cur_run_mask |= cls_bit
+        present_mask |= cls_bit
 
     v_strip = _BACKTICK_APOS_RE.sub("'", "".join(strip_parts))
-    if not present_classes:
+    if present_mask == 0:
         return (v_strip,)
+    if cur_run_mask:
+        segments.append(cur_run_mask)
     if vis_buf:
         segments.append("".join(vis_buf))
 
     views: list[str] = [v_strip]
     seen_views: set[str] = {v_strip}
 
-    def _emit_view(space_classes: frozenset[int], space_cps: frozenset[int] = frozenset()) -> None:
+    # Fixed 4-class powerset (<= 15 non-empty subsets -> <= 16 class views total, O(N) & independent of n_cps).
+    cls_bits = [1 << b for b in range(4) if (present_mask & (1 << b))]
+    n_cls = len(cls_bits)
+    for mask in range(1, 1 << n_cls):
+        space_mask = 0
+        for bit in range(n_cls):
+            if mask & (1 << bit):
+                space_mask |= cls_bits[bit]
         raw_v = "".join(
-            seg
-            if type(seg) is str
-            else (" " if (seg[0] in space_classes or seg[1] in space_cps) else "")
+            seg if type(seg) is str else (" " if (seg & space_mask) else "")
             for seg in segments
         )
         norm_v = _BACKTICK_APOS_RE.sub("'", raw_v)
@@ -920,24 +1198,11 @@ def normalize_guard_text_views(text: str) -> tuple[str, ...]:
             seen_views.add(norm_v)
             views.append(norm_v)
 
-    # Full symmetric powerset over all present hidden/control classes (<= 15 non-empty subsets).
-    cls_list = sorted(present_classes)
-    n_cls = len(cls_list)
-    for mask in range(1, 1 << n_cls):
-        sc = frozenset(cls_list[bit] for bit in range(n_cls) if (mask & (1 << bit)))
-        _emit_view(sc)
-
-    # Intra-class distinct-codepoint symmetry (e.g. U+200B inter-word + U+200C intra-word both in Cf).
-    n_cps = len(distinct_cps)
-    if 2 <= n_cps <= 4:
-        for mask in range(1, (1 << n_cps) - 1):
-            scp = frozenset(distinct_cps[bit] for bit in range(n_cps) if (mask & (1 << bit)))
-            _emit_view(frozenset(), scp)
-    elif n_cps > 4:
-        all_cps = frozenset(distinct_cps)
-        for cp in distinct_cps[:8]:
-            _emit_view(frozenset(), frozenset({cp}))
-            _emit_view(frozenset(), all_cps - {cp})
+    if anchor_words:
+        reseg_v = _build_resegmented_view(segments, anchor_words, anchor_prefixes)
+        if reseg_v not in seen_views:
+            seen_views.add(reseg_v)
+            views.append(reseg_v)
 
     return tuple(views)
 

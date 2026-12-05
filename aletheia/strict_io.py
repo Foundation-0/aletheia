@@ -6,6 +6,7 @@ so this module never contains literal personal path or secret tokens.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import math
@@ -283,7 +284,7 @@ def write_lf_text(path: Path, text: str) -> None:
         io_code="WRITE_FAILED",
         symlink_code="SYMLINK_FORBIDDEN",
     )
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    base_flags = os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     fd: int | None = None
     try:
         try:
@@ -296,18 +297,32 @@ def write_lf_text(path: Path, text: str) -> None:
             if stat.S_ISLNK(st_l.st_mode):
                 raise AletheiaError("SYMLINK_FORBIDDEN", f"refusing to write symlink leaf: {path}")
             require_ok(stat.S_ISREG(st_l.st_mode), "NOT_REGULAR_FILE", f"refusing to write non-regular file: {path}")
+            open_flags = base_flags
+        else:
+            open_flags = base_flags | os.O_CREAT | os.O_EXCL
         try:
-            fd = os.open(leaf, flags, 0o644, dir_fd=parent_fd)
+            fd = os.open(leaf, open_flags, 0o644, dir_fd=parent_fd)
         except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise AletheiaError("SYMLINK_FORBIDDEN", f"refusing to write symlink leaf: {path}") from exc
             raise AletheiaError("WRITE_FAILED", f"cannot safely open {path} with O_NOFOLLOW: {exc}") from exc
-        st = os.fstat(fd)
+        try:
+            st = os.fstat(fd)
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"cannot fstat {path}: {exc}") from exc
         require_ok(stat.S_ISREG(st.st_mode), "NOT_REGULAR_FILE", f"refusing to write non-regular file: {path}")
-        view = memoryview(payload)
-        written = 0
-        while written < len(view):
-            n = os.write(fd, view[written:])
-            require_ok(n > 0, "WRITE_FAILED", f"short write to {path}")
-            written += n
+        if st_l is not None and (st.st_dev != st_l.st_dev or st.st_ino != st_l.st_ino):
+            raise AletheiaError("SYMLINK_FORBIDDEN", f"leaf identity changed during open: {path}")
+        try:
+            os.ftruncate(fd, 0)
+            view = memoryview(payload)
+            written = 0
+            while written < len(view):
+                n = os.write(fd, view[written:])
+                require_ok(n > 0, "WRITE_FAILED", f"short write to {path}")
+                written += n
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"write failed for {path}: {exc}") from exc
     finally:
         if fd is not None:
             try:

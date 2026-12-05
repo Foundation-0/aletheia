@@ -898,6 +898,33 @@ class TestLaw2bRescueGuardR5(unittest.TestCase):
             f"R5 P1-2 benign accented CS-34 false-positived: {r_ok}",
         )
 
+    def test_11_r6_five_mn_cf_mixed_obfuscation(self) -> None:
+        """R6 P0-1: 5+ Mn, 5-Cf, 1-Mn mixed-role, & mixed 5-Mn+Cf+Cc+Lo premature closures caught in CS-34."""
+        for lbl, payload in (
+            ("five_mn", "FAL\u0303S\u0304I\u0305FIED\u0301Wins\u03021\u0301re\u0303g\u0304i\u0305me\u0302no\u0301res\u0303c\u0304u\u0305e"),
+            ("five_cf", "FAL\u200bS\u200cI\u200dFIED\u00adWins\u20601\u00adre\u200bg\u200ci\u200dme\u2060no\u00adres\u200bc\u200cu\u200de"),
+            ("one_mn_mixed", "FAL\u0301S\u0301I\u0301FIED\u0301Wins\u03011\u0301re\u0301g\u0301i\u0301me\u0301no\u0301res\u0301c\u0301u\u0301e"),
+            ("mixed_5_mn_cf_cc_lo", "FAL\u0303S\u0304I\u0305FIED\u200bWins\x001\u3164re\u0301g\u0302i\u0303me\u200bno\u0304res\u0305cue"),
+            ("five_mn_frac_gates", "FAL\u0301SIFIED\u0302passed\u03033\u0304/\u03055\u0301gates"),
+            ("five_mn_1dof_global", "FAL\u0301SIFIED\u03021\u0303-\u0304dof\u0305ablation\u0301biological\u0302system\u0303globally\u0304falsified"),
+        ):
+            res = law2b_rescue_guard.detect_premature_closure(payload, context=lbl)
+            _req(
+                res["status"] == "ALERT" and res["premature_closure"] is True,
+                f"R6 P0-1 CS-34 {lbl} bypassed: {res}",
+            )
+
+        # Benign multilingual scientific verdict with explicit rescue remains CLEAR
+        benign = (
+            "Poincar\u00e9, Schr\u00f6dinger, Erd\u0151s, na\u00efve, r\u00e9sum\u00e9, fa\u00e7ade, "
+            "\u010cech study FALSIFIED after coordinate transform rescue across all 4 regimes."
+        )
+        r_ok = law2b_rescue_guard.detect_premature_closure(benign, context="r6_benign_multi")
+        _req(
+            r_ok["status"] == "CLEAR" and r_ok["premature_closure"] is False,
+            f"R6 benign multilingual CS-34 FP: {r_ok}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
