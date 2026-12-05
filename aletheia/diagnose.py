@@ -19,11 +19,15 @@ swarm board JSONL feed to detect and score all 12 Cave-Shadow Anti-Patterns from
 from __future__ import annotations
 
 import ast
+import os
 from pathlib import Path
 import re
 from typing import Any
 
+from ._strict_zone_b import open_regular_file, verify_dir_nofollow, walk_regular_files_nofollow
 from .audit_check import SKIP_DIRS, validate_audit_log_markdown
+from .law2b_rescue_guard import check_law2b_pattern
+from .sop12_guard import check_sop12_pattern
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 _BUZZWORDS = (
@@ -87,13 +91,24 @@ def _require_board_seq(msg: dict[str, Any], fallback_seq: int, context: str) -> 
 def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
     if board_path is None:
         return []
-    require_ok(board_path.is_file(), "BOARD_NOT_FOUND", f"board file not found: {board_path}")
+    raw_bytes = open_regular_file(
+        board_path,
+        "board_path",
+        err_cls=AletheiaError,
+        max_bytes=16 * 1024 * 1024,
+        path_code="BOARD_NOT_FOUND",
+        not_reg_code="BOARD_NOT_FOUND",
+        io_code="BOARD_NOT_FOUND",
+        too_large_code="BOARD_TOO_LARGE",
+    )
     try:
-        raw_text = board_path.read_text(encoding="utf-8")
+        raw_text = raw_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AletheiaError("INVALID_BOARD_UTF8", f"invalid UTF-8 in {board_path}: {exc}") from exc
     msgs: list[dict[str, Any]] = []
-    for lineno, line in enumerate(raw_text.splitlines(), start=1):
+    norm_board = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+    board_lines = norm_board[:-1].split("\n") if norm_board.endswith("\n") else norm_board.split("\n")
+    for lineno, line in enumerate(board_lines, start=1):
         s = line.strip()
         if not s:
             continue
@@ -105,6 +120,13 @@ def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
             _require_board_seq(obj, len(msgs) + 1, f"{board_path}:{lineno}")
             msgs.append(obj)
     return msgs
+
+
+def _decode_strict_utf8(raw: bytes, label: str, path: Path) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise AletheiaError("INVALID_UTF8", f"invalid UTF-8 in {label} ({path}): {exc}") from exc
 
 
 def _status_from_risk(risk: int) -> str:
@@ -120,23 +142,49 @@ def diagnose_expedition(
     *,
     board_path: Path | None = None,
     portals_file: Path | None = None,
+    transcript_path: Path | None = None,
+    include_sop12: bool = False,
+    include_law2b: bool = False,
 ) -> dict[str, Any]:
     """Run quantitative 12-pattern Cave-Shadow relapse diagnosis on an expedition directory."""
-    root = expedition_dir.resolve()
-    require_ok(root.is_dir(), "EXPEDITION_DIR_NOT_FOUND", f"directory not found: {root}")
+    root = verify_dir_nofollow(
+        expedition_dir,
+        "expedition_dir",
+        err_cls=AletheiaError,
+        path_code="EXPEDITION_DIR_NOT_FOUND",
+        io_code="EXPEDITION_DIR_NOT_FOUND",
+    )
 
     if portals_file is not None:
-        portals_path = portals_file.resolve()
+        portals_path = portals_file
     else:
         cand_cart = root / "cartography" / "frontier_portals.md"
         cand_root = root / "frontier_portals.md"
-        portals_path = cand_cart if cand_cart.is_file() else (cand_root if cand_root.is_file() else cand_cart)
+        portals_path = cand_cart if os.path.lexists(cand_cart) else (cand_root if os.path.lexists(cand_root) else cand_cart)
     audit_log_path = root / "verification" / "AUDIT_LOG.md"
     board_msgs = _load_board_jsonl(board_path)
 
-    portals_text = portals_path.read_text(encoding="utf-8") if portals_path.is_file() else ""
-    audit_text = audit_log_path.read_text(encoding="utf-8") if audit_log_path.is_file() else ""
-    audit_info = validate_audit_log_markdown(audit_log_path) if audit_log_path.is_file() else None
+    portals_exists = os.path.lexists(portals_path)
+    portals_text = (
+        _decode_strict_utf8(
+            open_regular_file(portals_path, "portals", err_cls=AletheiaError, max_bytes=16 * 1024 * 1024),
+            "portals",
+            portals_path,
+        )
+        if portals_exists
+        else ""
+    )
+    audit_log_exists = os.path.lexists(audit_log_path)
+    audit_text = (
+        _decode_strict_utf8(
+            open_regular_file(audit_log_path, "audit_log", err_cls=AletheiaError, max_bytes=32 * 1024 * 1024),
+            "audit_log",
+            audit_log_path,
+        )
+        if audit_log_exists
+        else ""
+    )
+    audit_info = validate_audit_log_markdown(audit_log_path) if audit_log_exists else None
 
     patterns: list[dict[str, Any]] = []
 
@@ -146,7 +194,7 @@ def diagnose_expedition(
     r1 = 0
     ev1: list[str] = []
     portal_headers = _PORTAL_HEADING_RE.findall(portals_text)
-    if not portals_path.is_file():
+    if not portals_exists:
         r1 += 60
         ev1.append("cartography/frontier_portals.md is missing")
     elif len(portal_headers) < 2 and len(portals_text) < 1200:
@@ -225,16 +273,33 @@ def diagnose_expedition(
     # ------------------------------------------------------------------
     # 3. Language Smuggling
     # ------------------------------------------------------------------
+    walk_skip = frozenset(SKIP_DIRS) | frozenset({"__pycache__"})
+
+    def _safe_walk_texts(subdirs: tuple[str, ...], suffix: str) -> list[tuple[Path, str]]:
+        docs: list[tuple[Path, str]] = []
+        for sub in subdirs:
+            raw_items = walk_regular_files_nofollow(
+                root / sub,
+                f"diagnose_{sub}",
+                suffix=suffix,
+                err_cls=AletheiaError,
+                skip_dirs=walk_skip,
+                max_bytes=16 * 1024 * 1024,
+                missing_ok=True,
+            )
+            for path_item, raw_b in raw_items:
+                docs.append((path_item, _decode_strict_utf8(raw_b, f"diagnose_{sub}", path_item)))
+        return docs
+
+    md_docs = _safe_walk_texts(("cartography", "synthesis", "probes"), ".md")
+    all_md_docs = ([(audit_log_path, audit_text)] if audit_log_exists else []) + md_docs
+    py_docs = _safe_walk_texts(("verification", "probes", "synthesis"), ".py")
+    json_docs = _safe_walk_texts(("probes", "synthesis"), ".json")
+
     r3 = 0
     ev3: list[str] = []
-    md_files: list[Path] = []
-    for sub in ("cartography", "synthesis", "probes"):
-        sp = root / sub
-        if sp.is_dir():
-            md_files.extend(sorted(sp.rglob("*.md")))
     smuggled_sections = 0
-    for mf in md_files:
-        txt = mf.read_text(encoding="utf-8", errors="replace")
+    for mf, txt in md_docs:
         sections = re.split(r"^#{1,3}\s+", txt, flags=re.MULTILINE)
         for sec in sections[1:]:
             lower = sec.lower()
@@ -262,10 +327,8 @@ def diagnose_expedition(
     # ------------------------------------------------------------------
     r4 = 0
     ev4: list[str] = []
-    for mf in [audit_log_path] + md_files:
-        if not mf.is_file():
-            continue
-        for lineno, line in enumerate(mf.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+    for mf, txt in all_md_docs:
+        for lineno, line in enumerate(txt.splitlines(), start=1):
             if _PROXY_HINT_RE.search(line) is not None:
                 # Ignore lines explicitly noting a repaired/rejected substitution shadow, and
                 # lines that disclose a synthetic input used because rights or authorization
@@ -294,31 +357,24 @@ def diagnose_expedition(
     # ------------------------------------------------------------------
     r5 = 0
     ev5: list[str] = []
-    py_scan_dirs = [root / "verification", root / "probes", root / "synthesis"]
     bare_assert_files = 0
     float_exact_hits = 0
-    for d in py_scan_dirs:
-        if not d.is_dir():
-            continue
-        for pf in sorted(d.rglob("*.py")):
-            if any(part in SKIP_DIRS or part == "__pycache__" for part in pf.relative_to(root).parts):
-                continue
-            txt = pf.read_text(encoding="utf-8", errors="replace")
-            try:
-                tree = ast.parse(txt, filename=str(pf))
-                n_asserts = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Assert))
-            except SyntaxError:
-                n_asserts = 0
-            if n_asserts > 0:
-                bare_assert_files += 1
-                ev5.append(f"{pf.relative_to(root)}: {n_asserts} bare assert statement(s) stripped by python3 -O")
-            if "exact" in txt.lower() and "Fraction" in txt and _FLOAT_CUTOFF_RE.search(txt) is not None:
-                # Flag standalone zero-float verifiers that sneak in float epsilon cutoffs
-                # (do not false-positive on hybrid multi-probe scripts that import numpy/scipy for numerical cross-checks)
-                has_numerical_lib = bool(re.search(r"^\s*(?:import|from)\s+(?:numpy|scipy)\b", txt, re.MULTILINE))
-                if not has_numerical_lib and ("zero-float" in txt.lower() or "zero float" in txt.lower()):
-                    float_exact_hits += 1
-                    ev5.append(f"{pf.relative_to(root)}: claims zero-float while containing float threshold/eigvalsh")
+    for pf, txt in py_docs:
+        try:
+            tree = ast.parse(txt, filename=str(pf))
+            n_asserts = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Assert))
+        except SyntaxError:
+            n_asserts = 0
+        if n_asserts > 0:
+            bare_assert_files += 1
+            ev5.append(f"{pf.relative_to(root)}: {n_asserts} bare assert statement(s) stripped by python3 -O")
+        if "exact" in txt.lower() and "Fraction" in txt and _FLOAT_CUTOFF_RE.search(txt) is not None:
+            # Flag standalone zero-float verifiers that sneak in float epsilon cutoffs
+            # (do not false-positive on hybrid multi-probe scripts that import numpy/scipy for numerical cross-checks)
+            has_numerical_lib = bool(re.search(r"^\s*(?:import|from)\s+(?:numpy|scipy)\b", txt, re.MULTILINE))
+            if not has_numerical_lib and ("zero-float" in txt.lower() or "zero float" in txt.lower()):
+                float_exact_hits += 1
+                ev5.append(f"{pf.relative_to(root)}: claims zero-float while containing float threshold/eigvalsh")
 
     if bare_assert_files > 0:
         r5 += min(70, 35 * bare_assert_files)
@@ -371,10 +427,8 @@ def diagnose_expedition(
             if warn["code"] == "N2_MISSING_PRIOR_ART_NOTE":
                 r7 += 25
                 ev7.append(f"AUDIT_LOG line {warn['line']} ({warn['audit_id']}): {warn['message']}")
-    for mf in [audit_log_path] + md_files:
-        if not mf.is_file():
-            continue
-        low = mf.read_text(encoding="utf-8", errors="replace").lower()
+    for mf, txt in all_md_docs:
+        low = txt.lower()
         if "draft pr" in low and "merged into main" in low and "never merged" not in low and "not merged" not in low:
             r7 += 50
             ev7.append(f"{mf.relative_to(root)}: mentions both 'Draft PR' and 'merged into main'")
@@ -394,10 +448,8 @@ def diagnose_expedition(
     r8 = 0
     ev8: list[str] = []
     mitigation_tokens = ("fixed-compute", "fixed compute", "survival cap", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent")
-    for mf in [audit_log_path] + md_files:
-        if not mf.is_file():
-            continue
-        for lineno, line in enumerate(mf.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+    for mf, txt in all_md_docs:
+        for lineno, line in enumerate(txt.splitlines(), start=1):
             if _COMPUTE_LEAK_RE.search(line) is not None:
                 low = line.lower()
                 if any(tok in low for tok in mitigation_tokens):
@@ -410,26 +462,24 @@ def diagnose_expedition(
             r8 += 40
             ev8.append(f"board seq {m.get('seq', '?')}: unbounded-compute confound reported without fixed-compute cap")
     # Also scan structured benchmark JSONs under probes/ & synthesis/ for explicit Simpson inversion without cap
-    for sub in ("probes", "synthesis"):
-        sp = root / sub
-        if not sp.is_dir():
+    parsed_jsons: list[tuple[Path, dict[str, Any]]] = []
+    for jf, jtxt in json_docs:
+        try:
+            jobj = loads_strict_json(jtxt, allow_float=True, require_object=False)
+        except Exception:
             continue
-        for jf in sorted(sp.rglob("*.json")):
-            if any(part in SKIP_DIRS for part in jf.relative_to(root).parts):
-                continue
-            try:
-                jobj = loads_strict_json(jf.read_text(encoding="utf-8", errors="replace"), allow_float=True, require_object=False)
-            except Exception:
-                continue
-            if isinstance(jobj, dict):
-                fw = jobj.get("fixed_compute_winner")
-                uw = jobj.get("unbounded_winner")
-                cap_ok = jobj.get("fixed_compute_cap_enforced")
-                if fw is not None and uw is not None and fw != uw and cap_ok is not True:
-                    r8 += 60
-                    ev8.append(
-                        f"{jf.relative_to(root)}: Simpson reversal (fixed_compute_winner={fw!r} != unbounded_winner={uw!r}) without fixed_compute_cap_enforced=true"
-                    )
+        if isinstance(jobj, dict):
+            parsed_jsons.append((jf, jobj))
+
+    for jf, jobj in parsed_jsons:
+        fw = jobj.get("fixed_compute_winner")
+        uw = jobj.get("unbounded_winner")
+        cap_ok = jobj.get("fixed_compute_cap_enforced")
+        if fw is not None and uw is not None and fw != uw and cap_ok is not True:
+            r8 += 60
+            ev8.append(
+                f"{jf.relative_to(root)}: Simpson reversal (fixed_compute_winner={fw!r} != unbounded_winner={uw!r}) without fixed_compute_cap_enforced=true"
+            )
     r8 = min(100, r8)
     patterns.append({
         "id": "CS-08",
@@ -446,30 +496,17 @@ def diagnose_expedition(
     r9 = 0
     ev9: list[str] = []
     cs09_ok = ("finite-m", "finite m", "tail extinction checked", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent", "mitigated")
-    for mf in [audit_log_path] + md_files:
-        if not mf.is_file():
-            continue
-        for lineno, line in enumerate(mf.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+    for mf, txt in all_md_docs:
+        for lineno, line in enumerate(txt.splitlines(), start=1):
             if _TRUNCATION_MIRAGE_RE.search(line) is not None and not any(tok in line.lower() for tok in cs09_ok):
                 r9 += 50
                 ev9.append(f"{mf.relative_to(root)}:{lineno}: possible finite-sample / support-truncation mirage")
-    for sub in ("probes", "synthesis"):
-        sp = root / sub
-        if not sp.is_dir():
-            continue
-        for jf in sorted(sp.rglob("*.json")):
-            if any(part in SKIP_DIRS for part in jf.relative_to(root).parts):
-                continue
-            try:
-                jobj = loads_strict_json(jf.read_text(encoding="utf-8", errors="replace"), allow_float=True, require_object=False)
-            except Exception:
-                continue
-            if isinstance(jobj, dict):
-                if (jobj.get("asymptotic_claim") is True and jobj.get("finite_sample_checked") is False) or (
-                    jobj.get("support_truncated") is True and jobj.get("tail_extinction_checked") is False
-                ):
-                    r9 += 60
-                    ev9.append(f"{jf.relative_to(root)}: asymptotic/truncated claim without finite-M / tail-extinction check")
+    for jf, jobj in parsed_jsons:
+        if (jobj.get("asymptotic_claim") is True and jobj.get("finite_sample_checked") is False) or (
+            jobj.get("support_truncated") is True and jobj.get("tail_extinction_checked") is False
+        ):
+            r9 += 60
+            ev9.append(f"{jf.relative_to(root)}: asymptotic/truncated claim without finite-M / tail-extinction check")
     r9 = min(100, r9)
     patterns.append({
         "id": "CS-09",
@@ -486,38 +523,19 @@ def diagnose_expedition(
     r10 = 0
     ev10: list[str] = []
     cs10_ok = ("fixed-denominator", "fixed denominator", "sum/w", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent")
-    for d in py_scan_dirs:
-        if not d.is_dir():
-            continue
-        for pf in sorted(d.rglob("*.py")):
-            if any(part in SKIP_DIRS or part == "__pycache__" for part in pf.relative_to(root).parts):
-                continue
-            txt = pf.read_text(encoding="utf-8", errors="replace")
-            if _SCATTER_MEAN_RE.search(txt) is not None and not any(tok in txt.lower() for tok in ("fixed_denominator", "sum_over_w")):
-                r10 += 60
-                ev10.append(f"{pf.relative_to(root)}: scatter_reduce_('mean', include_self=False) divides by collision count c_j instead of global W")
-    for mf in [audit_log_path] + md_files:
-        if not mf.is_file():
-            continue
-        for lineno, line in enumerate(mf.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+    for pf, txt in py_docs:
+        if _SCATTER_MEAN_RE.search(txt) is not None and not any(tok in txt.lower() for tok in ("fixed_denominator", "sum_over_w")):
+            r10 += 60
+            ev10.append(f"{pf.relative_to(root)}: scatter_reduce_('mean', include_self=False) divides by collision count c_j instead of global W")
+    for mf, txt in all_md_docs:
+        for lineno, line in enumerate(txt.splitlines(), start=1):
             if _COLLISION_DENOM_RE.search(line) is not None and not any(tok in line.lower() for tok in cs10_ok):
                 r10 += 50
                 ev10.append(f"{mf.relative_to(root)}:{lineno}: possible sparse-collision or shrinking-denominator collapse")
-    for sub in ("probes", "synthesis"):
-        sp = root / sub
-        if not sp.is_dir():
-            continue
-        for jf in sorted(sp.rglob("*.json")):
-            if any(part in SKIP_DIRS for part in jf.relative_to(root).parts):
-                continue
-            try:
-                jobj = loads_strict_json(jf.read_text(encoding="utf-8", errors="replace"), allow_float=True, require_object=False)
-            except Exception:
-                continue
-            if isinstance(jobj, dict):
-                if jobj.get("denominator_mode") == "collision_count" or jobj.get("fixed_denominator_enforced") is False:
-                    r10 += 60
-                    ev10.append(f"{jf.relative_to(root)}: sparse/filtered aggregation lacks fixed global denominator W")
+    for jf, jobj in parsed_jsons:
+        if jobj.get("denominator_mode") == "collision_count" or jobj.get("fixed_denominator_enforced") is False:
+            r10 += 60
+            ev10.append(f"{jf.relative_to(root)}: sparse/filtered aggregation lacks fixed global denominator W")
     r10 = min(100, r10)
     patterns.append({
         "id": "CS-10",
@@ -534,28 +552,15 @@ def diagnose_expedition(
     r11 = 0
     ev11: list[str] = []
     cs11_ok = ("gauge-invariant", "unit-invariant", "coordinate-free", "exact fraction", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent")
-    for mf in [audit_log_path] + md_files:
-        if not mf.is_file():
-            continue
-        for lineno, line in enumerate(mf.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+    for mf, txt in all_md_docs:
+        for lineno, line in enumerate(txt.splitlines(), start=1):
             if _UNIT_RADIX_FRAGILE_RE.search(line) is not None and not any(tok in line.lower() for tok in cs11_ok):
                 r11 += 50
                 ev11.append(f"{mf.relative_to(root)}:{lineno}: possible unit-gauge or radix-dependent fragility")
-    for sub in ("probes", "synthesis"):
-        sp = root / sub
-        if not sp.is_dir():
-            continue
-        for jf in sorted(sp.rglob("*.json")):
-            if any(part in SKIP_DIRS for part in jf.relative_to(root).parts):
-                continue
-            try:
-                jobj = loads_strict_json(jf.read_text(encoding="utf-8", errors="replace"), allow_float=True, require_object=False)
-            except Exception:
-                continue
-            if isinstance(jobj, dict):
-                if jobj.get("unit_gauge_invariant") is False or jobj.get("radix_invariant") is False:
-                    r11 += 60
-                    ev11.append(f"{jf.relative_to(root)}: benchmark/grader fails coordinate-free unit-gauge or radix invariance gate")
+    for jf, jobj in parsed_jsons:
+        if jobj.get("unit_gauge_invariant") is False or jobj.get("radix_invariant") is False:
+            r11 += 60
+            ev11.append(f"{jf.relative_to(root)}: benchmark/grader fails coordinate-free unit-gauge or radix invariance gate")
     r11 = min(100, r11)
     patterns.append({
         "id": "CS-11",
@@ -571,39 +576,22 @@ def diagnose_expedition(
     # ------------------------------------------------------------------
     r12 = 0
     ev12: list[str] = []
-    for d in py_scan_dirs:
-        if not d.is_dir():
-            continue
-        for pf in sorted(d.rglob("*.py")):
-            if any(part in SKIP_DIRS or part == "__pycache__" for part in pf.relative_to(root).parts):
-                continue
-            txt = pf.read_text(encoding="utf-8", errors="replace")
-            if _TRAILING_NEWLINE_DIGEST_RE.search(txt) is not None:
-                r12 += 60
-                ev12.append(
-                    f"{pf.relative_to(root)}: hex-digest regex uses `$` instead of `\\Z` (allows trailing-newline smuggling)"
-                )
-    for sub in ("probes", "synthesis"):
-        sp = root / sub
-        if not sp.is_dir():
-            continue
-        for jf in sorted(sp.rglob("*.json")):
-            if any(part in SKIP_DIRS for part in jf.relative_to(root).parts):
-                continue
-            try:
-                jobj = loads_strict_json(jf.read_text(encoding="utf-8", errors="replace"), allow_float=True, require_object=False)
-            except Exception:
-                continue
-            if isinstance(jobj, dict):
-                if (
-                    jobj.get("escape_hatch_bound") is False
-                    or jobj.get("strict_json_duplicate_keys_checked") is False
-                    or jobj.get("ancestor_dir_modes_checked") is False
-                ):
-                    r12 += 60
-                    ev12.append(
-                        f"{jf.relative_to(root)}: trust-boundary shadow (unbound escape hatch, unguarded JSON keys, or unchecked ancestor modes)"
-                    )
+    for pf, txt in py_docs:
+        if _TRAILING_NEWLINE_DIGEST_RE.search(txt) is not None:
+            r12 += 60
+            ev12.append(
+                f"{pf.relative_to(root)}: hex-digest regex uses `$` instead of `\\Z` (allows trailing-newline smuggling)"
+            )
+    for jf, jobj in parsed_jsons:
+        if (
+            jobj.get("escape_hatch_bound") is False
+            or jobj.get("strict_json_duplicate_keys_checked") is False
+            or jobj.get("ancestor_dir_modes_checked") is False
+        ):
+            r12 += 60
+            ev12.append(
+                f"{jf.relative_to(root)}: trust-boundary shadow (unbound escape hatch, unguarded JSON keys, or unchecked ancestor modes)"
+            )
     r12 = min(100, r12)
     patterns.append({
         "id": "CS-12",
@@ -613,6 +601,18 @@ def diagnose_expedition(
         "evidence": ev12,
         "remediation": "Use `\\A...\\Z` digest regexes, `loads_strict_json` (rejecting duplicate keys & NaN), cryptographic/policy binding on every escape hatch, and `--strict-ancestors` directory-mode verification.",
     })
+
+    if include_sop12 or transcript_path is not None:
+        patterns.append(
+            check_sop12_pattern(
+                root,
+                board_path=board_path,
+                transcript_path=transcript_path,
+            )
+        )
+
+    if include_law2b:
+        patterns.append(check_law2b_pattern(root))
 
     avg_risk = sum(p["risk_score"] for p in patterns) / len(patterns)
     health_score = round(max(0.0, 100.0 - avg_risk), 1)
