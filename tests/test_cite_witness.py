@@ -1617,8 +1617,19 @@ class TestCiteWitnessR3AdversarialRegressions(unittest.TestCase):
         t1 = time.perf_counter()
         idx_40k = cw.build_coordinate_index("a. " * 40_000)
         t_40k = time.perf_counter() - t1
-        _req(idx_20k["record_count"] == 20_000 and idx_40k["record_count"] == 40_000, "R4 P1-9 record count mismatch")
-        _req(t_40k < 1.5 and (t_40k / max(t_20k, 1e-4)) < 3.2, f"R4 P1-9 non-linear scaling: 20k={t_20k:.4f}s 40k={t_40k:.4f}s")
+        t2 = time.perf_counter()
+        idx_80k = cw.build_coordinate_index("a. " * 80_000)
+        t_80k = time.perf_counter() - t2
+        _req(
+            idx_20k["record_count"] == 20_000
+            and idx_40k["record_count"] == 40_000
+            and idx_80k["record_count"] == 80_000,
+            "R4 P1-9 record count mismatch",
+        )
+        _req(
+            t_40k < 1.5 and t_80k < 3.0 and (t_80k / max(t_20k, 1e-3)) < 10.0,
+            f"R4 P1-9 non-linear scaling: 20k={t_20k:.4f}s 40k={t_40k:.4f}s 80k={t_80k:.4f}s",
+        )
 
         # P2-6: Reversed citation range [5-2], 5-digit citation key [10000], and ISBN-10/13 validation
         r_rev = cw.audit_reference_identifiers([], body_text="see [5-2] and [10000]")
