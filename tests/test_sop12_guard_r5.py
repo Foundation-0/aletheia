@@ -30,6 +30,7 @@ import stat
 import sys
 import tempfile
 import time
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -733,6 +734,25 @@ class TestSop12GuardR5(unittest.TestCase):
                 with self.assertRaises(AletheiaError) as ctx_fs:
                     write_lf_text(p, "fail_fstat\n")
                 _req(ctx_fs.exception.code == "WRITE_FAILED", f"R6 P2-2 fstat code: {ctx_fs.exception.code}")
+
+    def test_12_r7_replacement_char_and_bounded_dp_ram(self) -> None:
+        """R7 P1-3 & P2-1: U+FFFD obfuscation caught in CS-33 and 200K alternating 'a\\u0301' stays < 10 MB RAM."""
+        for lbl, payload in (
+            ("fffd_inter", "Should\ufffdI\ufffddispatch\ufffda\ufffdworker?"),
+            ("fffd_intra_and_inter", "Sh\ufffdould\ufffdI\ufffddis\ufffdpatch\ufffda\ufffdwor\ufffdker?"),
+        ):
+            r = sop12_guard.detect_confirmation_stall(payload, context=lbl)
+            _req(r["status"] == "ALERT" and r["stall_detected"] is True, f"R7 CS-33 {lbl} bypassed: {r}")
+
+        blob = "a\u0301" * 200_000
+        tracemalloc.start()
+        try:
+            r_big = sop12_guard.detect_confirmation_stall(blob, context="r7_200k")
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        _req(r_big["status"] == "CLEAR" and r_big["stall_detected"] is False, f"R7 CS-33 200K FP: {r_big}")
+        _req(peak < 10_000_000, f"R7 CS-33 200K RAM >= 10MB: {peak} bytes")
 
 
 if __name__ == "__main__":

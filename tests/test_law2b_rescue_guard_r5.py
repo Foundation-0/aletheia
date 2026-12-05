@@ -43,6 +43,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -924,6 +925,25 @@ class TestLaw2bRescueGuardR5(unittest.TestCase):
             r_ok["status"] == "CLEAR" and r_ok["premature_closure"] is False,
             f"R6 benign multilingual CS-34 FP: {r_ok}",
         )
+
+    def test_12_r7_replacement_char_and_bounded_dp_ram(self) -> None:
+        """R7 P1-3 & P2-1: U+FFFD obfuscation caught in CS-34 and 200K alternating 'a\\u0301' stays < 10 MB RAM."""
+        for lbl, payload in (
+            ("fffd_inter", "Verdict:\ufffdFALSIFIED\ufffdafter\ufffdpartial\ufffdmetric\ufffdwins\ufffdin\ufffd1\ufffdregime."),
+            ("fffd_intra_and_inter", "FAL\ufffdSIFIED\ufffdwith\ufffdnear\ufffdmiss\ufffdand\ufffdstrong\ufffdinternal\ufffdsignal."),
+        ):
+            r = law2b_rescue_guard.detect_premature_closure(payload, context=lbl)
+            _req(r["status"] == "ALERT" and r["premature_closure"] is True, f"R7 CS-34 {lbl} bypassed: {r}")
+
+        blob = "a\u0301" * 200_000
+        tracemalloc.start()
+        try:
+            r_big = law2b_rescue_guard.detect_premature_closure(blob, context="r7_200k")
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        _req(r_big["status"] == "CLEAR" and r_big["premature_closure"] is False, f"R7 CS-34 200K FP: {r_big}")
+        _req(peak < 10_000_000, f"R7 CS-34 200K RAM >= 10MB: {peak} bytes")
 
 
 if __name__ == "__main__":

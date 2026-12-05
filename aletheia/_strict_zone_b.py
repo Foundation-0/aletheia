@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import stat
 import unicodedata
-from typing import Any, Sequence, Type
+from typing import Any, Mapping, Sequence, Type
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_JSON_DEPTH = 64
@@ -821,31 +821,48 @@ def _is_tag_or_vs_cp(cp: int) -> bool:
     )
 
 
-def _is_hidden_or_mark(ch: str) -> bool:
-    cp = ord(ch)
+_REPLACEMENT_CP = 0xFFFD
+MAX_DP_CHUNK_VIS = 2048
+_DP_RAW_SEEK_BLOCK = 65536
+
+
+def _classify_hidden_cp(cp: int, cat: str) -> int:
+    """Return disjoint 4-bit class bitmask (1, 2, 4, or 8) for hidden/control/filler/mark/U+FFFD, else 0."""
     if cp in _ALLOWED_CONTROL_CPS:
-        return False
-    if (
-        cp in _BIDI_CPS
-        or cp in _INVISIBLE_FILLER_CPS
-        or _is_tag_or_vs_cp(cp)
-    ):
-        return True
-    cat = unicodedata.category(ch)
-    return cat == "Cc" or cat in _HIDDEN_OR_MARK_CATS
+        return 0
+    if cat == "Cc" or cat in _OPAQUE_BAD_CATS or cp == _REPLACEMENT_CP:
+        return 1
+    if cp in _BLANK_FILLER_CPS:
+        return 2
+    if (cp in _BIDI_CPS) or _is_tag_or_vs_cp(cp) or (cp in _INVISIBLE_FILLER_CPS) or (cat == "Cf"):
+        return 4
+    if cat in _COMBINING_CATS:
+        return 8
+    return 0
+
+
+def _is_hidden_or_mark(ch: str) -> bool:
+    return _classify_hidden_cp(ord(ch), unicodedata.category(ch)) != 0
 
 
 def _prepare_guard_nfd(text: str) -> str:
-    pre_punct = text.translate(_CONFUSABLE_PUNCT_MAP)
-    nfkc = unicodedata.normalize("NFKC", pre_punct)
-    mapped = nfkc.translate(_GUARD_TEXT_TRANS)
-    return unicodedata.normalize("NFD", mapped)
+    if text.isascii():
+        return text
+    s = text.translate(_CONFUSABLE_PUNCT_MAP)
+    s = unicodedata.normalize("NFKC", s)
+    s = s.translate(_GUARD_TEXT_TRANS)
+    return unicodedata.normalize("NFD", s)
 
 
 def normalize_guard_text(text: str) -> str:
-    """Canonical NFKC + homoglyph + apostrophe/dash + NFD scrubber stripping Cc/Cf/Mn/Mc/Me/Cs/Co/Cn & fillers."""
+    """Canonical NFKC + homoglyph + apostrophe/dash + NFD scrubber stripping Cc/Cf/Mn/Mc/Me/Cs/Co/Cn/U+FFFD & fillers."""
     nfd = _prepare_guard_nfd(text)
-    stripped = "".join(ch for ch in nfd if not _is_hidden_or_mark(ch))
+    drop_trans = {
+        ord(ch): None
+        for ch in set(nfd)
+        if _classify_hidden_cp(ord(ch), unicodedata.category(ch)) != 0
+    }
+    stripped = nfd.translate(drop_trans) if drop_trans else nfd
     return _BACKTICK_APOS_RE.sub("'", stripped)
 
 
@@ -933,15 +950,15 @@ def extract_regex_anchor_vocab(
     return clean_words, clean_prefixes
 
 
-def _resegment_hidden_token(
+def _compute_dp_edges(
     token: str,
     hidden_pos: frozenset[int],
     anchor_words: frozenset[str],
     anchor_prefixes: tuple[str, ...],
     valid_prefixes: frozenset[str],
     max_word_len: int,
-) -> str:
-    """Exact O(N) DP word-boundary reconstruction over hidden/punctuation boundaries inside one glued token."""
+) -> list[tuple[int, int, bool]] | None:
+    """Exact O(N) DP word-boundary edges over one bounded slice; returns None when no multi-char anchor matches."""
     n = len(token)
     bounds_set: set[int] = {0, n} | hidden_pos
     for idx, ch in enumerate(token):
@@ -951,7 +968,7 @@ def _resegment_hidden_token(
     bounds = sorted(bounds_set)
     m = len(bounds) - 1
     if m <= 1:
-        return token
+        return None
 
     lower_tok = token.lower()
     dp_score = [-1] * (m + 1)
@@ -1009,7 +1026,7 @@ def _resegment_hidden_token(
             k2 += 1
 
     if dp_multi[m] == 0:
-        return token
+        return None
 
     # Backtrack chosen edges [(start, end, is_matched), ...]
     edges: list[tuple[int, int, bool]] = []
@@ -1019,7 +1036,21 @@ def _resegment_hidden_token(
         edges.append((bounds[prv], bounds[cur], dp_matched[cur]))
         cur = prv
     edges.reverse()
+    return edges
 
+
+def _resegment_hidden_token(
+    token: str,
+    hidden_pos: frozenset[int],
+    anchor_words: frozenset[str],
+    anchor_prefixes: tuple[str, ...],
+    valid_prefixes: frozenset[str],
+    max_word_len: int,
+) -> str:
+    """Exact O(N) DP word-boundary reconstruction over hidden/punctuation boundaries inside one glued token."""
+    edges = _compute_dp_edges(token, hidden_pos, anchor_words, anchor_prefixes, valid_prefixes, max_word_len)
+    if edges is None:
+        return token
     out_parts: list[str] = []
     prev_matched = False
     for idx, (a, b, is_m) in enumerate(edges):
@@ -1030,12 +1061,39 @@ def _resegment_hidden_token(
     return "".join(out_parts)
 
 
+def _build_trie_regex_pattern(terms: Sequence[str]) -> str:
+    """Compile literal terms into a compact prefix-trie regex (eliminates O(K*N) alternation rescans)."""
+    trie: dict[str, Any] = {}
+    for term in terms:
+        if not term:
+            continue
+        node = trie
+        for ch in term:
+            node = node.setdefault(ch, {})
+        node[""] = None
+    if not trie:
+        return ""
+
+    def _emit(node: dict[str, Any]) -> str:
+        has_end = "" in node
+        children = sorted(k for k in node if k != "")
+        if not children:
+            return ""
+        parts = [re.escape(ch) + _emit(node[ch]) for ch in children]
+        body = parts[0] if len(parts) == 1 else "(?:" + "|".join(parts) + ")"
+        if has_end:
+            return "(?:" + body + ")?"
+        return body
+
+    return _emit(trie)
+
+
 @lru_cache(maxsize=16)
 def _compile_anchor_index(
     anchor_words: frozenset[str],
     anchor_prefixes: tuple[str, ...],
-) -> tuple[frozenset[str], int]:
-    """Precompute prefix lookup set & bounded max word length once per guard vocabulary."""
+) -> tuple[frozenset[str], int, re.Pattern[str], tuple[frozenset[str], ...]]:
+    """Precompute prefix lookup set, bounded max word length, & prefix-trie C-speed anchor prefilter regex."""
     max_word_len = max((len(w) for w in anchor_words), default=0)
     if anchor_prefixes:
         max_word_len = max(max_word_len, max(len(p) for p in anchor_prefixes) + 12)
@@ -1048,67 +1106,196 @@ def _compile_anchor_index(
     for p in anchor_prefixes:
         for plen in range(1, len(p) + 1):
             valid_pref_set.add(p[:plen])
-    return frozenset(valid_pref_set), max_word_len
+    terms = [w for w in anchor_words if len(w) >= 2] + [p for p in anchor_prefixes if p]
+    trie_pat = _build_trie_regex_pattern(terms)
+    full_pat = (r"\d(?:\d|/\d)|" + trie_pat) if trie_pat else r"\d(?:\d|/\d)"
+    flags = re.IGNORECASE | (re.ASCII if all(t.isascii() for t in terms) else 0)
+    anchor_multi_re = re.compile(full_pat, flags)
+    term_charsets = tuple(sorted({frozenset(t.lower()) for t in terms}, key=len))
+    return frozenset(valid_pref_set), max_word_len, anchor_multi_re, term_charsets
+
+
+def _compile_char_run_re(chars: Sequence[str]) -> re.Pattern[str]:
+    if len(chars) == 1:
+        return re.compile(re.escape(chars[0]) + "+")
+    return re.compile("[" + "".join(re.escape(c) for c in sorted(chars)) + "]+")
+
+
+def _extract_hidden_positions(raw_span: str, hidden_run_re: re.Pattern[str]) -> frozenset[int]:
+    """Extract interior hidden-boundary offsets relative to `raw_span`'s visible chars in C-speed split."""
+    if hidden_run_re.search(raw_span) is None:
+        return frozenset()
+    hidden_pos: set[int] = set()
+    acc = 0
+    for part in hidden_run_re.split(raw_span):
+        if not part:
+            continue
+        if acc > 0:
+            hidden_pos.add(acc)
+        acc += len(part)
+    return frozenset(hidden_pos)
 
 
 def _build_resegmented_view(
-    segments: Sequence[str | int],
+    nfd: str,
+    v_raw: str,
+    strip_all_trans: Mapping[int, None],
+    all_hidden_chars: frozenset[str],
+    vis_ws_set: frozenset[str],
+    distinct_vis_lower: frozenset[str],
+    hidden_run_re: re.Pattern[str],
     anchor_words: frozenset[str],
     anchor_prefixes: tuple[str, ...],
 ) -> str:
-    """Reconstruct inter-word spaces across intra-class/multi-cp hidden boundaries in O(N) time."""
-    valid_prefixes, max_word_len = _compile_anchor_index(anchor_words, anchor_prefixes)
+    """Reconstruct inter-word spaces across hidden boundaries in O(N) time & bounded O(MAX_DP_CHUNK_VIS) working RAM."""
+    valid_prefixes, max_word_len, anchor_multi_re, term_charsets = _compile_anchor_index(
+        anchor_words, anchor_prefixes
+    )
+
+    # Sound O(|distinct|) alphabet prefilter + C-speed trie prefilter: DP only changes `v_raw` on >=2-char anchors.
+    has_digit = any(ch.isdigit() for ch in distinct_vis_lower)
+    if not has_digit and not any(cs <= distinct_vis_lower for cs in term_charsets):
+        return _BACKTICK_APOS_RE.sub("'", v_raw) if "`" in v_raw else v_raw
+    if anchor_multi_re.search(v_raw) is None:
+        return _BACKTICK_APOS_RE.sub("'", v_raw) if "`" in v_raw else v_raw
+
+    n_vis = len(v_raw)
+    margin = max_word_len
+    active_spans: list[tuple[int, int]] = []
+    for m in anchor_multi_re.finditer(v_raw):
+        s = m.start()
+        left_lim = max(0, s - margin)
+        while s > left_lim and v_raw[s - 1] not in vis_ws_set:
+            s -= 1
+        e = m.end()
+        right_lim = min(n_vis, e + margin)
+        while e < right_lim and v_raw[e] not in vis_ws_set:
+            e += 1
+        if active_spans and s <= active_spans[-1][1]:
+            if e > active_spans[-1][1]:
+                active_spans[-1] = (active_spans[-1][0], e)
+        else:
+            active_spans.append((s, e))
+
+    if not active_spans:
+        return _BACKTICK_APOS_RE.sub("'", v_raw)
+
+    raw_len = len(nfd)
+    raw_cur = 0
+    vis_cur = 0
+
+    def _seek_raw_for_vis(target_vis: int) -> int:
+        nonlocal raw_cur, vis_cur
+        if target_vis <= vis_cur:
+            return raw_cur
+        while raw_cur < raw_len:
+            nxt_raw = min(raw_len, raw_cur + _DP_RAW_SEEK_BLOCK)
+            blk_vis = len(nfd[raw_cur:nxt_raw].translate(strip_all_trans))
+            if vis_cur + blk_vis >= target_vis:
+                break
+            raw_cur = nxt_raw
+            vis_cur += blk_vis
+        lo = raw_cur
+        hi = min(raw_len, raw_cur + _DP_RAW_SEEK_BLOCK)
+        need = target_vis - vis_cur
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if len(nfd[raw_cur:mid].translate(strip_all_trans)) < need:
+                lo = mid + 1
+            else:
+                hi = mid
+        vis_cur = target_vis
+        raw_cur = lo
+        return raw_cur
 
     out: list[str] = []
-    tok_parts: list[str] = []
-    tok_len = 0
-    tok_hidden_pos: set[int] = set()
-    pending_hidden = False
-
-    def _flush_token() -> None:
-        nonlocal tok_len, pending_hidden
-        if not tok_parts:
-            pending_hidden = False
-            return
-        tok_str = "".join(tok_parts)
-        if tok_hidden_pos:
-            out.append(
-                _resegment_hidden_token(
-                    tok_str,
-                    frozenset(tok_hidden_pos),
-                    anchor_words,
-                    anchor_prefixes,
-                    valid_prefixes,
-                    max_word_len,
+    emit_vis = 0
+    for vs, ve in active_spans:
+        if vs > emit_vis:
+            out.append(v_raw[emit_vis:vs])
+        if ve - vs <= MAX_DP_CHUNK_VIS:
+            r_start = _seek_raw_for_vis(vs)
+            r_end = _seek_raw_for_vis(ve)
+            raw_span = nfd[r_start:r_end]
+            hidden_pos = _extract_hidden_positions(raw_span, hidden_run_re)
+            if hidden_pos:
+                out.append(
+                    _resegment_hidden_token(
+                        v_raw[vs:ve],
+                        hidden_pos,
+                        anchor_words,
+                        anchor_prefixes,
+                        valid_prefixes,
+                        max_word_len,
+                    )
                 )
-            )
-        else:
-            out.append(tok_str)
-        tok_parts.clear()
-        tok_hidden_pos.clear()
-        tok_len = 0
-        pending_hidden = False
-
-    for seg in segments:
-        if type(seg) is int:
-            if tok_len > 0:
-                pending_hidden = True
-            continue
-        pieces = _WS_SPLIT_RE.split(seg)
-        for piece in pieces:
-            if not piece:
-                continue
-            if piece[0].isspace():
-                _flush_token()
-                out.append(piece)
             else:
-                if pending_hidden and tok_len > 0:
-                    tok_hidden_pos.add(tok_len)
-                pending_hidden = False
-                tok_parts.append(piece)
-                tok_len += len(piece)
-    _flush_token()
-    return _BACKTICK_APOS_RE.sub("'", "".join(out))
+                out.append(v_raw[vs:ve])
+        else:
+            # Windowed O(MAX_DP_CHUNK_VIS) RAM DP stitching for arbitrarily long glued anchor-rich tokens
+            cur = vs
+            carry_matched = False
+            chunk_cache: dict[tuple[str, frozenset[int]], list[tuple[int, int, bool]] | None] = {}
+            while cur < ve:
+                target_end = min(ve, cur + MAX_DP_CHUNK_VIS)
+                window_end = ve if target_end == ve else min(ve, target_end + 2 * max_word_len)
+                r_cur = _seek_raw_for_vis(cur)
+                save_r, save_v = raw_cur, vis_cur
+                r_win = _seek_raw_for_vis(window_end)
+                raw_cur, vis_cur = save_r, save_v
+                raw_span = nfd[r_cur:r_win]
+                has_leading_hidden = (
+                    cur > 0
+                    and (v_raw[cur - 1] not in vis_ws_set)
+                    and bool(raw_span)
+                    and (raw_span[0] in all_hidden_chars)
+                )
+                hidden_pos = _extract_hidden_positions(raw_span, hidden_run_re)
+                if hidden_pos:
+                    vis_win = v_raw[cur:window_end]
+                    ckey = (vis_win, hidden_pos)
+                    if ckey in chunk_cache:
+                        edges = chunk_cache[ckey]
+                    else:
+                        edges = _compute_dp_edges(
+                            vis_win,
+                            hidden_pos,
+                            anchor_words,
+                            anchor_prefixes,
+                            valid_prefixes,
+                            max_word_len,
+                        )
+                        if len(chunk_cache) < 32:
+                            chunk_cache[ckey] = edges
+                else:
+                    edges = None
+                if edges is None:
+                    if carry_matched and has_leading_hidden:
+                        out.append(" ")
+                    out.append(v_raw[cur:target_end])
+                    carry_matched = False
+                    cur = target_end
+                else:
+                    rel_target = target_end - cur
+                    prev_m = carry_matched
+                    advanced = 0
+                    for idx, (a, b, is_m) in enumerate(edges):
+                        boundary_hidden = has_leading_hidden if (idx == 0 and a == 0) else (a in hidden_pos)
+                        if (cur + a > 0) and boundary_hidden and (prev_m or is_m):
+                            out.append(" ")
+                        out.append(v_raw[cur + a : cur + b])
+                        prev_m = is_m
+                        advanced = b
+                        if target_end < ve and b >= rel_target:
+                            break
+                    carry_matched = prev_m
+                    cur += advanced
+        emit_vis = ve
+
+    if emit_vis < n_vis:
+        out.append(v_raw[emit_vis:])
+    joined = "".join(out)
+    return _BACKTICK_APOS_RE.sub("'", joined) if "`" in joined else joined
 
 
 def normalize_guard_text_views(
@@ -1117,71 +1304,47 @@ def normalize_guard_text_views(
     anchor_words: frozenset[str] = frozenset(),
     anchor_prefixes: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
-    """Return deduplicated normalized guard text views in strict O(N) time & O(N) RAM.
+    """Return deduplicated normalized guard text views in strict O(N) time & bounded working RAM.
 
-    Disjoint hidden/control classes (run-length-encoded into 4-bit class bitmasks, zero per-char tuples):
-      - `0` (`cc_opaque`): disallowed `Cc` controls (NUL/C0/DEL/C1 excl. TAB/LF/CR) + `Cs`/`Co`/`Cn`
+    Disjoint hidden/control classes (classified via unique-char set in pure C, zero per-char Python tuples/lists):
+      - `0` (`cc_opaque`): disallowed `Cc` controls (NUL/C0/DEL/C1 excl. TAB/LF/CR) + `Cs`/`Co`/`Cn` + `U+FFFD`
       - `1` (`blank_filler`): invisible `Lo`/`So`/blank fillers (`U+3164`, `U+115F`, `U+1160`, `U+FFA0`, `U+2800`, `U+180E`, `U+17B4`, `U+17B5`)
       - `2` (`cf_bidi_tag`): `Cf`, BiDi overrides/isolates, Tags, Variation Selectors, and `U+034F`/`U+FEFF`/`U+00AD`
       - `3` (`mark`): combining marks (`Mn`/`Mc`/`Me` excl. `U+034F` already in class `2`)
 
     Emits (100% independent of distinct-codepoint count `n_cps`, zero `n_cps > 4` subset-dropping cliff):
-      - View 0 (`stripped`): strips all hidden/control/filler/mark chars to `""` (fast single-pass path on clean text).
+      - View 0 (`stripped`): strips all hidden/control/filler/mark/`U+FFFD` chars to `""` (fast single-pass path on clean text).
       - Fixed 4-class powerset (`<= 2^4 = 16` total class views, including full space-replacement `" "` and every
-        cross-class partition of `Cc`, `Lo/So-filler`, `Cf`, and `Mn/Mc/Me`).
-      - When `anchor_words` is provided, at most 1 additional O(N) DP hidden-boundary resegmented view
-        defeating arbitrary intra-class / mixed-role obfuscation (1, 5, 13, or 50+ distinct `Mn`/`Cf`/`Cc`/`Lo` cps).
+        cross-class partition of `Cc/U+FFFD`, `Lo/So-filler`, `Cf`, and `Mn/Mc/Me`).
+      - When `anchor_words` is provided, at most 1 additional O(N) bounded-window DP hidden-boundary resegmented view
+        defeating arbitrary intra-class / mixed-role obfuscation (1, 5, 13, or 50+ distinct `Mn`/`Cf`/`Cc`/`Lo`/`U+FFFD` cps).
     """
     nfd = _prepare_guard_nfd(text)
-    segments: list[str | int] = []
-    vis_buf: list[str] = []
-    strip_parts: list[str] = []
+    distinct_chars = set(nfd)
     present_mask = 0
-    cur_run_mask = 0
+    hidden_by_bit: dict[int, list[str]] = {1: [], 2: [], 4: [], 8: []}
+    vis_ws_chars: list[str] = []
 
-    for ch in nfd:
-        cp = ord(ch)
-        if cp in _ALLOWED_CONTROL_CPS:
-            if cur_run_mask:
-                segments.append(cur_run_mask)
-                cur_run_mask = 0
-            vis_buf.append(ch)
-            strip_parts.append(ch)
-            continue
-        cat = unicodedata.category(ch)
-        if cat == "Cc" or cat in _OPAQUE_BAD_CATS:
-            cls_bit = 1
-        elif cp in _BLANK_FILLER_CPS:
-            cls_bit = 2
-        elif (cp in _BIDI_CPS) or _is_tag_or_vs_cp(cp) or (cp in _INVISIBLE_FILLER_CPS) or (cat == "Cf"):
-            cls_bit = 4
-        elif cat in _COMBINING_CATS:
-            cls_bit = 8
-        else:
-            if cur_run_mask:
-                segments.append(cur_run_mask)
-                cur_run_mask = 0
-            vis_buf.append(ch)
-            strip_parts.append(ch)
-            continue
-        if vis_buf:
-            segments.append("".join(vis_buf))
-            vis_buf.clear()
-        cur_run_mask |= cls_bit
-        present_mask |= cls_bit
+    for ch in distinct_chars:
+        cls_bit = _classify_hidden_cp(ord(ch), unicodedata.category(ch))
+        if cls_bit:
+            present_mask |= cls_bit
+            hidden_by_bit[cls_bit].append(ch)
+        elif ch.isspace():
+            vis_ws_chars.append(ch)
 
-    v_strip = _BACKTICK_APOS_RE.sub("'", "".join(strip_parts))
     if present_mask == 0:
-        return (v_strip,)
-    if cur_run_mask:
-        segments.append(cur_run_mask)
-    if vis_buf:
-        segments.append("".join(vis_buf))
+        return (_BACKTICK_APOS_RE.sub("'", nfd) if "`" in nfd else nfd,)
+
+    all_hidden_list = [ch for chars in hidden_by_bit.values() for ch in chars]
+    strip_all_trans: dict[int, None] = {ord(ch): None for ch in all_hidden_list}
+    v_raw = nfd.translate(strip_all_trans)
+    v_strip = _BACKTICK_APOS_RE.sub("'", v_raw) if "`" in v_raw else v_raw
 
     views: list[str] = [v_strip]
     seen_views: set[str] = {v_strip}
 
-    # Fixed 4-class powerset (<= 15 non-empty subsets -> <= 16 class views total, O(N) & independent of n_cps).
+    # Fixed 4-class powerset (<= 15 non-empty subsets -> <= 16 class views total, pure C translate + run-collapse).
     cls_bits = [1 << b for b in range(4) if (present_mask & (1 << b))]
     n_cls = len(cls_bits)
     for mask in range(1, 1 << n_cls):
@@ -1189,17 +1352,50 @@ def normalize_guard_text_views(
         for bit in range(n_cls):
             if mask & (1 << bit):
                 space_mask |= cls_bits[bit]
-        raw_v = "".join(
-            seg if type(seg) is str else (" " if (seg & space_mask) else "")
-            for seg in segments
-        )
-        norm_v = _BACKTICK_APOS_RE.sub("'", raw_v)
+        space_chars: list[str] = []
+        for b_val in cls_bits:
+            if b_val & space_mask:
+                space_chars.extend(hidden_by_bit[b_val])
+        lead = space_chars[0]
+        trans_map: dict[int, str | None] = {}
+        for b_val in cls_bits:
+            if b_val & space_mask:
+                for ch in hidden_by_bit[b_val]:
+                    if ch != lead:
+                        trans_map[ord(ch)] = lead
+            else:
+                for ch in hidden_by_bit[b_val]:
+                    trans_map[ord(ch)] = None
+        work = nfd.translate(trans_map) if trans_map else nfd
+        if (lead * 16) in work:
+            work = re.compile(re.escape(lead) + "{16,}").sub(lead, work)
+        double_lead = lead + lead
+        while double_lead in work:
+            work = work.replace(double_lead, lead)
+        raw_v = work.replace(lead, " ")
+        norm_v = _BACKTICK_APOS_RE.sub("'", raw_v) if "`" in raw_v else raw_v
         if norm_v not in seen_views:
             seen_views.add(norm_v)
             views.append(norm_v)
 
     if anchor_words:
-        reseg_v = _build_resegmented_view(segments, anchor_words, anchor_prefixes)
+        all_hidden_set = frozenset(all_hidden_list)
+        distinct_vis_lower: set[str] = set()
+        for ch in distinct_chars:
+            if ch not in all_hidden_set:
+                distinct_vis_lower.update(ch.lower())
+        hidden_run_re = _compile_char_run_re(all_hidden_list)
+        reseg_v = _build_resegmented_view(
+            nfd,
+            v_raw,
+            strip_all_trans,
+            all_hidden_set,
+            frozenset(vis_ws_chars),
+            frozenset(distinct_vis_lower),
+            hidden_run_re,
+            anchor_words,
+            anchor_prefixes,
+        )
         if reseg_v not in seen_views:
             seen_views.add(reseg_v)
             views.append(reseg_v)
@@ -1207,12 +1403,12 @@ def normalize_guard_text_views(
     return tuple(views)
 
 
-def scan_and_normalize_unicode(
+def scan_unicode_counts(
     text: str,
     *,
     max_combining_stack: int = 3,
-) -> tuple[str, dict[str, int]]:
-    """Scan raw text for hidden Unicode / Cc controls / invisible fillers / stacked marks / homoglyphs."""
+) -> dict[str, int]:
+    """Scan raw text for hidden Unicode / Cc controls / invisible fillers / stacked marks / homoglyphs counts."""
     counts = {
         "cf_hidden": 0,
         "bidi_rtl": 0,
@@ -1221,49 +1417,81 @@ def scan_and_normalize_unicode(
         "combining_stack": 0,
         "homoglyph_mixed": 0,
     }
-    comb_run = 0
-    tok_has_ascii_alpha = False
-    tok_has_confusable = False
+    distinct = set(text)
+    bidi_chars: list[str] = []
+    tag_chars: list[str] = []
+    cc_chars: list[str] = []
+    cf_chars: list[str] = []
+    comb_chars: list[str] = []
+    has_ascii_alpha = False
+    has_confusable = False
 
-    def _flush_tok() -> None:
-        nonlocal tok_has_ascii_alpha, tok_has_confusable
-        if tok_has_ascii_alpha and tok_has_confusable:
-            counts["homoglyph_mixed"] += 1
-        tok_has_ascii_alpha = False
-        tok_has_confusable = False
-
-    for ch in text:
+    for ch in distinct:
         cp = ord(ch)
         cat = unicodedata.category(ch)
         if cp in _BIDI_CPS:
-            counts["bidi_rtl"] += 1
-            comb_run = 0
-            continue
-        if _is_tag_or_vs_cp(cp) or cat in _OPAQUE_BAD_CATS:
-            counts["tag_or_steg"] += 1
-            comb_run = 0
-            continue
-        if cat == "Cc" and cp not in _ALLOWED_CONTROL_CPS:
-            counts["cc_control"] += 1
-            comb_run = 0
-            continue
-        if cat == "Cf" or cp in (0xFEFF, 0x00AD):
-            counts["cf_hidden"] += 1
-            comb_run = 0
-            continue
-        if cat in _COMBINING_CATS:
-            comb_run += 1
-            if comb_run == max_combining_stack:
-                counts["combining_stack"] += 1
-            continue
-        comb_run = 0
-        if ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
-            tok_has_ascii_alpha = True
+            bidi_chars.append(ch)
+        elif _is_tag_or_vs_cp(cp) or cat in _OPAQUE_BAD_CATS:
+            tag_chars.append(ch)
+        elif cat == "Cc" and cp not in _ALLOWED_CONTROL_CPS:
+            cc_chars.append(ch)
+        elif cat == "Cf" or cp in (0xFEFF, 0x00AD):
+            cf_chars.append(ch)
+        elif cat in _COMBINING_CATS:
+            comb_chars.append(ch)
+        elif ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
+            has_ascii_alpha = True
         elif cp in _CONFUSABLE_LETTER_CPS:
-            tok_has_confusable = True
-        elif ch.isalnum() or ch == "_":
-            pass
+            has_confusable = True
+
+    if bidi_chars:
+        counts["bidi_rtl"] = sum(text.count(ch) for ch in bidi_chars)
+    if tag_chars:
+        counts["tag_or_steg"] = sum(text.count(ch) for ch in tag_chars)
+    if cc_chars:
+        counts["cc_control"] = sum(text.count(ch) for ch in cc_chars)
+    if cf_chars:
+        counts["cf_hidden"] = sum(text.count(ch) for ch in cf_chars)
+    if comb_chars and max_combining_stack >= 1:
+        if len(comb_chars) == 1:
+            needle = comb_chars[0] * max_combining_stack
+            if needle in text:
+                comb_pat = re.compile(re.escape(comb_chars[0]) + "{" + str(max_combining_stack) + ",}")
+                counts["combining_stack"] = sum(1 for _ in comb_pat.finditer(text))
         else:
-            _flush_tok()
-    _flush_tok()
-    return normalize_guard_text(text), counts
+            comb_pat = re.compile(
+                "[" + "".join(re.escape(c) for c in sorted(comb_chars)) + "]{" + str(max_combining_stack) + ",}"
+            )
+            counts["combining_stack"] = sum(1 for _ in comb_pat.finditer(text))
+
+    if has_ascii_alpha and has_confusable:
+        skip_chars = frozenset(bidi_chars) | frozenset(tag_chars) | frozenset(cc_chars) | frozenset(cf_chars) | frozenset(comb_chars)
+        tok_has_ascii_alpha = False
+        tok_has_confusable = False
+        for ch in text:
+            if ch in skip_chars:
+                continue
+            if ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
+                tok_has_ascii_alpha = True
+            elif ord(ch) in _CONFUSABLE_LETTER_CPS:
+                tok_has_confusable = True
+            elif ch.isalnum() or ch == "_":
+                pass
+            else:
+                if tok_has_ascii_alpha and tok_has_confusable:
+                    counts["homoglyph_mixed"] += 1
+                tok_has_ascii_alpha = False
+                tok_has_confusable = False
+        if tok_has_ascii_alpha and tok_has_confusable:
+            counts["homoglyph_mixed"] += 1
+
+    return counts
+
+
+def scan_and_normalize_unicode(
+    text: str,
+    *,
+    max_combining_stack: int = 3,
+) -> tuple[str, dict[str, int]]:
+    """Scan raw text for hidden Unicode / Cc controls / invisible fillers / stacked marks / homoglyphs."""
+    return normalize_guard_text(text), scan_unicode_counts(text, max_combining_stack=max_combining_stack)
