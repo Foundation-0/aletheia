@@ -44,6 +44,7 @@ jobs:
         run: |
           python3 -I -O -B -W error -m aletheia audit-check . \
             --scripts tests/run_all.py examples/worked_resonance_cycle/run_demo.py \
+            --timeout 300 \
             --json
 
       - name: Run R5 AST refusal-site mutation test via CLI

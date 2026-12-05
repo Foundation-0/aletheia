@@ -2425,12 +2425,25 @@ class TestCiteWitnessR3AdversarialRegressions(unittest.TestCase):
         t0 = time.perf_counter()
         s12_res = s12g.detect_confirmation_stall("dispatch " * 5_000 + "\u200b")
         dt_s12 = time.perf_counter() - t0
-        _req(bool(s12_res) and dt_s12 < 1.0, f"R8 P1-1 sop12 5K spans failed/slow: {dt_s12:.4f}s {s12_res}")
+        _req(
+            s12_res["status"] == "CLEAR"
+            and s12_res["stall_detected"] is False
+            and s12_res["reason_code"] == "CLEAR"
+            and dt_s12 < 1.0,
+            f"R8 P1-1 sop12 5K spans failed/slow: {dt_s12:.4f}s {s12_res}",
+        )
 
         t0 = time.perf_counter()
         l2_res = l2g.detect_premature_closure("falsified " * 5_000 + "\u200b")
         dt_l2 = time.perf_counter() - t0
-        _req(bool(l2_res) and dt_l2 < 1.0, f"R8 P1-1 law2b 5K spans failed/slow: {dt_l2:.4f}s {l2_res}")
+        _req(
+            l2_res["status"] == "CLEAR"
+            and l2_res["premature_closure"] is False
+            and l2_res["has_falsified_closure"] is True
+            and l2_res["reason_code"] == "CS34_CLEAR_NO_PROMISING_SIGNAL"
+            and dt_l2 < 1.0,
+            f"R8 P1-1 law2b 5K spans failed/slow: {dt_l2:.4f}s {l2_res}",
+        )
 
         # Functional accuracy of monotonic seek across large leading/interior hidden runs & later active spans
         seek_probe = (
