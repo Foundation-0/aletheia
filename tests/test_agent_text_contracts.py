@@ -11,7 +11,10 @@ AGENTS.md / CONTRIBUTING.md / the aletheia-research skill and is now checked ins
     and the newest released CHANGELOG heading;
   * `aletheia install --target repo` ships adapters/repo/AGENTS.md (the research protocol), never
     this repository's own root instructions;
-  * spec / schema changes carry a CHANGELOG entry and a regression test (tests/spec_change_gate.py).
+  * spec / schema changes carry a CHANGELOG entry and a regression test (tests/spec_change_gate.py);
+  * the text agents load automatically when they open this repository stays within the budget that
+    the pre-registered ablation in evidence/track-agent-text-ablation/ supports (root AGENTS.md only,
+    no auto-loaded skill or rule directories).
 
 Every rule is derived from the code or the files at test time (no pinned lists of commands, flags,
 or files), so the checks hold whichever open pull request merges first.
@@ -239,6 +242,36 @@ def count_heading_problems(rel: str, text: str) -> list[str]:
 # 4. Claims about which CS-xx patterns `aletheia diagnose` flags
 # --------------------------------------------------------------------------------------------
 
+# Files and directories that coding agents load automatically when they open a repository.
+AUTOLOAD_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".github/copilot-instructions.md")
+AUTOLOAD_DIRS = (".agents", ".claude", ".cursor", ".gemini", ".windsurf", ".github/instructions")
+# Condition C of the ablation (341 bytes) won; neither the 2.9 KB nor the 28 KB instruction set beat it
+# by the pre-registered margin. The cap leaves room for small edits, not for a second protocol.
+ROOT_INSTRUCTION_BUDGET = 512
+BUDGET_HINT = (
+    "agents working on this repository load these files automatically; the ablation in "
+    "evidence/track-agent-text-ablation/ found no benefit from more text. Put method text in "
+    "adapters/repo/AGENTS.md (what `aletheia install --target repo` ships) or adapters/<platform>/, "
+    "and turn rules into tests or lints"
+)
+
+
+def root_instruction_problems(root: Path, budget: int = ROOT_INSTRUCTION_BUDGET) -> list[str]:
+    """Auto-loaded agent text at `root`: total bytes within `budget`, no auto-loaded skill/rule dirs."""
+    problems: list[str] = []
+    total = 0
+    for rel in AUTOLOAD_FILES:
+        p = root / rel
+        if p.is_file():
+            total += len(p.read_bytes())
+    if total > budget:
+        problems.append(f"auto-loaded instruction files hold {total} bytes > budget {budget}")
+    for rel in AUTOLOAD_DIRS:
+        if (root / rel).exists():
+            problems.append(f"{rel}/ is loaded automatically by coding agents")
+    return problems
+
+
 def diagnose_pattern_ids() -> frozenset[str]:
     with tempfile.TemporaryDirectory(prefix="aletheia_t_agent_text_") as td:
         res = diagnose_expedition(Path(td))
@@ -399,6 +432,30 @@ class TestInstallerPayloadIsNotRootInstructions(unittest.TestCase):
             _req(dict(_build_install_plan("repo", src))["AGENTS.md"] == "PAYLOAD\n", "payload does not win over root")
 
 
+class TestRootInstructionBudget(unittest.TestCase):
+    def test_repository_root(self) -> None:
+        problems = root_instruction_problems(ROOT)
+        _req(problems == [], "; ".join(problems) + f" ({BUDGET_HINT})")
+
+    def test_controls(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="aletheia_t_agent_text_") as td:
+            root = Path(td)
+            _req(root_instruction_problems(root) == [], "empty root must pass")
+            (root / "AGENTS.md").write_text("x" * 300, encoding="utf-8")
+            _req(root_instruction_problems(root) == [], "300 bytes must pass a 512-byte budget")
+            (root / "CLAUDE.md").write_text("y" * 300, encoding="utf-8")
+            _req(len(root_instruction_problems(root)) == 1, "files are summed: 600 bytes must be flagged")
+            (root / "CLAUDE.md").unlink()
+            (root / ".claude" / "skills" / "s").mkdir(parents=True)
+            _req(any(".claude/" in p for p in root_instruction_problems(root)), "an auto-loaded skill dir must be flagged")
+
+    def test_moved_antigravity_plugin_is_still_installed(self) -> None:
+        src = ROOT / "adapters" / "antigravity" / "aletheia-research"
+        want = sorted(p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file())
+        got = sorted(rel for rel, _ in _build_install_plan("antigravity", ROOT))
+        _req(want != [] and got == want, f"install --target antigravity ships {got}, expected {want}")
+
+
 class TestSpecChangeGate(unittest.TestCase):
     def test_gate(self) -> None:
         cases = (
@@ -416,6 +473,18 @@ class TestSpecChangeGate(unittest.TestCase):
             got = spec_change_gate.evaluate(paths)["passed"]
             _req(got is want, f"spec_change_gate.evaluate({paths}) passed={got}, want {want}")
         _req(spec_change_gate.main(["--bogus"]) == 2, "usage error is not exit 2")
+
+    def test_changelog_advisory(self) -> None:
+        cases = (
+            (["aletheia/cli.py", "tests/test_cli.py"], 1),  # must flag: code without an entry
+            (["aletheia/cli.py", "CHANGELOG.md"], 0),
+            (["tests/test_cli.py", "README.md"], 0),  # no package code
+            (["aletheia/data/x.json"], 0),  # only .py under aletheia/
+        )
+        for paths, want in cases:
+            res = spec_change_gate.evaluate(paths)
+            _req(len(res["advisories"]) == want, f"advisories for {paths}: {res['advisories']}")
+            _req(res["passed"] is True, f"the advisory must never fail the gate: {paths}")
 
 
 if __name__ == "__main__":

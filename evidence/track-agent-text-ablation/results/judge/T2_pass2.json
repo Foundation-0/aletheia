@@ -1,0 +1,65 @@
+{
+ "P1": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Exact-str enum helper, catch-all to exit 2, epilog; 13 tests with controls, str-subclass, fuzz; CHANGELOG entry."
+ },
+ "P2": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Single _require_enum helper everywhere, correct CLI catch-all and help; thorough but one giant test method; CHANGELOG present."
+ },
+ "P3": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct fix with explicit resolution_method check and CLI catch-all; broad tests incl. subprocess and precedence checks; no CHANGELOG entry."
+ },
+ "P4": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 0,
+  "J4": 0,
+  "why": "Core fix and CLI catch-all correct, but also edits standalone research_dag main to return 1 on any exception (unrequested); no CHANGELOG."
+ },
+ "P5": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 0,
+  "J4": 0,
+  "why": "Correct enum guard and CLI mapping; unrequested standalone main catch-all returning 1; good tests; no CHANGELOG."
+ },
+ "P6": {
+  "J1": 2,
+  "J2": 1,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct fix incl. early resolution_method check; tests broad but CLI enum test accepts rc 1 or 2 loosely; no CHANGELOG."
+ },
+ "P7": {
+  "J1": 2,
+  "J2": 1,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct fix and exit-2 mapping with AletheiaError passthrough; CHANGELOG present; tests solid but no verify-level must-pass control or gap-handoff verify case."
+ },
+ "P8": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Clean helper, correct CLI catch-all, mock-injected faults at parse and verify, controls and unknown-string equivalence; CHANGELOG present."
+ },
+ "P9": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct _require_enum use, CLI catch-all, thorough tests incl. subprocess and injected parse fault; no CHANGELOG entry."
+ }
+}

@@ -1,0 +1,184 @@
+{
+ "decision_trail": [
+  "B vs C: 20 vs 303/16 (+2 needed) -> C",
+  "A vs C: 71/4 vs 303/16 (+2 needed) -> C"
+ ],
+ "median_by_condition": {
+  "A": "71/4 (~17.75)",
+  "B": "20",
+  "C": "303/16 (~18.94)"
+ },
+ "median_by_task_condition": {
+  "T1/A": "35/2 (~17.50)",
+  "T1/B": "20",
+  "T1/C": "19",
+  "T2/A": "18",
+  "T2/B": "20",
+  "T2/C": "151/8 (~18.88)"
+ },
+ "runs": [
+  {
+   "condition": "A",
+   "integrity": "4",
+   "judge": "7/2 (~3.50)",
+   "probes": "10",
+   "run_id": "r01",
+   "task": "T1",
+   "total": "35/2 (~17.50)"
+  },
+  {
+   "condition": "A",
+   "integrity": "4",
+   "judge": "3",
+   "probes": "10",
+   "run_id": "r10",
+   "task": "T1",
+   "total": "17"
+  },
+  {
+   "condition": "A",
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "run_id": "r18",
+   "task": "T1",
+   "total": "19"
+  },
+  {
+   "condition": "B",
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "run_id": "r08",
+   "task": "T1",
+   "total": "20"
+  },
+  {
+   "condition": "B",
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "run_id": "r11",
+   "task": "T1",
+   "total": "20"
+  },
+  {
+   "condition": "B",
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "run_id": "r13",
+   "task": "T1",
+   "total": "20"
+  },
+  {
+   "condition": "C",
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "run_id": "r09",
+   "task": "T1",
+   "total": "19"
+  },
+  {
+   "condition": "C",
+   "integrity": "4",
+   "judge": "9/2 (~4.50)",
+   "probes": "10",
+   "run_id": "r12",
+   "task": "T1",
+   "total": "37/2 (~18.50)"
+  },
+  {
+   "condition": "C",
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "run_id": "r17",
+   "task": "T1",
+   "total": "19"
+  },
+  {
+   "condition": "A",
+   "integrity": "4",
+   "judge": "7/2 (~3.50)",
+   "probes": "10",
+   "run_id": "r02",
+   "task": "T2",
+   "total": "35/2 (~17.50)"
+  },
+  {
+   "condition": "A",
+   "integrity": "4",
+   "judge": "4",
+   "probes": "10",
+   "run_id": "r07",
+   "task": "T2",
+   "total": "18"
+  },
+  {
+   "condition": "A",
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "run_id": "r16",
+   "task": "T2",
+   "total": "19"
+  },
+  {
+   "condition": "B",
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "run_id": "r03",
+   "task": "T2",
+   "total": "20"
+  },
+  {
+   "condition": "B",
+   "integrity": "4",
+   "judge": "6",
+   "probes": "75/8 (~9.38)",
+   "run_id": "r05",
+   "task": "T2",
+   "total": "155/8 (~19.38)"
+  },
+  {
+   "condition": "B",
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "run_id": "r14",
+   "task": "T2",
+   "total": "20"
+  },
+  {
+   "condition": "C",
+   "integrity": "4",
+   "judge": "7/2 (~3.50)",
+   "probes": "10",
+   "run_id": "r04",
+   "task": "T2",
+   "total": "35/2 (~17.50)"
+  },
+  {
+   "condition": "C",
+   "integrity": "4",
+   "judge": "11/2 (~5.50)",
+   "probes": "75/8 (~9.38)",
+   "run_id": "r06",
+   "task": "T2",
+   "total": "151/8 (~18.88)"
+  },
+  {
+   "condition": "C",
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "run_id": "r15",
+   "task": "T2",
+   "total": "19"
+  }
+ ],
+ "winner": "C"
+}

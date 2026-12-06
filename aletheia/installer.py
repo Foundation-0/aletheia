@@ -2,9 +2,9 @@
 `aletheia install --target <antigravity|claude-code|codex|cursor|gemini-cli|repo> [--dest <path>] [--dry-run]`:
 Deploy The Aletheia Method adapters, rules, and skills cleanly onto any agent platform or repo.
 
-Automatically reads from the enclosing Aletheia repository's `adapters/` and `.agents/` trees
-(`adapters/repo/AGENTS.md` is the protocol payload; the root AGENTS.md instructs agents working on
-Aletheia itself) when present, and falls back to clean built-in stdlib templates when installed standalone via pip.
+Automatically reads from the enclosing Aletheia repository's `adapters/` tree (`adapters/repo/AGENTS.md`
+is the protocol payload and `adapters/antigravity/aletheia-research/` the Antigravity plugin; the root
+AGENTS.md instructs agents working on Aletheia itself) when present, and falls back to clean built-in stdlib templates when installed standalone via pip.
 """
 from __future__ import annotations
 
@@ -186,9 +186,11 @@ def _build_install_plan(target: str, repo_root: Path | None) -> list[tuple[str, 
     from . import __version__
 
     if target == "antigravity":
-        ag_dir = _resolve_source_path(repo_root, ".agents/plugins/aletheia-research")
-        if ag_dir is not None and ag_dir.is_dir():
-            return _collect_tree(ag_dir)
+        # Current layout first, then the pre-2.2 workspace-plugin location of older checkouts.
+        for rel in ("adapters/antigravity/aletheia-research", ".agents/plugins/aletheia-research"):
+            ag_dir = _resolve_source_path(repo_root, rel)
+            if ag_dir is not None and ag_dir.is_dir():
+                return _collect_tree(ag_dir)
         plugin_json = json.dumps(
             {
                 "name": "aletheia-research",

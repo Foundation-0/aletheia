@@ -1,6 +1,6 @@
 # Antigravity (AGY) Adapter
 
-Antigravity natively discovers the Aletheia plugin bundle at [`.agents/plugins/aletheia-research/`](../../.agents/plugins/aletheia-research/plugin.json), providing:
+The Aletheia plugin bundle lives at [`aletheia-research/`](aletheia-research/plugin.json). Antigravity discovers it once it is installed into a workspace's `.agents/plugins/` or the global plugins folder, providing:
 
 - **Always-active global/workspace rule:** `rules/AGENTS.md` (The 5 Operational Laws)
 - **Discoverable research skill:** `skills/aletheia-research/SKILL.md` (Swarm architecture, 4-phase single-agent loop, CLI commands, anti-pattern guards)
@@ -18,18 +18,18 @@ python3 -m aletheia install --target antigravity
 
 ## Option 2 — Workspace-Scoped Install (Per Repository)
 
-Copy the `.agents/plugins/aletheia-research/` folder into any target repository so every contributor or remote machine cloning that repo inherits Aletheia automatically:
+Copy the `adapters/antigravity/aletheia-research/` folder into any target repository's `.agents/plugins/` so every contributor or remote machine cloning that repo inherits Aletheia automatically:
 
 ```bash
 mkdir -p /path/to/target-repo/.agents/plugins
-cp -r .agents/plugins/aletheia-research /path/to/target-repo/.agents/plugins/
+cp -r adapters/antigravity/aletheia-research /path/to/target-repo/.agents/plugins/
 ```
 
 ## Option 3 — Global Manual Install (All Projects on This Machine)
 
 ```bash
 mkdir -p ~/.gemini/config/plugins
-cp -r .agents/plugins/aletheia-research ~/.gemini/config/plugins/aletheia-research
+cp -r adapters/antigravity/aletheia-research ~/.gemini/config/plugins/aletheia-research
 ```
 
 To enable globally, ensure `"aletheia-research"` is listed as enabled in `~/.gemini/config/settings.json` (if your Antigravity profile uses an explicit plugin allowlist).
