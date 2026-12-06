@@ -87,6 +87,15 @@
             "AUDIT-085R",
             "AUDIT-088R"
           ]
+        },
+        {
+          "tracking": [
+            "Foundation-0/cave-expedition#27"
+          ],
+          "clears_when": "cave-expedition#27 merges and records Track S19a / AUDIT-118A on main; then delete this entry",
+          "ids": [
+            "AUDIT-118A"
+          ]
         }
       ]
     },

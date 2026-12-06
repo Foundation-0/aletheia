@@ -92,10 +92,10 @@ Every row below is pinned to the exact reviewed head SHA and live `@orda-aska` r
 
 All verification runs executed cleanly with zero `__pycache__`, zero bare `assert`s, zero floats on trust paths, and zero personal path leaks:
 
-- **4-Mode `-I` Parity (`-I -B`, `-I -O -B`, `-I -B -W error`, `PYTHONHASHSEED=42 -I -B`):**
-  - `claim_witness_audit.py --standalone --json` bit-identical across all 4 modes: `9a975b934524c4c7425fb39af70a1876973dc2fa17cf1d8ec380cc571e4c959b`
-  - `claim_witness_audit.py --check claim_witness_certificate.json`: `OK` across all 4 modes
-  - `test_claim_witness_r5.py`: **`8/8` (`OK`)** across all 4 modes (zero bare asserts)
+- **3-Mode R4 `-I` Parity (`-I -B`, `-I -O -B`, `-I -B -W error`) plus `PYTHONHASHSEED=42 -I -B` hash-seed check:**
+  - `claim_witness_audit.py --standalone --json` bit-identical across all 3 R4 modes plus `PYTHONHASHSEED=42`: `9a975b934524c4c7425fb39af70a1876973dc2fa17cf1d8ec380cc571e4c959b`
+  - `claim_witness_audit.py --check claim_witness_certificate.json`: `OK` across all 3 R4 modes plus `PYTHONHASHSEED=42`
+  - `test_claim_witness_r5.py`: **`8/8` (`OK`)** across all 3 R4 modes plus `PYTHONHASHSEED=42` (zero bare asserts)
 - **Live `aletheia v2.0.0 mutate --max-mutants 0 --work-root . --add-cwd` (`-I -O -B -W error`):**
   - `claim_witness_checker.py`: **`78 / 78` (`100.0%`) KILLED**, `0` survived, `truncated=False`
   - `claim_witness_audit.py`: **`7 / 7` (`100.0%`) KILLED**, `0` survived, `truncated=False`
