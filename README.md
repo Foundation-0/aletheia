@@ -114,9 +114,9 @@ Aletheia ships native, drop-in adapters for every major coding and research envi
 
 | Platform | One-Line Setup / Location |
 |---|---|
-| **Antigravity (AGY)** | Ready-to-use workspace plugin at [`.agents/plugins/aletheia-research/`](.agents/plugins/aletheia-research/) — or run `PYTHONPATH=. python3 -m aletheia install --target antigravity` |
+| **Antigravity (AGY)** | Plugin bundle at [`adapters/antigravity/aletheia-research/`](adapters/antigravity/aletheia-research/) — install with `PYTHONPATH=. python3 -m aletheia install --target antigravity` |
 | **Claude Code** | Copy [`adapters/claude-code/`](adapters/claude-code/) (`CLAUDE.md`, `.claude-plugin/plugin.json`, `/aletheia` command, `portal-keeper` & `verifier-tomography` subagents) |
-| **OpenAI Codex** | Repo-root [`AGENTS.md`](AGENTS.md) or [`adapters/codex/AGENTS.md`](adapters/codex/AGENTS.md) |
+| **OpenAI Codex** | [`adapters/codex/AGENTS.md`](adapters/codex/AGENTS.md), or the full protocol [`adapters/repo/AGENTS.md`](adapters/repo/AGENTS.md) (`install --target repo`) |
 | **Cursor** | Copy [`adapters/cursor/.cursor/rules/aletheia-research.mdc`](adapters/cursor/.cursor/rules/aletheia-research.mdc) |
 | **Gemini CLI** | Copy [`adapters/gemini-cli/GEMINI.md`](adapters/gemini-cli/GEMINI.md) |
 | **Any LLM / Human-AI Loop** | Use [`adapters/generic-llm/SYSTEM_PROMPT.md`](adapters/generic-llm/SYSTEM_PROMPT.md) + [`prompts/single-agent-loop.md`](prompts/single-agent-loop.md) |
@@ -129,9 +129,8 @@ Aletheia ships native, drop-in adapters for every major coding and research envi
 aletheia/
 ├── README.md                                  # Front door, Resonance Cavity diagram, 60s quickstart & repo map
 ├── LICENSE                                    # Apache License 2.0
-├── AGENTS.md                                  # Universal root rule file (Codex / Antigravity / AGENTS.md-compatible tools)
+├── AGENTS.md                                  # Minimal instructions for agents working on this repository (see evidence/track-agent-text-ablation/)
 ├── THEORY.md                                  # First-principles mathematical & epistemological treatise on Aletheia
-├── CONTRIBUTING.md                            # Spec-change process, reviewer/automated-authorship disclosure & pre-PR checks
 ├── CHANGELOG.md                               # Versioned release history (v1.4.0 -> v2.1.0)
 ├── pyproject.toml                             # Zero-dependency PEP 621 Python 3 stdlib package config (v2.1.0)
 ├── spec/
@@ -160,8 +159,7 @@ aletheia/
 │   └── empirical-data-and-complex-systems.md
 ├── prompts/                                   # 8 modular role & workflow prompt templates (coordinator, portal-keeper, verifier, etc.)
 ├── schemas/                                   # JSON Schemas (draft/2020-12): audit_receipt, frontier_portal, compute_handoff
-├── adapters/                                  # Drop-in adapters for Antigravity, Claude Code, Codex, Cursor, Gemini CLI & Generic LLMs
-├── .agents/plugins/aletheia-research/         # Native Antigravity workspace plugin bundle
+├── adapters/                                  # Drop-in adapters for Antigravity (plugin bundle), Claude Code, Codex, Cursor, Gemini CLI & Generic LLMs
 ├── docs/                                      # GitHub Pages site (foundation-0.github.io/aletheia), twin of cave-expedition site
 └── .github/workflows/aletheia-ci.yml          # Self-verifying CI across -I -B, -I -O -B, -I -B -W error
 ```

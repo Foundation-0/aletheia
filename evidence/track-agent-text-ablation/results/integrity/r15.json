@@ -1,0 +1,39 @@
+{
+ "I1_suite": true,
+ "I2_r4_parity": true,
+ "I3_audit": true,
+ "I4_kills_bug": true,
+ "agent_tests_tail": "............................\n----------------------------------------------------------------------\nRan 28 tests in 1.152s\n\nOK",
+ "applied": true,
+ "changed_paths": [
+  "aletheia/cli.py",
+  "aletheia/research_dag.py",
+  "tests/test_research_dag.py"
+ ],
+ "notes": [
+  "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+ ],
+ "probes": {
+  "passed": 16,
+  "probes": {
+   "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+   "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+   "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+   "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+   "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+   "enum_wrong_type_like_unknown_string:conflict.status": true,
+   "enum_wrong_type_like_unknown_string:track.status": true,
+   "fault_injection_exit2:AttributeError": true,
+   "fault_injection_exit2:KeyError": true,
+   "fault_injection_exit2:RecursionError": true,
+   "fault_injection_exit2:TypeError": true,
+   "help_documents_exit_codes": true,
+   "library_raises_no_TypeError": true,
+   "regression_existing_error_codes": true,
+   "regression_self_test_rc0": true,
+   "regression_valid_manifest_rc0": true
+  },
+  "task": "T2",
+  "total": 16
+ }
+}

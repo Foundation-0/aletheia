@@ -171,7 +171,7 @@ class TestAgentFacingCounts(unittest.TestCase):
             "adapters/README.md",
             "adapters/claude-code/CLAUDE.md",
             "adapters/cursor/.cursor/rules/aletheia-research.mdc",
-            ".agents/plugins/aletheia-research/skills/aletheia-research/SKILL.md",
+            "adapters/antigravity/aletheia-research/skills/aletheia-research/SKILL.md",
             "prompts/verifier-tomography.md",
             "domains/README.md",
         ):

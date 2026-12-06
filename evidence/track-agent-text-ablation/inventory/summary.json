@@ -1,0 +1,2906 @@
+{
+ "by_group_class": {
+  "doc": {
+   "ENFORCEABLE": {
+    "bytes": 25010,
+    "units": 6
+   },
+   "FACT": {
+    "bytes": 119228,
+    "units": 43
+   },
+   "JUDGMENT": {
+    "bytes": 83348,
+    "units": 34
+   },
+   "RESTATES": {
+    "bytes": 61916,
+    "units": 52
+   },
+   "STRUCTURE": {
+    "bytes": 8469,
+    "units": 16
+   }
+  },
+  "instruction": {
+   "ENFORCEABLE": {
+    "bytes": 7388,
+    "units": 42
+   },
+   "FACT": {
+    "bytes": 6612,
+    "units": 33
+   },
+   "JUDGMENT": {
+    "bytes": 39736,
+    "units": 74
+   },
+   "RESTATES": {
+    "bytes": 37537,
+    "units": 166
+   },
+   "STRUCTURE": {
+    "bytes": 9961,
+    "units": 163
+   }
+  }
+ },
+ "files": [
+  {
+   "autoload": "workspace rule (Antigravity)",
+   "by_class": {
+    "JUDGMENT": {
+     "bytes": 375,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 2905,
+     "units": 5
+    },
+    "STRUCTURE": {
+     "bytes": 82,
+     "units": 2
+    }
+   },
+   "bytes": 3373,
+   "consumers": [
+    "aletheia/installer.py (install --target antigravity)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 16,
+   "path": ".agents/plugins/aletheia-research/rules/AGENTS.md",
+   "role": "workspace_rule"
+  },
+  {
+   "autoload": "skill description always; body on trigger",
+   "by_class": {
+    "FACT": {
+     "bytes": 280,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 2675,
+     "units": 14
+    },
+    "RESTATES": {
+     "bytes": 1561,
+     "units": 3
+    },
+    "STRUCTURE": {
+     "bytes": 1762,
+     "units": 19
+    }
+   },
+   "bytes": 6332,
+   "consumers": [
+    "aletheia/installer.py (install --target antigravity)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 74,
+   "path": ".agents/plugins/aletheia-research/skills/aletheia-research/SKILL.md",
+   "role": "workspace_skill"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 71,
+     "units": 1
+    },
+    "FACT": {
+     "bytes": 227,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 1082,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 4801,
+     "units": 34
+    },
+    "STRUCTURE": {
+     "bytes": 1388,
+     "units": 13
+    }
+   },
+   "bytes": 7635,
+   "consumers": [
+    "aletheia/installer.py (install --target antigravity)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 70,
+   "path": ".agents/plugins/aletheia-research/skills/aletheia-research/references/QUICK_REFERENCE.md",
+   "role": "workspace_skill_reference"
+  },
+  {
+   "autoload": "always (Codex, Claude Code, Antigravity project instructions)",
+   "by_class": {
+    "JUDGMENT": {
+     "bytes": 4351,
+     "units": 10
+    },
+    "RESTATES": {
+     "bytes": 541,
+     "units": 2
+    },
+    "STRUCTURE": {
+     "bytes": 406,
+     "units": 6
+    }
+   },
+   "bytes": 5323,
+   "consumers": [
+    "aletheia/installer.py (install --target repo/codex fallback)",
+    "tests/test_spec_count_binding.py (DOC_FILES)"
+   ],
+   "group": "instruction",
+   "lines": 30,
+   "path": "AGENTS.md",
+   "role": "root_instructions"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 1399,
+     "units": 11
+    },
+    "FACT": {
+     "bytes": 104,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 2021,
+     "units": 9
+    },
+    "RESTATES": {
+     "bytes": 875,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 895,
+     "units": 20
+    }
+   },
+   "bytes": 5358,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_FILES)"
+   ],
+   "group": "instruction",
+   "lines": 76,
+   "path": "CONTRIBUTING.md",
+   "role": "contributor_guide"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 591,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 615,
+     "units": 2
+    },
+    "RESTATES": {
+     "bytes": 1568,
+     "units": 8
+    },
+    "STRUCTURE": {
+     "bytes": 299,
+     "units": 5
+    }
+   },
+   "bytes": 3099,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 30,
+   "path": "adapters/README.md",
+   "role": "adapter_readme"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 659,
+     "units": 5
+    },
+    "JUDGMENT": {
+     "bytes": 158,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 1271,
+     "units": 9
+    },
+    "STRUCTURE": {
+     "bytes": 242,
+     "units": 5
+    }
+   },
+   "bytes": 2362,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 44,
+   "path": "adapters/antigravity/README.md",
+   "role": "adapter_readme"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 170,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 181,
+     "units": 2
+    },
+    "RESTATES": {
+     "bytes": 2634,
+     "units": 11
+    },
+    "STRUCTURE": {
+     "bytes": 71,
+     "units": 3
+    }
+   },
+   "bytes": 3078,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 22,
+   "path": "adapters/claude-code/CLAUDE.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 106,
+     "units": 1
+    },
+    "FACT": {
+     "bytes": 697,
+     "units": 6
+    },
+    "JUDGMENT": {
+     "bytes": 213,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 612,
+     "units": 3
+    },
+    "STRUCTURE": {
+     "bytes": 226,
+     "units": 5
+    }
+   },
+   "bytes": 1878,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 36,
+   "path": "adapters/claude-code/README.md",
+   "role": "adapter_readme"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 273,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 183,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 955,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 542,
+     "units": 4
+    }
+   },
+   "bytes": 1967,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 22,
+   "path": "adapters/claude-code/agents/portal-keeper.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 575,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 1555,
+     "units": 6
+    },
+    "STRUCTURE": {
+     "bytes": 591,
+     "units": 5
+    }
+   },
+   "bytes": 2738,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 25,
+   "path": "adapters/claude-code/agents/verifier-tomography.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 582,
+     "units": 4
+    },
+    "JUDGMENT": {
+     "bytes": 503,
+     "units": 4
+    },
+    "RESTATES": {
+     "bytes": 687,
+     "units": 3
+    },
+    "STRUCTURE": {
+     "bytes": 579,
+     "units": 6
+    }
+   },
+   "bytes": 2375,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 29,
+   "path": "adapters/claude-code/commands/aletheia.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 505,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 2856,
+     "units": 13
+    },
+    "STRUCTURE": {
+     "bytes": 193,
+     "units": 5
+    }
+   },
+   "bytes": 3583,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 33,
+   "path": "adapters/codex/AGENTS.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 152,
+     "units": 1
+    },
+    "FACT": {
+     "bytes": 116,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 588,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 137,
+     "units": 4
+    }
+   },
+   "bytes": 1010,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 25,
+   "path": "adapters/codex/README.md",
+   "role": "adapter_readme"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 147,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 2707,
+     "units": 11
+    },
+    "STRUCTURE": {
+     "bytes": 353,
+     "units": 4
+    }
+   },
+   "bytes": 3230,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 36,
+   "path": "adapters/cursor/.cursor/rules/aletheia-research.mdc",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 130,
+     "units": 1
+    },
+    "FACT": {
+     "bytes": 257,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 401,
+     "units": 2
+    },
+    "RESTATES": {
+     "bytes": 388,
+     "units": 2
+    },
+    "STRUCTURE": {
+     "bytes": 127,
+     "units": 4
+    }
+   },
+   "bytes": 1320,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 26,
+   "path": "adapters/cursor/README.md",
+   "role": "adapter_readme"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 157,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 2902,
+     "units": 11
+    },
+    "STRUCTURE": {
+     "bytes": 91,
+     "units": 3
+    }
+   },
+   "bytes": 3171,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 30,
+   "path": "adapters/gemini-cli/GEMINI.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 117,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 152,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 525,
+     "units": 5
+    },
+    "STRUCTURE": {
+     "bytes": 108,
+     "units": 4
+    }
+   },
+   "bytes": 921,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 24,
+   "path": "adapters/gemini-cli/README.md",
+   "role": "adapter_readme"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 811,
+     "units": 7
+    },
+    "FACT": {
+     "bytes": 300,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 1085,
+     "units": 6
+    },
+    "RESTATES": {
+     "bytes": 1449,
+     "units": 12
+    },
+    "STRUCTURE": {
+     "bytes": 638,
+     "units": 17
+    }
+   },
+   "bytes": 4347,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 64,
+   "path": "adapters/generic-llm/SINGLE_AGENT_LOOP.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 382,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 184,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 3108,
+     "units": 9
+    },
+    "STRUCTURE": {
+     "bytes": 348,
+     "units": 5
+    }
+   },
+   "bytes": 4043,
+   "consumers": [
+    "aletheia/installer.py (install --target <platform>)",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 21,
+   "path": "adapters/generic-llm/SYSTEM_PROMPT.md",
+   "role": "installer_payload"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 1549,
+     "units": 3
+    },
+    "FACT": {
+     "bytes": 598,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 1272,
+     "units": 6
+    },
+    "RESTATES": {
+     "bytes": 247,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 146,
+     "units": 5
+    }
+   },
+   "bytes": 3842,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 42,
+   "path": "prompts/advocate.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 195,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 4347,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 74,
+     "units": 2
+    }
+   },
+   "bytes": 4623,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 46,
+   "path": "prompts/coordinator.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 171,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 3506,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 86,
+     "units": 2
+    }
+   },
+   "bytes": 3770,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 38,
+   "path": "prompts/domain-probe.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 761,
+     "units": 2
+    },
+    "FACT": {
+     "bytes": 473,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 632,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 604,
+     "units": 2
+    },
+    "STRUCTURE": {
+     "bytes": 166,
+     "units": 3
+    }
+   },
+   "bytes": 2654,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 24,
+   "path": "prompts/outside-observer.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 258,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 2893,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 76,
+     "units": 2
+    }
+   },
+   "bytes": 3234,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 33,
+   "path": "prompts/peer-weaver.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 182,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 2928,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 69,
+     "units": 2
+    }
+   },
+   "bytes": 3186,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 41,
+   "path": "prompts/portal-keeper.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 188,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 2826,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 58,
+     "units": 2
+    }
+   },
+   "bytes": 3079,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 38,
+   "path": "prompts/single-agent-loop.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 223,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 3458,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 69,
+     "units": 2
+    }
+   },
+   "bytes": 3757,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 36,
+   "path": "prompts/synthesizer.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 357,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 3695,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 80,
+     "units": 2
+    }
+   },
+   "bytes": 4139,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 44,
+   "path": "prompts/verifier-tomography.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 237,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 2198,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 59,
+     "units": 2
+    }
+   },
+   "bytes": 2501,
+   "consumers": [
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "instruction",
+   "lines": 34,
+   "path": "prompts/wave2-handoff.md",
+   "role": "role_prompt_template"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 11089,
+     "units": 4
+    },
+    "RESTATES": {
+     "bytes": 6011,
+     "units": 18
+    },
+    "STRUCTURE": {
+     "bytes": 70,
+     "units": 1
+    }
+   },
+   "bytes": 17211,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_FILES)"
+   ],
+   "group": "doc",
+   "lines": 182,
+   "path": "README.md",
+   "role": "product_doc"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 22490,
+     "units": 5
+    },
+    "RESTATES": {
+     "bytes": 4070,
+     "units": 2
+    },
+    "STRUCTURE": {
+     "bytes": 839,
+     "units": 2
+    }
+   },
+   "bytes": 27416,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_FILES)"
+   ],
+   "group": "doc",
+   "lines": 161,
+   "path": "THEORY.md",
+   "role": "product_doc"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 5868,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 3751,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 1538,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 1870,
+     "units": 1
+    }
+   },
+   "bytes": 13034,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 54,
+   "path": "domains/README.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 12616,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 9453,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 735,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 625,
+     "units": 2
+    }
+   },
+   "bytes": 23449,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 137,
+   "path": "domains/biology-and-life-sciences.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 6594,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 8485,
+     "units": 4
+    },
+    "RESTATES": {
+     "bytes": 778,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 605,
+     "units": 2
+    }
+   },
+   "bytes": 16484,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 136,
+   "path": "domains/computer-science-and-systems.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 5498,
+     "units": 1
+    },
+    "FACT": {
+     "bytes": 6090,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 3704,
+     "units": 3
+    }
+   },
+   "bytes": 15303,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 85,
+   "path": "domains/empirical-data-and-complex-systems.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 8783,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 8623,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 1284,
+     "units": 1
+    }
+   },
+   "bytes": 18703,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 125,
+   "path": "domains/materials-geometry-and-engineering.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 3252,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 18558,
+     "units": 6
+    },
+    "RESTATES": {
+     "bytes": 460,
+     "units": 1
+    },
+    "STRUCTURE": {
+     "bytes": 1456,
+     "units": 1
+    }
+   },
+   "bytes": 23743,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 158,
+   "path": "domains/mathematics-and-formal-proof.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 7232,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 10986,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 949,
+     "units": 1
+    }
+   },
+   "bytes": 19178,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (DOC_GLOBS)"
+   ],
+   "group": "doc",
+   "lines": 97,
+   "path": "domains/theoretical-and-computational-physics.md",
+   "role": "domain_pack"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 6609,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 598,
+     "units": 1
+    }
+   },
+   "bytes": 7214,
+   "consumers": [],
+   "group": "doc",
+   "lines": 55,
+   "path": "examples/worked_resonance_cycle/README.md",
+   "role": "product_doc"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 8233,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 13334,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 6761,
+     "units": 2
+    },
+    "STRUCTURE": {
+     "bytes": 433,
+     "units": 1
+    }
+   },
+   "bytes": 28776,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py",
+    "tests/test_spec_count_binding.py (spec_gates)",
+    "tests/test_spec_s6_clauses.py"
+   ],
+   "group": "doc",
+   "lines": 136,
+   "path": "spec/LAWS_AND_GATES.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 3715,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 6532,
+     "units": 5
+    },
+    "STRUCTURE": {
+     "bytes": 92,
+     "units": 1
+    }
+   },
+   "bytes": 10355,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 131,
+   "path": "spec/proposals/CONTINUAL_TOROID_FLOW.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 404,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 2965,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 124,
+     "units": 1
+    }
+   },
+   "bytes": 3504,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 23,
+   "path": "spec/proposals/CS27_CS29_PORTAL_INTERPOSE_AND_LEAN_AUDIT.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 355,
+     "units": 1
+    },
+    "FACT": {
+     "bytes": 647,
+     "units": 1
+    },
+    "JUDGMENT": {
+     "bytes": 652,
+     "units": 1
+    },
+    "RESTATES": {
+     "bytes": 4351,
+     "units": 2
+    },
+    "STRUCTURE": {
+     "bytes": 75,
+     "units": 1
+    }
+   },
+   "bytes": 6091,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 29,
+   "path": "spec/proposals/CS32_UPSTREAM_RECIPROCITY.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "ENFORCEABLE": {
+     "bytes": 18753,
+     "units": 3
+    },
+    "FACT": {
+     "bytes": 4343,
+     "units": 4
+    },
+    "JUDGMENT": {
+     "bytes": 3403,
+     "units": 3
+    }
+   },
+   "bytes": 26518,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 245,
+   "path": "spec/proposals/EMPIRICAL_CLAIMS.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 3053,
+     "units": 2
+    },
+    "RESTATES": {
+     "bytes": 11314,
+     "units": 4
+    },
+    "STRUCTURE": {
+     "bytes": 47,
+     "units": 1
+    }
+   },
+   "bytes": 14426,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 82,
+   "path": "spec/proposals/MAGNETIC_FIELD_V21.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 2476,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 3511,
+     "units": 1
+    }
+   },
+   "bytes": 5994,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 29,
+   "path": "spec/proposals/OWN_TERMS_FIRST.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 3235,
+     "units": 2
+    },
+    "JUDGMENT": {
+     "bytes": 2399,
+     "units": 2
+    },
+    "RESTATES": {
+     "bytes": 2738,
+     "units": 1
+    }
+   },
+   "bytes": 8381,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 64,
+   "path": "spec/proposals/SERENDIPITY_AND_UNMERGED_PR_MINING.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {
+    "FACT": {
+     "bytes": 2903,
+     "units": 3
+    },
+    "RESTATES": {
+     "bytes": 9554,
+     "units": 2
+    }
+   },
+   "bytes": 12466,
+   "consumers": [
+    "spec/twin_contract.json (aletheia twin-check)",
+    "tests/test_external_evidence.py"
+   ],
+   "group": "doc",
+   "lines": 83,
+   "path": "spec/proposals/TWO_ZONE_AIRLOCK_AND_OTP_SUPERVISION.md",
+   "role": "spec"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 44043,
+   "consumers": [
+    "tests/test_external_evidence.py"
+   ],
+   "group": "record",
+   "lines": 97,
+   "path": "CHANGELOG.md",
+   "role": "history"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 13707,
+   "consumers": [],
+   "group": "record",
+   "lines": 97,
+   "path": "captures/2026-11-21-nichochar-knowledge-factories/analysis.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 22609,
+   "consumers": [],
+   "group": "record",
+   "lines": 358,
+   "path": "captures/2026-11-21-nichochar-knowledge-factories/post.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 283,
+   "consumers": [],
+   "group": "record",
+   "lines": 5,
+   "path": "captures/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 3294,
+   "consumers": [],
+   "group": "record",
+   "lines": 24,
+   "path": "evidence/EXTERNAL_EVIDENCE.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17912,
+   "consumers": [],
+   "group": "record",
+   "lines": 92,
+   "path": "evidence/cave-expedition-case-study.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 41047,
+   "consumers": [],
+   "group": "record",
+   "lines": 247,
+   "path": "evidence/notes/natural_systems_stage_b_2026_11_25/PORTALS_1_4_HOMEOSTASIS_PHYSARUM_STAGE_B.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17184,
+   "consumers": [],
+   "group": "record",
+   "lines": 125,
+   "path": "evidence/notes/natural_systems_stage_b_2026_11_25/PORTALS_2_3_5_TURING_BELTRAMI_DARBOUX_STAGE_B.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 3059,
+   "consumers": [],
+   "group": "record",
+   "lines": 13,
+   "path": "evidence/outside/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 10385,
+   "consumers": [],
+   "group": "record",
+   "lines": 49,
+   "path": "evidence/symbiosis-round3-10labs-case-study.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 12840,
+   "consumers": [],
+   "group": "record",
+   "lines": 63,
+   "path": "evidence/symbiosis-round4-ramanujan-hawking-case-study.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7793,
+   "consumers": [],
+   "group": "record",
+   "lines": 35,
+   "path": "evidence/symbiosis-round6-warp-drive-case-study.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 16034,
+   "consumers": [],
+   "group": "record",
+   "lines": 60,
+   "path": "evidence/symbiosis-wave2-case-study.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4803,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s100-tokenpage-abios-scry-and-m1max-handoff/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 21545,
+   "consumers": [],
+   "group": "record",
+   "lines": 155,
+   "path": "evidence/track-s100-tokenpage-abios-scry-and-m1max-handoff/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4474,
+   "consumers": [],
+   "group": "record",
+   "lines": 40,
+   "path": "evidence/track-s101-bend2-ptx-loom-compiler-tomography/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 19261,
+   "consumers": [],
+   "group": "record",
+   "lines": 140,
+   "path": "evidence/track-s101-bend2-ptx-loom-compiler-tomography/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4724,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s102-drosophila-malecns-connectome/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 24177,
+   "consumers": [],
+   "group": "record",
+   "lines": 223,
+   "path": "evidence/track-s102-drosophila-malecns-connectome/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5065,
+   "consumers": [],
+   "group": "record",
+   "lines": 40,
+   "path": "evidence/track-s103-exoplanets-frontier-audit/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17917,
+   "consumers": [],
+   "group": "record",
+   "lines": 130,
+   "path": "evidence/track-s103-exoplanets-frontier-audit/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5505,
+   "consumers": [],
+   "group": "record",
+   "lines": 42,
+   "path": "evidence/track-s104-kronecker-factored-embeddings/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18557,
+   "consumers": [],
+   "group": "record",
+   "lines": 145,
+   "path": "evidence/track-s104-kronecker-factored-embeddings/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 3658,
+   "consumers": [],
+   "group": "record",
+   "lines": 20,
+   "path": "evidence/track-s106-sphere-denom-pi-forces-gpu/PREREG_SPHERE_PI_FORCES_AMENDMENT1_H5.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4794,
+   "consumers": [],
+   "group": "record",
+   "lines": 24,
+   "path": "evidence/track-s106-sphere-denom-pi-forces-gpu/PREREG_SPHERE_PI_FORCES_AMENDMENT2_H6.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 10800,
+   "consumers": [],
+   "group": "record",
+   "lines": 68,
+   "path": "evidence/track-s106-sphere-denom-pi-forces-gpu/PREREG_SPHERE_PI_FORCES_V1.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 10662,
+   "consumers": [],
+   "group": "record",
+   "lines": 67,
+   "path": "evidence/track-s106-sphere-denom-pi-forces-gpu/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 22086,
+   "consumers": [],
+   "group": "record",
+   "lines": 181,
+   "path": "evidence/track-s106-sphere-denom-pi-forces-gpu/gpu_eval/REPORT_GPU_EVAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 11464,
+   "consumers": [],
+   "group": "record",
+   "lines": 73,
+   "path": "evidence/track-s106-sphere-denom-pi-forces-gpu/gpu_eval_phase3_h5_h6/REPORT_PHASE3_H5_H6.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 10800,
+   "consumers": [],
+   "group": "record",
+   "lines": 68,
+   "path": "evidence/track-s106-sphere-denom-pi-formal/PREREG_SPHERE_PI_FORCES_V1.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6597,
+   "consumers": [],
+   "group": "record",
+   "lines": 47,
+   "path": "evidence/track-s106-sphere-denom-pi-formal/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 22137,
+   "consumers": [],
+   "group": "record",
+   "lines": 139,
+   "path": "evidence/track-s106-sphere-denom-pi-formal/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 9000,
+   "consumers": [],
+   "group": "record",
+   "lines": 71,
+   "path": "evidence/track-s106-sphere-denom-pi-formal/SPHERE_HYPERSPHERE_DENOM_PI_FORCES_SILIQUANT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 11382,
+   "consumers": [],
+   "group": "record",
+   "lines": 109,
+   "path": "evidence/track-s107-hypersphere-transformer/PREFLIGHT_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 12773,
+   "consumers": [],
+   "group": "record",
+   "lines": 88,
+   "path": "evidence/track-s107-hypersphere-transformer/PREREG_S107_HYPERSPHERE_TRANSFORMER.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5662,
+   "consumers": [],
+   "group": "record",
+   "lines": 39,
+   "path": "evidence/track-s107-hypersphere-transformer/PREREG_S107_S108_AMENDMENT1.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4261,
+   "consumers": [],
+   "group": "record",
+   "lines": 27,
+   "path": "evidence/track-s107-hypersphere-transformer/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17538,
+   "consumers": [],
+   "group": "record",
+   "lines": 104,
+   "path": "evidence/track-s107-hypersphere-transformer/REPORT_S107_GPU_EVAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5662,
+   "consumers": [],
+   "group": "record",
+   "lines": 39,
+   "path": "evidence/track-s108-tokenizer-looping-bridge/PREREG_S107_S108_AMENDMENT1.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14250,
+   "consumers": [],
+   "group": "record",
+   "lines": 99,
+   "path": "evidence/track-s108-tokenizer-looping-bridge/PREREG_S108_TOKENIZER_LOOPING_BRIDGE.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4445,
+   "consumers": [],
+   "group": "record",
+   "lines": 22,
+   "path": "evidence/track-s108-tokenizer-looping-bridge/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 22676,
+   "consumers": [],
+   "group": "record",
+   "lines": 150,
+   "path": "evidence/track-s108-tokenizer-looping-bridge/REPORT_S108_GPU_EVAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4206,
+   "consumers": [],
+   "group": "record",
+   "lines": 31,
+   "path": "evidence/track-s110-geosphere-weft-conservation/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17461,
+   "consumers": [],
+   "group": "record",
+   "lines": 107,
+   "path": "evidence/track-s110-geosphere-weft-conservation/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17654,
+   "consumers": [],
+   "group": "record",
+   "lines": 126,
+   "path": "evidence/track-s112-natural-systems-stage-b-lean/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5170,
+   "consumers": [],
+   "group": "record",
+   "lines": 29,
+   "path": "evidence/track-s113-multisensor-silicon-physics/PREREG_S113_AMENDMENT1_BLIND_ANOMALY_DISCOVERY.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 8218,
+   "consumers": [],
+   "group": "record",
+   "lines": 38,
+   "path": "evidence/track-s113-multisensor-silicon-physics/PREREG_S113_MULTISENSOR_SILICON_PHYSICS.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 8742,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s113-multisensor-silicon-physics/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18001,
+   "consumers": [],
+   "group": "record",
+   "lines": 121,
+   "path": "evidence/track-s113-multisensor-silicon-physics/REPORT_S113_BLIND_ANOMALIES.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 15338,
+   "consumers": [],
+   "group": "record",
+   "lines": 70,
+   "path": "evidence/track-s113-multisensor-silicon-physics/REPORT_S113_PHYSICS.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 12868,
+   "consumers": [],
+   "group": "record",
+   "lines": 88,
+   "path": "evidence/track-s114-silisphere-fused-kernel-transformer/PREREG_S114_AMENDMENT1_S107_S108_CONVERGENCE.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 11298,
+   "consumers": [],
+   "group": "record",
+   "lines": 77,
+   "path": "evidence/track-s114-silisphere-fused-kernel-transformer/PREREG_S114_SILISPHERE_FUSED_ENTITY.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 3385,
+   "consumers": [],
+   "group": "record",
+   "lines": 20,
+   "path": "evidence/track-s114-silisphere-fused-kernel-transformer/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 34157,
+   "consumers": [],
+   "group": "record",
+   "lines": 211,
+   "path": "evidence/track-s114-silisphere-fused-kernel-transformer/REPORT_S114_HOLOSPHERE_GPU_EVAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 13044,
+   "consumers": [],
+   "group": "record",
+   "lines": 98,
+   "path": "evidence/track-s115-silisense-chip-feedback/PREREG_S115_SILICON_PHYSICS_FEEDBACK_OPTIMIZER.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 8246,
+   "consumers": [],
+   "group": "record",
+   "lines": 30,
+   "path": "evidence/track-s115-silisense-chip-feedback/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 24858,
+   "consumers": [],
+   "group": "record",
+   "lines": 117,
+   "path": "evidence/track-s115-silisense-chip-feedback/REPORT_S115_SILISENSE_GPU_EVAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5252,
+   "consumers": [],
+   "group": "record",
+   "lines": 38,
+   "path": "evidence/track-s116-holosphere-cellop/PREREG_S116_AMENDMENT1_CELLOP_IMMA_KVRING.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7949,
+   "consumers": [],
+   "group": "record",
+   "lines": 62,
+   "path": "evidence/track-s116-holosphere-cellop/PREREG_S116_AMENDMENT2_8WARP_FMNMX_H16E.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5732,
+   "consumers": [],
+   "group": "record",
+   "lines": 44,
+   "path": "evidence/track-s116-holosphere-cellop/PREREG_S116_AMENDMENT3_UNIFIED_A3A4_A5.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 3020,
+   "consumers": [],
+   "group": "record",
+   "lines": 24,
+   "path": "evidence/track-s116-holosphere-cellop/PREREG_S116_AMENDMENT4B_STEP_PARITY.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4813,
+   "consumers": [],
+   "group": "record",
+   "lines": 40,
+   "path": "evidence/track-s116-holosphere-cellop/PREREG_S116_AMENDMENT4_RELATIONAL_MACRO_HOLONOMY.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18540,
+   "consumers": [],
+   "group": "record",
+   "lines": 123,
+   "path": "evidence/track-s116-holosphere-cellop/PREREG_S116_HOLOSPHERE_PERSISTENT_MEGAKERNEL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7350,
+   "consumers": [],
+   "group": "record",
+   "lines": 35,
+   "path": "evidence/track-s116-holosphere-cellop/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 20060,
+   "consumers": [],
+   "group": "record",
+   "lines": 158,
+   "path": "evidence/track-s116-holosphere-cellop/REPORT_S116_CELLOP_EVAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 2669,
+   "consumers": [],
+   "group": "record",
+   "lines": 22,
+   "path": "evidence/track-s116-holosphere-cellop/lean/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7642,
+   "consumers": [],
+   "group": "record",
+   "lines": 59,
+   "path": "evidence/track-s119-barrington-su2-dag-compiler/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 22191,
+   "consumers": [],
+   "group": "record",
+   "lines": 169,
+   "path": "evidence/track-s119-barrington-su2-dag-compiler/REPORT_S119_SPINOR_BARRINGTON_DAG.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 2303,
+   "consumers": [],
+   "group": "record",
+   "lines": 20,
+   "path": "evidence/track-s119-barrington-su2-dag-compiler/lean/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7690,
+   "consumers": [],
+   "group": "record",
+   "lines": 59,
+   "path": "evidence/track-s120-cross-spine-bridge11-12/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 16709,
+   "consumers": [],
+   "group": "record",
+   "lines": 133,
+   "path": "evidence/track-s120-cross-spine-bridge11-12/REPORT_S120_BRIDGE11_12.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4157,
+   "consumers": [],
+   "group": "record",
+   "lines": 25,
+   "path": "evidence/track-s120-cross-spine-bridge11-12/lean/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 2841,
+   "consumers": [],
+   "group": "record",
+   "lines": 26,
+   "path": "evidence/track-s166-aletheia-cs27-cs29-hardening/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 13460,
+   "consumers": [],
+   "group": "record",
+   "lines": 114,
+   "path": "evidence/track-s166-aletheia-cs27-cs29-hardening/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 15065,
+   "consumers": [],
+   "group": "record",
+   "lines": 104,
+   "path": "evidence/track-s21c-aska-physical-zone-b-tomography/ASKA_ZONEB_TOMOGRAPHY_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 2713,
+   "consumers": [],
+   "group": "record",
+   "lines": 27,
+   "path": "evidence/track-s21c-aska-physical-zone-b-tomography/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17946,
+   "consumers": [],
+   "group": "record",
+   "lines": 152,
+   "path": "evidence/track-s31-aletheia-v22-misfolding/ALETHEIA_V22_MISFOLDING_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18117,
+   "consumers": [],
+   "group": "record",
+   "lines": 118,
+   "path": "evidence/track-s34-mdl-rosen-cs20/MDL_ROSEN_SIMILARITY_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 21016,
+   "consumers": [],
+   "group": "record",
+   "lines": 136,
+   "path": "evidence/track-s38-silq-nested-boundary-calculus/SILQ_BOUNDARY_CALCULUS_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18362,
+   "consumers": [],
+   "group": "record",
+   "lines": 121,
+   "path": "evidence/track-s44-formal-agent-quantum-hodge/FORMAL_AGENT_QUANTUM_HODGE_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18071,
+   "consumers": [],
+   "group": "record",
+   "lines": 106,
+   "path": "evidence/track-s48-lean4-kernel-certified-bridge/LEAN4_KERNEL_BRIDGE_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 17677,
+   "consumers": [],
+   "group": "record",
+   "lines": 128,
+   "path": "evidence/track-s50-zero-dw-state-transport-tomography/ZERO_DW_STATE_TRANSPORT_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 24035,
+   "consumers": [],
+   "group": "record",
+   "lines": 177,
+   "path": "evidence/track-s53-beyond-language-sensor-tomography/BEYOND_LANGUAGE_SENSOR_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 16396,
+   "consumers": [],
+   "group": "record",
+   "lines": 101,
+   "path": "evidence/track-s54-silq-cs21-boundary-compiler/SILQ_CS21_COMPILER_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14905,
+   "consumers": [],
+   "group": "record",
+   "lines": 124,
+   "path": "evidence/track-s55-modular-cert-compressor-lean4/MODULAR_CERT_COMPRESSOR_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14838,
+   "consumers": [],
+   "group": "record",
+   "lines": 117,
+   "path": "evidence/track-s56-cs24-mock-anchor-silicon-gate/CS24_MOCK_ANCHOR_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 16435,
+   "consumers": [],
+   "group": "record",
+   "lines": 103,
+   "path": "evidence/track-s57-lean4-wave2-kernel-certs/LEAN4_WAVE2_CERTS_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18800,
+   "consumers": [],
+   "group": "record",
+   "lines": 121,
+   "path": "evidence/track-s61-rapl-landauer-cmos-tomography/RAPL_LANDAUER_CMOS_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 20703,
+   "consumers": [],
+   "group": "record",
+   "lines": 120,
+   "path": "evidence/track-s62-ceer-lean4-silicon-recursion/CEER_SILICON_RECURSION_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 11455,
+   "consumers": [],
+   "group": "record",
+   "lines": 64,
+   "path": "evidence/track-s62b-aletheia-ceer-engine/CEER_ENGINE_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 16673,
+   "consumers": [],
+   "group": "record",
+   "lines": 107,
+   "path": "evidence/track-s62c-lean4-dissipative-epistemic-foundations/CEER_FOUNDATIONS_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 15754,
+   "consumers": [],
+   "group": "record",
+   "lines": 86,
+   "path": "evidence/track-s64-silicon-to-universal-exact-isomorphisms/SILICON_UNIVERSAL_ATLAS_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14091,
+   "consumers": [],
+   "group": "record",
+   "lines": 99,
+   "path": "evidence/track-s65-two-way-barrier-and-jensen-compute-unlock/TWO_WAY_TRANSFER_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 19763,
+   "consumers": [],
+   "group": "record",
+   "lines": 157,
+   "path": "evidence/track-s71-proximity-barrier-silicon-unlock/S71_PROXIMITY_BARRIER_SILICON_REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6038,
+   "consumers": [],
+   "group": "record",
+   "lines": 50,
+   "path": "evidence/track-s77-mellin-glu-wsp-quantization-tomography/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 16009,
+   "consumers": [],
+   "group": "record",
+   "lines": 118,
+   "path": "evidence/track-s77-mellin-glu-wsp-quantization-tomography/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4116,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s80-rocket-songe-unsloth-optimizations/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 23090,
+   "consumers": [],
+   "group": "record",
+   "lines": 189,
+   "path": "evidence/track-s80-rocket-songe-unsloth-optimizations/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6255,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s83-all-to-all-epistemic-mesh/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 26226,
+   "consumers": [],
+   "group": "record",
+   "lines": 216,
+   "path": "evidence/track-s83-all-to-all-epistemic-mesh/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 8156,
+   "consumers": [],
+   "group": "record",
+   "lines": 47,
+   "path": "evidence/track-s84-higher-order-k16-mesh/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 19340,
+   "consumers": [],
+   "group": "record",
+   "lines": 160,
+   "path": "evidence/track-s84-higher-order-k16-mesh/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4865,
+   "consumers": [],
+   "group": "record",
+   "lines": 30,
+   "path": "evidence/track-s85-mesh-transformations-unlock/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 29375,
+   "consumers": [],
+   "group": "record",
+   "lines": 192,
+   "path": "evidence/track-s85-mesh-transformations-unlock/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5352,
+   "consumers": [],
+   "group": "record",
+   "lines": 46,
+   "path": "evidence/track-s86-sovereign-8gb-fourth-order-stack/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 26350,
+   "consumers": [],
+   "group": "record",
+   "lines": 184,
+   "path": "evidence/track-s86-sovereign-8gb-fourth-order-stack/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5293,
+   "consumers": [],
+   "group": "record",
+   "lines": 45,
+   "path": "evidence/track-s88-aletheia-mesh-cli/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 20557,
+   "consumers": [],
+   "group": "record",
+   "lines": 125,
+   "path": "evidence/track-s88-aletheia-mesh-cli/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5901,
+   "consumers": [],
+   "group": "record",
+   "lines": 42,
+   "path": "evidence/track-s90-heritage-exact-operators-lean4/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 29874,
+   "consumers": [],
+   "group": "record",
+   "lines": 247,
+   "path": "evidence/track-s90-heritage-exact-operators-lean4/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5950,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s91-transhistorical-k26-convergence/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 29114,
+   "consumers": [],
+   "group": "record",
+   "lines": 154,
+   "path": "evidence/track-s91-transhistorical-k26-convergence/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6382,
+   "consumers": [],
+   "group": "record",
+   "lines": 46,
+   "path": "evidence/track-s92-raw-arabic-scientific-mesh/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 25271,
+   "consumers": [],
+   "group": "record",
+   "lines": 197,
+   "path": "evidence/track-s92-raw-arabic-scientific-mesh/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5284,
+   "consumers": [],
+   "group": "record",
+   "lines": 41,
+   "path": "evidence/track-s93-openai-omega94-vs-vpvnp-forensics/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 30412,
+   "consumers": [],
+   "group": "record",
+   "lines": 235,
+   "path": "evidence/track-s93-openai-omega94-vs-vpvnp-forensics/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4496,
+   "consumers": [],
+   "group": "record",
+   "lines": 30,
+   "path": "evidence/track-s95-aletheia-specialist-foundry/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 22317,
+   "consumers": [],
+   "group": "record",
+   "lines": 175,
+   "path": "evidence/track-s95-aletheia-specialist-foundry/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6164,
+   "consumers": [],
+   "group": "record",
+   "lines": 44,
+   "path": "evidence/track-s96-beyond-lora-and-inkling2-loop/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 25121,
+   "consumers": [],
+   "group": "record",
+   "lines": 179,
+   "path": "evidence/track-s96-beyond-lora-and-inkling2-loop/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5289,
+   "consumers": [],
+   "group": "record",
+   "lines": 48,
+   "path": "evidence/track-s97-recursive-weight-space-hill-climb/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 18684,
+   "consumers": [],
+   "group": "record",
+   "lines": 104,
+   "path": "evidence/track-s97-recursive-weight-space-hill-climb/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 3772,
+   "consumers": [],
+   "group": "record",
+   "lines": 30,
+   "path": "evidence/track-s98-5org-trust-boundary-unification/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 24846,
+   "consumers": [],
+   "group": "record",
+   "lines": 174,
+   "path": "evidence/track-s98-5org-trust-boundary-unification/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4610,
+   "consumers": [],
+   "group": "record",
+   "lines": 40,
+   "path": "evidence/track-s99-optifab-5org-convergence/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14198,
+   "consumers": [],
+   "group": "record",
+   "lines": 90,
+   "path": "evidence/track-s99-optifab-5org-convergence/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7969,
+   "consumers": [],
+   "group": "record",
+   "lines": 42,
+   "path": "studies/multimodal_historical_interposition/ANALYSIS_PLAN.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 8436,
+   "consumers": [],
+   "group": "record",
+   "lines": 55,
+   "path": "studies/multimodal_historical_interposition/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 15371,
+   "consumers": [],
+   "group": "record",
+   "lines": 51,
+   "path": "studies/multimodal_historical_interposition/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6705,
+   "consumers": [],
+   "group": "record",
+   "lines": 35,
+   "path": "studies/so_d_geodesic_retraction/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 12294,
+   "consumers": [],
+   "group": "record",
+   "lines": 97,
+   "path": "studies/so_d_geodesic_retraction/REPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5266,
+   "consumers": [],
+   "group": "record",
+   "lines": 36,
+   "path": "studies/so_d_geodesic_retraction/preregistration_phase1_binary_gate.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4204,
+   "consumers": [],
+   "group": "record",
+   "lines": 20,
+   "path": "studies/so_d_geodesic_retraction/preregistration_phase2_geodesic_retraction.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 13204,
+   "consumers": [],
+   "group": "record",
+   "lines": 70,
+   "path": "studies/tracks_s121_s124_s127/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 7725,
+   "consumers": [],
+   "group": "record",
+   "lines": 54,
+   "path": "studies/tracks_s121_s124_s127/preregistrations/PREREG_W11_LIVE_LOOPCD_PLATOSPHERE.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14494,
+   "consumers": [],
+   "group": "record",
+   "lines": 64,
+   "path": "studies/tracks_s121_s124_s127/preregistrations/PREREG_WAVE12_FRONTIER_SYNTHESIS.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 5824,
+   "consumers": [],
+   "group": "record",
+   "lines": 33,
+   "path": "studies/tracks_s121_s124_s127/preregistrations/PREREG_WAVE14_INF_OPT_BAREMETAL.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6321,
+   "consumers": [],
+   "group": "record",
+   "lines": 29,
+   "path": "studies/tracks_s121_s124_s127/preregistrations/PREREG_WAVE15_TENSORFOLD_RATNCAP_PSYCHOSCRIPT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 2491,
+   "consumers": [],
+   "group": "record",
+   "lines": 19,
+   "path": "studies/tracks_s121_s124_s127/track_s122_xpi_gegenbauer/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 11363,
+   "consumers": [],
+   "group": "record",
+   "lines": 56,
+   "path": "studies/tracks_s121_s124_s127/track_s122_xpi_gegenbauer/REPORT_S122_XPI_GEGENBAUER_ATTN.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 14231,
+   "consumers": [],
+   "group": "record",
+   "lines": 89,
+   "path": "studies/tracks_s121_s124_s127/track_s123_sfast_state_transport/REPORT_S123_STATE_TRANSPORT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 726,
+   "consumers": [],
+   "group": "record",
+   "lines": 9,
+   "path": "studies/tracks_s121_s124_s127/track_s124_aa_roofline_l3/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 6274,
+   "consumers": [],
+   "group": "record",
+   "lines": 37,
+   "path": "studies/tracks_s121_s124_s127/track_s124_aa_roofline_l3/REPORT_S124_AA_ROOFLINE_L3.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 9553,
+   "consumers": [],
+   "group": "record",
+   "lines": 72,
+   "path": "studies/tracks_s121_s124_s127/track_s127_ratncap_cone_gait/REPORT_S127_RATNCAP_CONE_GAIT.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 4309,
+   "consumers": [],
+   "group": "record",
+   "lines": 45,
+   "path": "studies/velocity-engine/README.md",
+   "role": "evidence_record"
+  },
+  {
+   "autoload": "on demand",
+   "by_class": {},
+   "bytes": 20387,
+   "consumers": [],
+   "group": "record",
+   "lines": 116,
+   "path": "studies/velocity-engine/REPORT.md",
+   "role": "evidence_record"
+  }
+ ],
+ "schema": "aletheia.agent_text_inventory_summary.v1",
+ "totals": {
+  "doc": {
+   "bytes": 298246,
+   "files": 19
+  },
+  "instruction": {
+   "bytes": 101928,
+   "files": 30
+  },
+  "record": {
+   "bytes": 1880558,
+   "files": 146
+  }
+ }
+}

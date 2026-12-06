@@ -261,6 +261,8 @@ class TestSymlinkHardening(unittest.TestCase):
             (outside / "GEMINI.md").write_text("SECRET_GEMINI\n", encoding="utf-8")
             (outside / "aletheia-research.mdc").write_text("SECRET_CURSOR\n", encoding="utf-8")
             (outside / "plugins" / "aletheia-research" / "plugin.json").write_text('{"stolen":true}\n', encoding="utf-8")
+            (outside / "aletheia-research").mkdir()
+            (outside / "aletheia-research" / "plugin.json").write_text('{"stolen":true}\n', encoding="utf-8")
             dest = base / "dest"
             dest.mkdir()
 
@@ -284,12 +286,17 @@ class TestSymlinkHardening(unittest.TestCase):
             _expect_symlink_refused(install_adapter, "codex", dest=dest, source_dir=repo_codex)
             _req(not (dest / "AGENTS.md").exists(), "exfiltrated codex secret")
 
-            # (c) Symlinked intermediate source dir for antigravity (.agents -> outside)
+            # (c) Symlinked intermediate source dir for antigravity, current and legacy layout
             repo_ag = base / "repo_ag"
-            repo_ag.mkdir()
-            (repo_ag / ".agents").symlink_to(outside, target_is_directory=True)
+            (repo_ag / "adapters").mkdir(parents=True)
+            (repo_ag / "adapters" / "antigravity").symlink_to(outside, target_is_directory=True)
             _expect_symlink_refused(install_adapter, "antigravity", dest=dest, source_dir=repo_ag)
             _req(not (dest / "plugin.json").exists(), "exfiltrated antigravity secret")
+            repo_ag_legacy = base / "repo_ag_legacy"
+            repo_ag_legacy.mkdir()
+            (repo_ag_legacy / ".agents").symlink_to(outside, target_is_directory=True)
+            _expect_symlink_refused(install_adapter, "antigravity", dest=dest, source_dir=repo_ag_legacy)
+            _req(not (dest / "plugin.json").exists(), "exfiltrated antigravity secret (legacy layout)")
 
             # (d) Symlinked intermediate source dirs for claude-code, cursor, gemini-cli
             repo_cc = base / "repo_cc"

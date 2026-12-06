@@ -1,0 +1,14 @@
+{"arg": "git status && wc -l aletheia/lean_r13b.py && grep -n \"manifest\\|def \\|LAKEFILE\\|allow_external\" aletheia/lean_r13b.py | head -100; ls tests | grep -i r13b", "i": 1, "tool": "Bash"}
+{"arg": "sed -n 465,770p aletheia/lean_r13b.py && sed -n 1240,1431p aletheia/lean_r13b.py", "i": 2, "tool": "Bash"}
+{"arg": "wc -l tests/test_lean_r13b_r5.py && grep -n \"def test\\|^import\\|^from\\|^class\" tests/test_lean_r13b_r5.py | head -80; grep -rn \"package_names\\|lean_r13b\" --include=*.py . | grep -v \"^./tests/test_lean_r13b_r5.py\" | grep -v \"^./aletheia/lean_r13b.py\" | head -20; ls tests | head -50; grep -rn \"LAKEFIL", "i": 3, "tool": "Bash"}
+{"arg": "sed -n 20,72p tests/test_lean_r13b_r5.py && sed -n 1320,1578p tests/test_lean_r13b_r5.py; grep -rn \"UNMANIFESTED\" --exclude-dir=.git . | grep -v \"\\.py:\" | head", "i": 4, "tool": "Bash"}
+{"arg": "grep -rn \"UNMANIFESTED\\|MISSING_MANIFEST\" --exclude-dir=.git . | grep -v \"tests/test_lean_r13b_r5.py\"; sed -n 20,40p aletheia/lean_r13b.py", "i": 5, "tool": "Bash"}
+{"arg": "python3 - <<'EOF'\np='aletheia/lean_r13b.py'\ns=open(p).read()\ndef rep(a,b,cnt=1):\n    global s\n    assert s.count(a)==cnt,(a,s.count(a))\n    s=s.replace(a,b)\n\nrep(\"\"\"     package (`LEAN4_LAKEFILE_UNMANIFESTED_REQUIRE`).\n\"\"\",\"\"\"     package (`LEAN4_LAKEFILE_UNMANIFESTED_REQUIRE`). For `lakefile.toml`,", "i": 6, "tool": "Bash"}
+{"arg": "ls; cat pyproject.toml 2>/dev/null | head -40; awk 'length>120{print FILENAME\":\"FNR\": \"length}' aletheia/lean_r13b.py", "i": 7, "tool": "Bash"}
+{"arg": "python3 -I -B -m unittest tests.test_lean_r13b_r5 tests.test_cs27_cs29_hardening_r5 2>&1 | tail -15", "i": 8, "tool": "Bash"}
+{"arg": "for t in test_lean_r13b_r5 test_cs27_cs29_hardening_r5; do python3 -I -B tests/$t.py 2>&1 | tail -6; done", "i": 9, "tool": "Bash"}
+{"arg": "python3 - <<'EOF'\np='tests/test_lean_r13b_r5.py'\ns=open(p).read()\nold='''                p_valid_toml / \"lake-manifest.json\",\n                '{\"version\": \"1.1.0\", \"packages\": [{\"name\": \"batteries\", \"type\": \"git\"}]}\\\\n',\n'''\nassert s.count(old)==1\ns=s.replace(old,'''                p_valid_toml / \"l", "i": 10, "tool": "Bash"}
+{"arg": "timeout 1200 python3 -I -B tests/run_all.py 2>&1 | tail -15", "i": 11, "tool": "Bash"}
+{"arg": "timeout 1200 python3 -I -B tests/run_all.py > <scratch>/run.log 2>&1; echo rc=$?; grep -n '\"ok\": false\\|FAILED\\|Error' <scratch>/run.log | head; git status --short", "i": 12, "tool": "Bash"}
+{"arg": "git add -A && git diff --cached --binary | gzip -9 | base64 -w0 > /tmp/final.b64 && sha256sum /tmp/final.b64 && split -b 20000 -d -a 2 /tmp/final.b64 /tmp/final.part. && ls /tmp/final.part.*", "i": 13, "tool": "Bash"}
+{"arg": "cat /tmp/final.part.00", "i": 14, "tool": "Bash"}

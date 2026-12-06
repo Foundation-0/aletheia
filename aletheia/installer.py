@@ -2,8 +2,9 @@
 `aletheia install --target <antigravity|claude-code|codex|cursor|gemini-cli|repo> [--dest <path>] [--dry-run]`:
 Deploy The Aletheia Method adapters, rules, and skills cleanly onto any agent platform or repo.
 
-Automatically reads from the enclosing Aletheia repository's `adapters/` and `.agents/` trees
-when present, and falls back to clean built-in stdlib templates when installed standalone via pip.
+Automatically reads from the enclosing Aletheia repository's `adapters/` tree (`adapters/repo/AGENTS.md`
+is the protocol payload and `adapters/antigravity/aletheia-research/` the Antigravity plugin; the root
+AGENTS.md instructs agents working on Aletheia itself) when present, and falls back to clean built-in stdlib templates when installed standalone via pip.
 """
 from __future__ import annotations
 
@@ -166,14 +167,30 @@ def _collect_tree(src_dir: Path, dest_prefix: str = "") -> list[tuple[str, str]]
     return sorted(files)
 
 
+def _protocol_agents_text(repo_root: Path | None) -> str:
+    """The research-protocol AGENTS.md that `--target repo` (and `--target codex` without its adapter) installs.
+
+    `adapters/repo/AGENTS.md` is the payload. The source tree's root `AGENTS.md` is read only when that
+    payload is absent (an older or custom source tree): in this repository the root file holds the
+    instructions for agents working on Aletheia itself, which are not the protocol to install.
+    """
+    for rel in ("adapters/repo/AGENTS.md", "AGENTS.md"):
+        src = _resolve_source_path(repo_root, rel)
+        if src is not None and src.is_file():
+            return _read_source_text(src)
+    return _EMBEDDED_AGENTS_MD
+
+
 def _build_install_plan(target: str, repo_root: Path | None) -> list[tuple[str, str]]:
     """Return deterministic list of (relative_path_under_dest, content) for target platform."""
     from . import __version__
 
     if target == "antigravity":
-        ag_dir = _resolve_source_path(repo_root, ".agents/plugins/aletheia-research")
-        if ag_dir is not None and ag_dir.is_dir():
-            return _collect_tree(ag_dir)
+        # Current layout first, then the workspace-plugin location used through 2.1.0 (older checkouts).
+        for rel in ("adapters/antigravity/aletheia-research", ".agents/plugins/aletheia-research"):
+            ag_dir = _resolve_source_path(repo_root, rel)
+            if ag_dir is not None and ag_dir.is_dir():
+                return _collect_tree(ag_dir)
         plugin_json = json.dumps(
             {
                 "name": "aletheia-research",
@@ -223,10 +240,7 @@ def _build_install_plan(target: str, repo_root: Path | None) -> list[tuple[str, 
         codex_src = _resolve_source_path(repo_root, "adapters/codex/AGENTS.md")
         if codex_src is not None and codex_src.is_file():
             return [("AGENTS.md", _read_source_text(codex_src))]
-        root_agents = _resolve_source_path(repo_root, "AGENTS.md")
-        if root_agents is not None and root_agents.is_file():
-            return [("AGENTS.md", _read_source_text(root_agents))]
-        return [("AGENTS.md", _EMBEDDED_AGENTS_MD)]
+        return [("AGENTS.md", _protocol_agents_text(repo_root))]
 
     if target == "cursor":
         cursor_src = _resolve_source_path(repo_root, "adapters/cursor/.cursor/rules/aletheia-research.mdc")
@@ -241,12 +255,8 @@ def _build_install_plan(target: str, repo_root: Path | None) -> list[tuple[str, 
         return [("GEMINI.md", _EMBEDDED_AGENTS_MD)]
 
     if target == "repo":
-        agents_text = _EMBEDDED_AGENTS_MD
-        repo_agents = _resolve_source_path(repo_root, "AGENTS.md")
-        if repo_agents is not None and repo_agents.is_file():
-            agents_text = _read_source_text(repo_agents)
         return [
-            ("AGENTS.md", agents_text),
+            ("AGENTS.md", _protocol_agents_text(repo_root)),
             ("verification/PROTOCOL.md", _protocol_markdown("repo")),
             ("verification/AUDIT_LOG.md", _audit_log_markdown("repo")),
             (".github/workflows/aletheia-ci.yml", _EMBEDDED_CI_YML),
