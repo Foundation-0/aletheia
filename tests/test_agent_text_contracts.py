@@ -31,6 +31,7 @@ import re
 import sys
 import tempfile
 import tomllib
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,7 +105,12 @@ _CMD_RE = re.compile(
 _FLAG_RE = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 # `python3 -m aletheia audit-check .` (`--lean-audit`, `--strict-ancestors`): flags listed in
 # backtick spans inside the parenthesis that directly follows a command span.
-_TRAILING_FLAGS_RE = re.compile(r"\A\s*\(((?:\s*`--[a-z][a-z0-9-]*(?:\s[^`]*)?`\s*,?)+)\)")
+# Each separator matches in exactly one way (a comma with optional spaces, or spaces alone), so the
+# match stays linear; two adjacent `\s*` here backtracked exponentially (CodeQL py/redos).
+_FLAG_SPAN = r"`--[a-z][a-z0-9-]*(?:\s[^`]*)?`"
+_TRAILING_FLAGS_RE = re.compile(
+    r"\A\s*\(\s*(" + _FLAG_SPAN + r"(?:(?:\s*,\s*|\s+)" + _FLAG_SPAN + r")*)(?:\s*,)?\s*\)"
+)
 # A spec proposal may describe subcommands it plans to add: "the planned `aletheia x`" or
 # "CLI wiring ... (`aletheia x`, `aletheia y`) ... deferred". Only spec/proposals/ may do so.
 _PLANNED_CONTEXT_RE = re.compile(r"\b(planned|deferred|follow-up|follow up|post-merge)\b", re.IGNORECASE)
@@ -338,6 +344,25 @@ class TestCliReferences(unittest.TestCase):
         for rel, text in must_pass:
             got = cli_reference_problems(rel, text, cat)
             _req(got == [], f"flagged legitimate text {text!r}: {got}")
+
+    def test_trailing_flag_list_matches_in_linear_time(self) -> None:
+        # An unclosed list of flag spans made the earlier pattern backtrack exponentially
+        # (about 17 s at 26 items, doubling per item); the current one takes microseconds.
+        for text in ("(`--a`" + " `--a`" * 26, "(`--a`" + ", `--a`" * 26 + ",", "(`--a`" + " `--a`" * 20000 + ")"):
+            t0 = time.perf_counter()
+            _TRAILING_FLAGS_RE.match(text)
+            elapsed = time.perf_counter() - t0
+            _req(elapsed < 2.0, f"trailing-flag pattern took {elapsed:.2f}s on {len(text)} chars")
+        for text, want in (
+            ("(`--lean-audit`, `--json`)", ["--lean-audit", "--json"]),
+            (" (`--lean-audit`,`--json`,)", ["--lean-audit", "--json"]),
+            ("(`--lean-audit` `--dest <path>`)", ["--lean-audit", "--dest"]),
+            ("(`--x`, see below)", None),
+            ("(`--x`,, `--y`)", None),
+        ):
+            m = _TRAILING_FLAGS_RE.match(text)
+            got = None if m is None else _FLAG_RE.findall(m.group(1))
+            _req(got == want, f"{text!r}: got {got}, want {want}")
 
     def test_docs_name_only_real_subcommands_and_flags(self) -> None:
         cat = cli_catalog()
