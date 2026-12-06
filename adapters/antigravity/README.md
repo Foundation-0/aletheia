@@ -12,7 +12,7 @@ Antigravity natively discovers the Aletheia plugin bundle at [`.agents/plugins/a
 # Preview first
 python3 -m aletheia install --target antigravity --dry-run
 
-# Install globally into ~/.gemini/config/plugins/aletheia-research/
+# Install into ./.agents/plugins/aletheia-research/ (pass --dest <dir> for ~/.gemini/config/plugins/aletheia-research/)
 python3 -m aletheia install --target antigravity
 ```
 
