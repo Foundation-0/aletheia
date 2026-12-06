@@ -22,3 +22,4 @@ Status values:
 | `check_040`, `check_042`, `check_045` | Foundation-0/cave-expedition | not on main at 9729839 | `9729839` | none on main | none |
 | `NEXT_WAVES_COMPUTE.md` | Foundation-0/cave-expedition | not on main at 9729839 | `9729839` | none on main | none |
 | `AUDIT-006R` instrument, `project-asma#101` | Foundation-0/project-asma | main (merged as `f2f92ee`, 2026-11-22) | `de88b12` | `studies/expedition-mobius-ropt/optimal_inertia_rank.py` | `84aba2bdce27c1243ee5e3de2a2d248126c17ad2337269c43c227e099367f7c9` |
+| `check_048`, `Moissanite-Labs/siliquant#24` | Moissanite-Labs/siliquant | PR-only (`28ca241a124a`, cited as `ESC-24` in `Track S20d`) | `28ca241a124a` | `Moissanite-Labs/siliquant#24` (`ESC-24` hollow-witness finding `F24-2`) | none |
