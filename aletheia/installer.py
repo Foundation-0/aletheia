@@ -186,7 +186,7 @@ def _build_install_plan(target: str, repo_root: Path | None) -> list[tuple[str, 
     from . import __version__
 
     if target == "antigravity":
-        # Current layout first, then the pre-2.2 workspace-plugin location of older checkouts.
+        # Current layout first, then the workspace-plugin location used through 2.1.0 (older checkouts).
         for rel in ("adapters/antigravity/aletheia-research", ".agents/plugins/aletheia-research"):
             ag_dir = _resolve_source_path(repo_root, rel)
             if ag_dir is not None and ag_dir.is_dir():
