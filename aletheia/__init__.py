@@ -48,6 +48,15 @@ from .research_dag import (
     verify_proof_harness_integrity,
     verify_research_dag,
 )
+from .lean_nonvacuous_filter import (
+    NonVacuousFilterError,
+    audit_repo_manifest,
+    classify_lean_source,
+    evaluate_labeled_benchmark,
+    evaluate_repo_license,
+    verify_license_file_text,
+    verify_source_spdx_header,
+)
 
 __all__ = [
     "__version__",
@@ -90,4 +99,11 @@ __all__ = [
     "strip_comments_and_cr",
     "verify_proof_harness_integrity",
     "verify_research_dag",
+    "NonVacuousFilterError",
+    "audit_repo_manifest",
+    "classify_lean_source",
+    "evaluate_labeled_benchmark",
+    "evaluate_repo_license",
+    "verify_license_file_text",
+    "verify_source_spdx_header",
 ]
