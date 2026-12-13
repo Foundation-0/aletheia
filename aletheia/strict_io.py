@@ -6,13 +6,19 @@ so this module never contains literal personal path or secret tokens.
 """
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
+import errno
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 from typing import Any
+
+from ._strict_zone_b import open_or_create_dir_chain_nofollow, open_regular_file
+
+_EXACT_ZERO_LITERAL_RE = re.compile(r"\A[+-]?0+(?:\.0*)?(?:[eE][+-]?\d+)?\Z")
 
 
 class AletheiaError(ValueError):
@@ -31,12 +37,8 @@ def require_ok(cond: bool, code: str, message: str) -> None:
 
 
 def _literal_denotes_exact_zero(literal: str) -> bool:
-    """True when a decimal float literal denotes exactly zero, so a silent underflow is distinguishable."""
-    try:
-        exact = Decimal(literal)
-    except (InvalidOperation, ValueError):
-        return False
-    return exact.is_zero()
+    """True when a decimal float literal denotes exactly zero, without unbounded Decimal exponent overflow."""
+    return _EXACT_ZERO_LITERAL_RE.match(literal) is not None
 
 
 def canonical_sha256_bytes(data: bytes) -> str:
@@ -155,9 +157,18 @@ def load_strict_json_file(
     *,
     allow_float: bool = True,
     require_object: bool = True,
+    max_bytes: int = 32 * 1024 * 1024,
 ) -> Any:
-    require_ok(path.is_file(), "FILE_NOT_FOUND", f"JSON file not found: {path}")
-    raw = path.read_bytes()
+    raw = open_regular_file(
+        path,
+        str(path),
+        err_cls=AletheiaError,
+        max_bytes=max_bytes,
+        path_code="INVALID_PATH",
+        not_reg_code="FILE_NOT_FOUND",
+        io_code="FILE_NOT_FOUND",
+        too_large_code="FILE_TOO_LARGE",
+    )
     require_ok(b"\r\n" not in raw, "CRLF_LINE_ENDINGS", f"CRLF line endings detected in {path}")
     try:
         text = raw.decode("utf-8")
@@ -171,15 +182,25 @@ def load_strict_jsonl_file(
     *,
     allow_float: bool = True,
     require_object: bool = True,
+    max_bytes: int = 32 * 1024 * 1024,
 ) -> list[Any]:
     """
     Strict line-delimited JSONL loader (v1.4, closes `WD-LEDGER-01`):
+      - Symlink-refusing, non-blocking `O_NOFOLLOW` + `fstat` regular-file bounded read
       - Rejects CRLF line endings and invalid UTF-8
       - Rejects whitespace-only non-empty tampered files (empty 0-byte file returns `[]`)
       - Rejects blank interior lines, duplicate keys at any depth, and `NaN`/`Infinity`.
     """
-    require_ok(path.is_file(), "FILE_NOT_FOUND", f"JSONL file not found: {path}")
-    raw = path.read_bytes()
+    raw = open_regular_file(
+        path,
+        str(path),
+        err_cls=AletheiaError,
+        max_bytes=max_bytes,
+        path_code="INVALID_PATH",
+        not_reg_code="FILE_NOT_FOUND",
+        io_code="FILE_NOT_FOUND",
+        too_large_code="FILE_TOO_LARGE",
+    )
     require_ok(b"\r\n" not in raw, "CRLF_LINE_ENDINGS", f"CRLF line endings detected in {path}")
     if len(raw) == 0:
         return []
@@ -190,7 +211,8 @@ def load_strict_jsonl_file(
     if len(text.strip()) == 0:
         raise AletheiaError("JSONL_WHITESPACE_ONLY", f"whitespace-only non-empty JSONL file: {path}")
     records: list[Any] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    lines = text[:-1].split("\n") if text.endswith("\n") else text.split("\n")
+    for lineno, line in enumerate(lines, start=1):
         if len(line.strip()) == 0:
             raise AletheiaError("JSONL_BLANK_LINE", f"blank line at {path}:{lineno}")
         try:
@@ -238,7 +260,9 @@ def credential_regexes() -> list[tuple[str, re.Pattern[str]]]:
 def scan_text_for_leaks(text: str) -> list[dict[str, Any]]:
     """Return list of personal-path or credential leak matches in text."""
     findings: list[dict[str, Any]] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = norm[:-1].split("\n") if norm.endswith("\n") else norm.split("\n")
+    for lineno, line in enumerate(lines, start=1):
         for label, rx in personal_path_regexes():
             if rx.search(line) is not None:
                 findings.append({"kind": "personal_path", "rule": label, "line": lineno})
@@ -249,8 +273,63 @@ def scan_text_for_leaks(text: str) -> list[dict[str, Any]]:
 
 
 def write_lf_text(path: Path, text: str) -> None:
-    """Write UTF-8 text with strict LF line endings."""
+    """Write UTF-8 text with strict LF line endings using ancestor `O_DIRECTORY|O_NOFOLLOW` + leaf `O_NOFOLLOW` + `fstat`."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as fh:
-        fh.write(normalized)
+    payload = normalized.encode("utf-8")
+    parent_fd, leaf = open_or_create_dir_chain_nofollow(
+        path,
+        "write_lf_text",
+        err_cls=AletheiaError,
+        path_code="INVALID_PATH",
+        io_code="WRITE_FAILED",
+        symlink_code="SYMLINK_FORBIDDEN",
+    )
+    base_flags = os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    fd: int | None = None
+    try:
+        try:
+            st_l = os.lstat(leaf, dir_fd=parent_fd)
+        except FileNotFoundError:
+            st_l = None
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"cannot lstat {path}: {exc}") from exc
+        if st_l is not None:
+            if stat.S_ISLNK(st_l.st_mode):
+                raise AletheiaError("SYMLINK_FORBIDDEN", f"refusing to write symlink leaf: {path}")
+            require_ok(stat.S_ISREG(st_l.st_mode), "NOT_REGULAR_FILE", f"refusing to write non-regular file: {path}")
+            open_flags = base_flags
+        else:
+            open_flags = base_flags | os.O_CREAT | os.O_EXCL
+        try:
+            fd = os.open(leaf, open_flags, 0o644, dir_fd=parent_fd)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise AletheiaError("SYMLINK_FORBIDDEN", f"refusing to write symlink leaf: {path}") from exc
+            raise AletheiaError("WRITE_FAILED", f"cannot safely open {path} with O_NOFOLLOW: {exc}") from exc
+        try:
+            st = os.fstat(fd)
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"cannot fstat {path}: {exc}") from exc
+        require_ok(stat.S_ISREG(st.st_mode), "NOT_REGULAR_FILE", f"refusing to write non-regular file: {path}")
+        if st_l is not None and (st.st_dev != st_l.st_dev or st.st_ino != st_l.st_ino):
+            raise AletheiaError("SYMLINK_FORBIDDEN", f"leaf identity changed during open: {path}")
+        try:
+            os.ftruncate(fd, 0)
+            view = memoryview(payload)
+            written = 0
+            while written < len(view):
+                n = os.write(fd, view[written:])
+                require_ok(n > 0, "WRITE_FAILED", f"short write to {path}")
+                written += n
+        except OSError as exc:
+            raise AletheiaError("WRITE_FAILED", f"write failed for {path}: {exc}") from exc
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.close(parent_fd)
+        except OSError:
+            pass

@@ -1601,6 +1601,84 @@ class TestFuzzerEnginesAndFoils(unittest.TestCase):
             self.assertEqual(rep_noisy["baseline_rc"], 0)
             self.assertIn("ResourceWarning", rep_noisy["baseline_traceback_tail"])
 
+    def test_gvisor_nofollow_dir_symlink_bypass_blocked(self) -> None:
+        """Simulated gVisor VFS (O_DIRECTORY|O_NOFOLLOW silently follows symlink dir) + TOCTOU fstat parity."""
+        with tempfile.TemporaryDirectory(prefix="zb_gvisor_", dir=mod._resolved_temp_root()) as td:
+            root = Path(td)
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            good_f = real_dir / "good.json"
+            good_f.write_bytes(mod.canonical_json_bytes(self.ref_cert) + b"\n")
+            sym_dir = root / "sym_dir"
+            sym_dir.symlink_to(real_dir)
+            sym_f = root / "sym_f.json"
+            sym_f.symlink_to(good_f)
+
+            orig_open = os.open
+            orig_lstat = os.lstat
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~getattr(os, "O_NOFOLLOW", 0)
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            class _StaleStat:
+                def __init__(self, base: os.stat_result, ino_delta: int = 0, dev_delta: int = 0) -> None:
+                    self.st_mode = base.st_mode
+                    self.st_dev = base.st_dev + dev_delta
+                    self.st_ino = base.st_ino + ino_delta
+                    self.st_nlink = base.st_nlink
+
+            real_dir_st = orig_lstat(real_dir)
+            real_f_st = orig_lstat(good_f)
+
+            with mock.patch.object(mod.os, "open", side_effect=_gvisor_open):
+                # Stage 1: lstat pre-check catches sym_dir and sym_f even when O_NOFOLLOW is ignored
+                with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                    mod.require_no_symlink_path(sym_dir / "good.json")
+                self.assertEqual(ctx.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+                with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                    mod.reference_check_file(sym_dir / "good.json")
+                self.assertEqual(ctx.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+                with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                    mod._atomic_write_bytes_0600(sym_dir / "out.json", b"{}\n")
+                self.assertEqual(ctx.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+                with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                    mod.reference_check_file(sym_f)
+                self.assertEqual(ctx.exception.code, "SYMLINK_FORBIDDEN")
+
+                orig_cwd = os.getcwd()
+                try:
+                    os.chdir(real_dir)
+                    with mock.patch.dict(os.environ, {"PWD": str(sym_dir)}):
+                        with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                            mod.reference_check_file(Path("good.json"))
+                        self.assertEqual(ctx.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+                finally:
+                    os.chdir(orig_cwd)
+
+                # Stage 2: raced lstat returning stale S_ISDIR/S_ISREG stat still caught by fstat (st_dev, st_ino)
+                def _raced_lstat_dir(p: object, *, dir_fd: int | None = None) -> object:
+                    if p == "sym_dir":
+                        return _StaleStat(real_dir_st, ino_delta=999)
+                    return orig_lstat(p, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+                with mock.patch.object(mod.os, "lstat", side_effect=_raced_lstat_dir):
+                    with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                        mod.reference_check_file(sym_dir / "good.json")
+                    self.assertEqual(ctx.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+
+                def _raced_lstat_leaf(p: object, *, dir_fd: int | None = None) -> object:
+                    if p == "sym_f.json":
+                        return _StaleStat(real_f_st, dev_delta=1)
+                    return orig_lstat(p, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+                with mock.patch.object(mod.os, "lstat", side_effect=_raced_lstat_leaf):
+                    with self.assertRaises(mod.ZoneBFuzzError) as ctx:
+                        mod.reference_check_file(sym_f)
+                    self.assertEqual(ctx.exception.code, "SYMLINK_FORBIDDEN")
+
 
 if __name__ == "__main__":
     unittest.main()

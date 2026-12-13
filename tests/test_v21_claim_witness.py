@@ -1397,6 +1397,46 @@ class TestCertificateAndCLI(unittest.TestCase):
             with patch.object(cwc, "compute_blind_spot_tomography", side_effect=fn):
                 _expect_error("SELF_TEST_FAILED", cwc.build_certificate)
 
+    def test_gvisor_nofollow_dir_symlink_bypass_blocked(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cwc_gvisor_") as td:
+            root = Path(os.path.realpath(td))
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            good_f = real_dir / "cert.json"
+            good_f.write_bytes(cwc.canonical_json_bytes(cwc.build_certificate()) + b"\n")
+            sym_dir = root / "sym_dir"
+            sym_dir.symlink_to(real_dir)
+            sym_f = root / "sym.json"
+            sym_f.symlink_to(good_f)
+
+            orig_open = os.open
+            orig_lstat = os.lstat
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~getattr(os, "O_NOFOLLOW", 0)
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            class _StaleStat:
+                def __init__(self, base: os.stat_result, ino_delta: int = 0) -> None:
+                    self.st_mode = base.st_mode
+                    self.st_dev = base.st_dev
+                    self.st_ino = base.st_ino + ino_delta
+                    self.st_nlink = base.st_nlink
+
+            real_dir_st = orig_lstat(real_dir)
+            with patch.object(cwc.os, "open", side_effect=_gvisor_open):
+                _expect_error("SYMLINK_ANCESTOR_FORBIDDEN", cwc.read_strict_utf8_file, sym_dir / "cert.json")
+                _expect_error("SYMLINK_ANCESTOR_FORBIDDEN", cwc.require_no_symlink_path, sym_dir / "cert.json")
+                _expect_error("SYMLINK_FORBIDDEN", cwc.read_strict_utf8_file, sym_f)
+                with patch.object(
+                    cwc.os,
+                    "lstat",
+                    side_effect=lambda p, dir_fd=None: _StaleStat(real_dir_st, ino_delta=55) if p == "sym_dir" else orig_lstat(p, dir_fd=dir_fd),
+                ):
+                    _expect_error("SYMLINK_ANCESTOR_FORBIDDEN", cwc.read_strict_utf8_file, sym_dir / "cert.json")
+
 
 if __name__ == "__main__":
     unittest.main()

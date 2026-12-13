@@ -512,7 +512,7 @@ class TestTwinCheck(unittest.TestCase):
             real.mkdir(parents=True)
             write_lf_text(real / "PEER_WEB.md", "ok\n")
             (cave / "linked").symlink_to(real, target_is_directory=True)
-            write_lf_text(cave / "linked" / "inside.json", '{"x":1}\n')
+            write_lf_text(real / "inside.json", '{"x":1}\n')
             with self.assertRaises(Exception) as ctx2:
                 _read_text(cave, "linked/inside.json")
             _req("symlink" in str(ctx2.exception).lower(), f"symlinked dir must refuse: {ctx2.exception}")

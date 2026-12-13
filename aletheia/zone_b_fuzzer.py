@@ -239,6 +239,57 @@ def _is_symlink_at(dfd: int, name: str) -> bool:
         return False
 
 
+def _step_dir_nofollow(
+    cur_fd: int,
+    comp: str,
+    *,
+    raise_on_missing: bool,
+    not_found_code: str,
+    symlink_msg: str,
+) -> int | None:
+    """Step one directory component with lstat pre-check + O_DIRECTORY|O_NOFOLLOW + fstat parity."""
+    if comp in ("", "."):
+        return cur_fd
+    try:
+        st_l = os.lstat(comp, dir_fd=cur_fd)
+    except OSError as exc:
+        if not raise_on_missing:
+            return None
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            raise ZoneBFuzzError(not_found_code, f"ancestor not found: {comp}") from exc
+        raise ZoneBFuzzError("FILE_READ_ERROR", f"cannot lstat ancestor {comp}: {exc}") from exc
+    if stat.S_ISLNK(st_l.st_mode):
+        raise ZoneBFuzzError("SYMLINK_ANCESTOR_FORBIDDEN", f"{symlink_msg}: {comp}")
+    if not stat.S_ISDIR(st_l.st_mode):
+        if not raise_on_missing:
+            return None
+        raise ZoneBFuzzError(not_found_code, f"ancestor not found: {comp}")
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        nxt = os.open(comp, dir_flags, dir_fd=cur_fd)
+    except OSError as exc:
+        if _is_symlink_at(cur_fd, comp) or exc.errno == errno.ELOOP:
+            raise ZoneBFuzzError("SYMLINK_ANCESTOR_FORBIDDEN", f"{symlink_msg}: {comp}") from exc
+        if not raise_on_missing:
+            return None
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            raise ZoneBFuzzError(not_found_code, f"ancestor not found: {comp}") from exc
+        raise ZoneBFuzzError("FILE_READ_ERROR", f"cannot open ancestor {comp}: {exc}") from exc
+    try:
+        st_f = os.fstat(nxt)
+        if (
+            stat.S_ISLNK(st_f.st_mode)
+            or (not stat.S_ISDIR(st_f.st_mode))
+            or st_f.st_dev != st_l.st_dev
+            or st_f.st_ino != st_l.st_ino
+        ):
+            raise ZoneBFuzzError("SYMLINK_ANCESTOR_FORBIDDEN", f"{symlink_msg} (identity mismatch): {comp}")
+        return nxt
+    except BaseException:
+        os.close(nxt)
+        raise
+
+
 def _check_pwd_no_symlinks() -> None:
     pwd = os.environ.get("PWD")
     if pwd is None or not os.path.isabs(pwd):
@@ -247,17 +298,21 @@ def _check_pwd_no_symlinks() -> None:
         pwd.encode("utf-8")
     except UnicodeEncodeError as exc:
         raise ZoneBFuzzError("INVALID_UNICODE_STR", f"lone surrogate in PWD: {exc}") from exc
-    cur_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    cur_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for comp in Path(pwd).parts[1:]:
-            try:
-                nxt = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
-            except OSError as exc:
-                if _is_symlink_at(cur_fd, comp):
-                    raise ZoneBFuzzError("SYMLINK_ANCESTOR_FORBIDDEN", f"symlink ancestor in PWD: {comp}") from exc
+            nxt = _step_dir_nofollow(
+                cur_fd,
+                comp,
+                raise_on_missing=False,
+                not_found_code="FILE_NOT_FOUND",
+                symlink_msg="symlink ancestor in PWD",
+            )
+            if nxt is None:
                 return
-            os.close(cur_fd)
-            cur_fd = nxt
+            if nxt != cur_fd:
+                os.close(cur_fd)
+                cur_fd = nxt
     finally:
         os.close(cur_fd)
 
@@ -271,17 +326,21 @@ def require_no_symlink_path(path: Path) -> None:
     if not parts:
         return
     ancestors, leaf = parts[:-1], parts[-1]
-    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY)
+    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for comp in ancestors:
-            try:
-                nxt = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
-            except OSError as exc:
-                if _is_symlink_at(cur_fd, comp):
-                    raise ZoneBFuzzError("SYMLINK_ANCESTOR_FORBIDDEN", f"symlink ancestor forbidden: {comp}") from exc
+            nxt = _step_dir_nofollow(
+                cur_fd,
+                comp,
+                raise_on_missing=False,
+                not_found_code="FILE_NOT_FOUND",
+                symlink_msg="symlink ancestor forbidden",
+            )
+            if nxt is None:
                 return
-            os.close(cur_fd)
-            cur_fd = nxt
+            if nxt != cur_fd:
+                os.close(cur_fd)
+                cur_fd = nxt
         if _is_symlink_at(cur_fd, leaf):
             raise ZoneBFuzzError("SYMLINK_FORBIDDEN", f"symlink path forbidden: {path}")
     finally:
@@ -302,7 +361,7 @@ def _open_parent_dir_fd(
     if len(parts) == 0 or parts[-1] == "..":
         raise ZoneBFuzzError(not_found_code, "path must name a regular file")
     ancestors, leaf = parts[:-1], parts[-1]
-    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY)
+    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for comp in ancestors:
             if create_parents:
@@ -312,16 +371,16 @@ def _open_parent_dir_fd(
                     pass
                 except OSError as exc:
                     raise ZoneBFuzzError("FILE_WRITE_ERROR", f"cannot create directory {comp}: {exc}") from exc
-            try:
-                nxt = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
-            except OSError as exc:
-                if _is_symlink_at(cur_fd, comp):
-                    raise ZoneBFuzzError("SYMLINK_ANCESTOR_FORBIDDEN", f"symlink ancestor forbidden: {comp}") from exc
-                if exc.errno in (errno.ENOENT, errno.ENOTDIR):
-                    raise ZoneBFuzzError(not_found_code, f"ancestor not found: {comp}") from exc
-                raise ZoneBFuzzError("FILE_READ_ERROR", f"cannot open ancestor {comp}: {exc}") from exc
-            os.close(cur_fd)
-            cur_fd = nxt
+            nxt = _step_dir_nofollow(
+                cur_fd,
+                comp,
+                raise_on_missing=True,
+                not_found_code=not_found_code,
+                symlink_msg="symlink ancestor forbidden",
+            )
+            if nxt is not None and nxt != cur_fd:
+                os.close(cur_fd)
+                cur_fd = nxt
         return cur_fd, leaf
     except BaseException:
         os.close(cur_fd)
@@ -338,7 +397,17 @@ def _read_regular_bytes_atomic(
     dfd, leaf = _open_parent_dir_fd(path, not_found_code=not_found_code)
     try:
         try:
-            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            st_l = os.lstat(leaf, dir_fd=dfd)
+        except OSError as exc:
+            if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+                raise ZoneBFuzzError(not_found_code, f"regular file not found: {leaf}") from exc
+            raise ZoneBFuzzError("FILE_READ_ERROR", f"cannot lstat file {leaf}: {exc}") from exc
+        if stat.S_ISLNK(st_l.st_mode):
+            raise ZoneBFuzzError("SYMLINK_FORBIDDEN", f"symlink path forbidden: {leaf}")
+        if not stat.S_ISREG(st_l.st_mode):
+            raise ZoneBFuzzError(not_found_code, f"not a regular file: {leaf}")
+        try:
+            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
         except OSError as exc:
             if exc.errno == errno.ELOOP:
                 raise ZoneBFuzzError("SYMLINK_FORBIDDEN", f"symlink path forbidden: {leaf}") from exc
@@ -347,6 +416,8 @@ def _read_regular_bytes_atomic(
             raise ZoneBFuzzError("FILE_READ_ERROR", f"cannot open file {leaf}: {exc}") from exc
         try:
             st = os.fstat(fd)
+            if stat.S_ISLNK(st.st_mode) or st.st_dev != st_l.st_dev or st.st_ino != st_l.st_ino:
+                raise ZoneBFuzzError("SYMLINK_FORBIDDEN", f"symlink/inode mismatch on leaf: {leaf}")
             if not stat.S_ISREG(st.st_mode):
                 raise ZoneBFuzzError(not_found_code, f"not a regular file: {leaf}")
             chunks: list[bytes] = []

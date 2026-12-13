@@ -6,7 +6,7 @@ Subcommands:
   - audit-check  Run automated R1-R4 hygiene, AST, 3-mode R4 parity, Lean 4, prereg & AUDIT_LOG checks
                  (R5 is `mutate`; R6/R7 not automated by this command)
   - mutate       Run generic AST refusal-site mutation testing (R5, incl. dict-verdict & accumulator checkers)
-  - diagnose     Run quantitative 12-pattern Anti-Cave relapse diagnostics (CS-01..CS-12)
+  - diagnose     Run quantitative Anti-Cave relapse diagnostics (CS-01..CS-12 + optional CS-33/CS-34)
   - handoff      Generate or validate portable `aletheia.compute_handoff.v1` manifests
   - install      Deploy Aletheia rules/skills/adapters to antigravity/claude-code/codex/cursor/gemini-cli/repo
   - ratchet      Run Aletheia Ratchet 5-gate demo or verify float-free hash-chained ratchet ledgers
@@ -15,6 +15,9 @@ Subcommands:
   - safety-scan      Scan a file or directory for CYA-GAP-01..06 agent safety-surface hazards
   - twin-check       Machine-check the claims aletheia and cave-expedition make about each other
   - research-verify  Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety & proof-harness integrity
+  - sop12-check      Run CS-33 SOP-12 Confirmation-Stall mechanical detector
+  - law2b-check      Run CS-34 Law 2b Transform-Before-Close mechanical detector
+  - cite-audit       Verify PDF embedded supplements, O(N+M) citation witnesses, Lean/CI claims & Zone-B PDF airlock
 """
 from __future__ import annotations
 
@@ -27,10 +30,16 @@ from typing import Any, Sequence
 from . import __version__
 from .audit_check import run_audit_check
 from .calculus import eval_calculus_expression, list_glyphs, run_calculus_self_test
+from .cite_witness import MAX_CITE_FILE_BYTES, run_cite_audit, run_cite_witness_self_test
 from .diagnose import diagnose_expedition
 from .gates_v2 import run_v2_gates_self_test
 from .handoff import create_handoff_template, validate_handoff_manifest
 from .installer import VALID_TARGETS, install_adapter
+from .law2b_rescue_guard import (
+    check_law2b_pattern,
+    detect_premature_closure,
+    run_self_test as run_law2b_self_test,
+)
 from .mde import build_aletheia_mde_manifest, run_mde_demo, verify_lineage_dag_file
 from .mutator import run_mutation_suite
 from .ratchet import run_ratchet_demo, verify_ratchet_ledger_file
@@ -45,6 +54,7 @@ from .research_dag import (
 )
 from .safety import MAX_SCAN_FILE_BYTES, parse_max_file_bytes_arg, scan_directory_safety_surface
 from .scaffold import init_workspace
+from .sop12_guard import check_sop12_pattern, detect_confirmation_stall, run_self_test as run_sop12_self_test
 from .strict_io import AletheiaError
 from .twin_check import format_twin_table, resolve_contract_path, resolve_roots, run_twin_check
 
@@ -176,10 +186,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_mut.add_argument("--json", action="store_true", help="Emit JSON output")
 
     # 4. diagnose
-    p_diag = sub.add_parser("diagnose", help="Run quantitative 12-pattern Anti-Cave relapse detector (CS-01..CS-12)")
+    p_diag = sub.add_parser("diagnose", help="Run quantitative Anti-Cave relapse detector (CS-01..CS-12; optional --check-sop12 / --check-law2b)")
     p_diag.add_argument("expedition_dir", type=Path, help="Expedition workspace directory")
     p_diag.add_argument("--board", type=Path, default=None, help="Optional swarm board JSONL file")
     p_diag.add_argument("--portals-path", type=Path, default=None, help="Explicit path to frontier_portals.md")
+    p_diag.add_argument("--transcript", type=Path, default=None, help="Optional transcript JSONL file (enables CS-33 check)")
+    p_diag.add_argument("--check-sop12", action="store_true", help="Include CS-33 (SOP-12 Confirmation-Stall) diagnostic pattern")
+    p_diag.add_argument("--check-law2b", action="store_true", help="Include CS-34 (Law 2b Transform-Before-Close) diagnostic pattern")
     p_diag.add_argument("--fail-on-warning", action="store_true", help="Return non-zero on WARNING as well as ALERT")
     p_diag.add_argument("--json", action="store_true", help="Emit JSON output")
 
@@ -255,6 +268,50 @@ def build_parser() -> argparse.ArgumentParser:
     p_rdag.add_argument("--repo-root", type=Path, default=None, help="Optional repository root for O_NOFOLLOW path and pin checks")
     p_rdag.add_argument("--json", action="store_true", help="Emit canonical ASCII JSON output")
 
+    # 14. sop12-check (CS-33 SOP-12 Confirmation-Stall mechanical detector)
+    p_s12 = sub.add_parser("sop12-check", help="Run CS-33 SOP-12 Confirmation-Stall detector on reply text, board, or transcript")
+    p_s12.add_argument("--reply-text", default=None, help="Coordinator reply text to inspect")
+    p_s12.add_argument("--user-text", default=None, help="Optional preceding PI insight prompt")
+    p_s12.add_argument("--board", type=Path, default=None, help="Optional swarm board JSONL file")
+    p_s12.add_argument("--transcript", type=Path, default=None, help="Optional transcript JSONL file")
+    p_s12.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
+    s12_warn = p_s12.add_mutually_exclusive_group()
+    s12_warn.add_argument("--fail-on-warning", dest="fail_on_warning", action="store_true", help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    s12_warn.add_argument("--allow-warning", dest="fail_on_warning", action="store_false", help="Exit 0 on WARNING (fail only on ALERT)")
+    p_s12.set_defaults(fail_on_warning=True)
+    p_s12.add_argument("--self-test", action="store_true", help="Run built-in CS-33 R5 adversarial self-test")
+    p_s12.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    # 15. law2b-check (CS-34 Law 2b Transform-Before-Close mechanical detector)
+    p_l2b = sub.add_parser("law2b-check", help="Run CS-34 Law 2b Transform-Before-Close detector on verdicts, reports, or AUDIT_LOG")
+    p_l2b.add_argument("--snippet-text", default=None, help="Study verdict or report snippet to inspect")
+    p_l2b.add_argument("--report", type=Path, default=None, help="Optional study report Markdown/text file")
+    p_l2b.add_argument("--audit-log", type=Path, default=None, help="Optional verification/AUDIT_LOG.md file")
+    p_l2b.add_argument("--verdict-json", type=Path, default=None, help="Optional structured verdict JSON file")
+    p_l2b.add_argument("--expedition-dir", type=Path, default=None, help="Optional expedition workspace directory")
+    l2b_warn = p_l2b.add_mutually_exclusive_group()
+    l2b_warn.add_argument("--fail-on-warning", dest="fail_on_warning", action="store_true", help="Exit 1 on WARNING as well as ALERT (default: enabled)")
+    l2b_warn.add_argument("--allow-warning", dest="fail_on_warning", action="store_false", help="Exit 0 on WARNING (fail only on ALERT)")
+    p_l2b.set_defaults(fail_on_warning=True)
+    p_l2b.add_argument("--self-test", action="store_true", help="Run built-in CS-34 R5 adversarial self-test")
+    p_l2b.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    # 16. cite-audit (Deterministic PDF supplement, O(N+M) citation witness, Lean/CI & Zone-B PDF airlock)
+    p_cite = sub.add_parser(
+        "cite-audit",
+        help="Verify PDF /EmbeddedFiles supplements, O(N+M) citation witnesses, Lean/CI claims, and Zone-B PDF airlock",
+    )
+    p_cite.add_argument("--pdf", type=Path, default=None, help="Local PDF file for supplement witness + Zone-B airlock scan")
+    p_cite.add_argument("--tex", type=Path, default=None, help="Optional LaTeX companion file for \\embedfile supplement cross-check")
+    p_cite.add_argument("--doc", type=Path, default=None, help="Local Markdown/TeX/text document for O(N+M) indexing + airlock scan")
+    p_cite.add_argument("--lean", type=Path, default=None, help="Local Lean 4 source file for citation claim audit")
+    p_cite.add_argument("--repo-meta", type=Path, default=None, help="Strict JSON file with cited repository license/commit/CI metadata")
+    p_cite.add_argument("--manifest", type=Path, default=None, help="Strict JSON manifest with references, coordinate_claims, and/or lean/repo fields")
+    p_cite.add_argument("--require-zero-axioms", action="store_true", help="Require literal [] axioms in Lean #print axioms checks")
+    p_cite.add_argument("--max-file-bytes", type=_max_file_bytes_type, default=MAX_CITE_FILE_BYTES, metavar="N", help=f"Per-file byte cap (default {MAX_CITE_FILE_BYTES})")
+    p_cite.add_argument("--self-test", action="store_true", help="Run built-in 4-pillar cite-audit R5 self-test")
+    p_cite.add_argument("--json", action="store_true", help="Emit JSON output")
+
     return parser
 
 
@@ -313,7 +370,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if res["passed"] else 1
 
         if args.command == "diagnose":
-            res = diagnose_expedition(args.expedition_dir, board_path=args.board, portals_file=args.portals_path)
+            res = diagnose_expedition(
+                args.expedition_dir,
+                board_path=args.board,
+                portals_file=args.portals_path,
+                transcript_path=args.transcript,
+                include_sop12=args.check_sop12,
+                include_law2b=args.check_law2b,
+            )
             _emit(res, as_json)
             if res["overall_status"] == "RELAPSE_DETECTED":
                 return 1
@@ -434,6 +498,73 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(canonical_research_dag_json_bytes(out_payload).decode("ascii"))
             else:
                 _emit(out_payload, False)
+            return 0 if res["passed"] else 1
+
+        if args.command == "sop12-check":
+            fail_statuses = ("ALERT", "WARNING") if args.fail_on_warning else ("ALERT",)
+            if args.self_test:
+                res = run_sop12_self_test()
+                _emit(res, as_json)
+                return 0 if res["self_test_passed"] else 1
+            if args.reply_text is not None and args.board is None and args.transcript is None and args.expedition_dir is None:
+                res = detect_confirmation_stall(args.reply_text, user_text=args.user_text)
+                _emit(res, as_json)
+                return 1 if res["status"] in fail_statuses else 0
+            if not any(x is not None for x in (args.board, args.transcript, args.reply_text, args.expedition_dir)):
+                raise AletheiaError("CS33_NO_INPUT", "provide --self-test, --reply-text, --board, --transcript, or --expedition-dir")
+            res = check_sop12_pattern(
+                args.expedition_dir,
+                board_path=args.board,
+                transcript_path=args.transcript,
+                reply_text=args.reply_text,
+                user_text=args.user_text,
+            )
+            _emit(res, as_json)
+            return 1 if res["status"] in fail_statuses else 0
+
+        if args.command == "law2b-check":
+            fail_statuses = ("ALERT", "WARNING") if args.fail_on_warning else ("ALERT",)
+            if args.self_test:
+                res = run_law2b_self_test()
+                _emit(res, as_json)
+                return 0 if res["self_test_passed"] else 1
+            if args.snippet_text is not None and all(
+                x is None for x in (args.report, args.audit_log, args.verdict_json, args.expedition_dir)
+            ):
+                res = detect_premature_closure(args.snippet_text)
+                _emit(res, as_json)
+                return 1 if res["status"] in fail_statuses else 0
+            if not any(x is not None for x in (args.report, args.audit_log, args.verdict_json, args.snippet_text, args.expedition_dir)):
+                raise AletheiaError(
+                    "CS34_NO_INPUT",
+                    "provide --self-test, --snippet-text, --report, --audit-log, --verdict-json, or --expedition-dir",
+                )
+            res = check_law2b_pattern(
+                args.expedition_dir,
+                report_path=args.report,
+                audit_log_path=args.audit_log,
+                verdict_json_path=args.verdict_json,
+                snippet_text=args.snippet_text,
+            )
+            _emit(res, as_json)
+            return 1 if res["status"] in fail_statuses else 0
+
+        if args.command == "cite-audit":
+            if args.self_test:
+                res = run_cite_witness_self_test()
+                _emit(res, as_json)
+                return 0 if res["self_test_passed"] else 1
+            res = run_cite_audit(
+                pdf_path=args.pdf,
+                tex_path=args.tex,
+                doc_path=args.doc,
+                lean_path=args.lean,
+                repo_meta_path=args.repo_meta,
+                manifest_path=args.manifest,
+                require_zero_axioms=args.require_zero_axioms,
+                max_file_bytes=args.max_file_bytes,
+            )
+            _emit(res, as_json)
             return 0 if res["passed"] else 1
 
         raise AletheiaError("UNKNOWN_COMMAND", f"unknown command: {args.command}")

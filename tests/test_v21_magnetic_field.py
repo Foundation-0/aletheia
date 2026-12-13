@@ -888,6 +888,54 @@ class TestPrePushGateAndCLI(unittest.TestCase):
             self.assertEqual(swap_errs, [])
             self.assertEqual(leaks, 0)
 
+    def test_gvisor_nofollow_dir_symlink_bypass_blocked(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mf_gvisor_") as td:
+            root = Path(os.path.realpath(td))
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            good_f = real_dir / "bundle.json"
+            good_f.write_bytes(b'{"a":1}\n')
+            sym_dir = root / "sym_dir"
+            sym_dir.symlink_to(real_dir)
+            sym_f = root / "sym.json"
+            sym_f.symlink_to(good_f)
+
+            orig_open = os.open
+            orig_lstat = os.lstat
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~getattr(os, "O_NOFOLLOW", 0)
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            class _StaleStat:
+                def __init__(self, base: os.stat_result, ino_delta: int = 0) -> None:
+                    self.st_mode = base.st_mode
+                    self.st_dev = base.st_dev
+                    self.st_ino = base.st_ino + ino_delta
+                    self.st_nlink = base.st_nlink
+
+            real_dir_st = orig_lstat(real_dir)
+            with mock.patch.object(mf.os, "open", side_effect=_gvisor_open):
+                with self.assertRaises(mf.MagneticFieldError) as cm:
+                    mf._read_strict_utf8_file(sym_dir / "bundle.json")
+                self.assertEqual(cm.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+                with self.assertRaises(mf.MagneticFieldError) as cm:
+                    mf.require_no_symlink_path(sym_dir / "bundle.json")
+                self.assertEqual(cm.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+                with self.assertRaises(mf.MagneticFieldError) as cm:
+                    mf._read_strict_utf8_file(sym_f)
+                self.assertEqual(cm.exception.code, "SYMLINK_FORBIDDEN")
+                with mock.patch.object(
+                    mf.os,
+                    "lstat",
+                    side_effect=lambda p, dir_fd=None: _StaleStat(real_dir_st, ino_delta=77) if p == "sym_dir" else orig_lstat(p, dir_fd=dir_fd),
+                ):
+                    with self.assertRaises(mf.MagneticFieldError) as cm:
+                        mf._read_strict_utf8_file(sym_dir / "bundle.json")
+                    self.assertEqual(cm.exception.code, "SYMLINK_ANCESTOR_FORBIDDEN")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
