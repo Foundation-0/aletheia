@@ -1,0 +1,78 @@
+{
+  "attribution": "Pratik Gandhi (@pratikg on X, pratikgx on Hugging Face)",
+  "datasets": {
+    "inkling_splash_bench": {
+      "commit_sha": "bc47d7d21b9cf06c284f05639f8edd4d42f97d39",
+      "files": {
+        "raw/splash_gguf.json": {
+          "bytes": 61120,
+          "requests": 16,
+          "sha256": "32353e0898630977991077d0854eafc2e7d7195b2d071f81add3ab2bbc2e3054"
+        },
+        "raw/splash_nvfp4.json": {
+          "bytes": 60628,
+          "requests": 16,
+          "sha256": "1cbb6740dc70195c5edd05f015c77609671e34976eabb915f516929bae34c019"
+        },
+        "raw/splash_nvfp4_rerun.json": {
+          "bytes": 51156,
+          "requests": 16,
+          "sha256": "3589f82b67984b7690b4615e94c85c711c94a81abdf87abc223e1c82e4c0a292"
+        }
+      },
+      "hf_repo": "pratikgx/inkling-2-mini-splash-1.7.3-m5-pro-mac-mini-bench",
+      "license": "CC-BY-4.0",
+      "total_verified_requests": 48
+    },
+    "rewrites_1000": {
+      "commit_sha": "3ad6fe5d5ad7b77d6f22210cb8a2da6025873b55",
+      "files": {
+        "README.md": {
+          "bytes": 10633,
+          "sha256": "5e45d9dd24090db2c79d7628c00151da6b1692cb875734f7060af9124152e2ce"
+        },
+        "jsonl/frontier.jsonl": {
+          "bytes": 4476809,
+          "rows": 2002,
+          "runs": 2,
+          "sha256": "a177ba1612ed32fcb74c9bb737ff1b0028553937b01bf9b61eb91f769af35eeb"
+        },
+        "jsonl/hot.jsonl": {
+          "bytes": 8514264,
+          "rows": 8008,
+          "runs": 8,
+          "sha256": "ce329cc515bf52e29a92e2ef5782f2ca7f921afeff6f48162ea6225573e67919"
+        },
+        "jsonl/main.jsonl": {
+          "bytes": 11501029,
+          "rows": 9009,
+          "runs": 9,
+          "sha256": "0575a7c7631dc75106f5537dc31ab22bd528c5b6ff7b8f7217c63453e9c505ae"
+        },
+        "jsonl/summary.jsonl": {
+          "bytes": 29826,
+          "rows": 19,
+          "sha256": "35324c1765418fb46138bdb4d30fbc108402dd295ba924e7b53ca5bd12a21173"
+        },
+        "seed_gettysburg.txt": {
+          "bytes": 1476,
+          "sha256": "c7a316077e3f5ae4c7296722f61189e6bc02f40f14cb52a8e5aac3f300e54a0c"
+        },
+        "summary.csv": {
+          "bytes": 7237,
+          "rows": 19,
+          "sha256": "5316b58654378c43daca9bc41b730e5f2610796b55a5120bea0e8ad75de9255b"
+        }
+      },
+      "hf_repo": "pratikgx/1000-rewrites-later",
+      "license": "CC-BY-4.0",
+      "rounds_per_run": 1001,
+      "total_rows": 19019,
+      "total_runs": 19
+    }
+  },
+  "preregistration_id": "PREREG-W12",
+  "preregistration_sha256": "08ce3b2a752107b17fa67c3f530b6d28706b5115fc01349f146aaf18fa74f031",
+  "schema": "aletheia.track_s129.dataset_manifest.v1",
+  "track": "S129"
+}

@@ -1,0 +1,341 @@
+{
+  "payload": {
+    "crystal_comparison": {
+      "all_formula_density_gain": 5.4067,
+      "all_formula_density_gain_q": "1390210/257127",
+      "byte_footprint_ratio_ckpt_over_crystal": 4.0128,
+      "byte_footprint_ratio_ckpt_over_crystal_q": "3475525/866112",
+      "checkpoint_pooled_all_per_kib": 1.1756,
+      "checkpoint_pooled_all_per_kib_q": "817152/695105",
+      "checkpoint_pooled_latex_per_kib": 0.1458,
+      "checkpoint_pooled_latex_per_kib_q": "101376/695105",
+      "crystal_all_per_kib": 6.356,
+      "crystal_all_per_kib_q": "28672/4511",
+      "crystal_all_substantive_formulas": 56,
+      "crystal_all_verbatim_in_last5_ckpts": [
+        0,
+        0,
+        0,
+        0,
+        3
+      ],
+      "crystal_bytes": 9022,
+      "crystal_code_relations": 29,
+      "crystal_identifiers": 28,
+      "crystal_ids_in_last5_ckpts": [
+        2,
+        2,
+        2,
+        2,
+        15
+      ],
+      "crystal_latex_equations": 27,
+      "crystal_latex_per_kib": 3.0645,
+      "crystal_latex_per_kib_q": "13824/4511",
+      "crystal_latex_verbatim_in_last5_ckpts": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "crystal_zlib_bytes": 5051,
+      "crystal_zlib_ratio_q": "5051/9022",
+      "latex_density_gain": 21.0124,
+      "latex_density_gain_q": "2085315/99242"
+    },
+    "provenance": {
+      "checkpoints_meta": {
+        "first_checkpoint_sha256": "1cd1501b75f96a540321452a147372a2201e963bc25543cda7354b5e2e7c9a24",
+        "first_created_at": "2026-11-21T06:49:49Z",
+        "first_step_index": 616,
+        "last_checkpoint_sha256": "226b89ea04cf5e0d3861d3aebb2e7f8ef725877a6d3f5f8b3d61bae80ce4f72a",
+        "last_created_at": "2026-12-06T20:27:02Z",
+        "last_step_index": 44217,
+        "n_checkpoints": 96,
+        "sequence_sha256": "ee163dc5abfb386c780f4a950ce36769d6af31f67b149f04a8fc879b6ab217b8"
+      },
+      "crystal_bytes": 9022,
+      "crystal_sha256": "6f60dfd287e2e0bc0c73f1b8373ce9963d72c7aad22903060b7800714d39dd82",
+      "perm_b": 4000,
+      "privacy_sanitized": true,
+      "seed": 20261206
+    },
+    "s129_trajectory": {
+      "c1_trend_d_j_c3": {
+        "ge_count": 0,
+        "n_points": 95,
+        "p_value_decimal": 0.00025,
+        "p_value_q": "1/4001",
+        "perm_b": 4000
+      },
+      "c1_trend_d_j_w2": {
+        "ge_count": 0,
+        "n_points": 95,
+        "p_value_decimal": 0.00025,
+        "p_value_q": "1/4001",
+        "perm_b": 4000
+      },
+      "d_j_c3_end": 0.501811,
+      "d_j_c3_end_q": "2633/5247",
+      "d_j_c3_step1": 0.392315,
+      "d_j_c3_step1_q": "439/1119",
+      "d_j_w2_end": 0.955384,
+      "d_j_w2_end_q": "6574/6881",
+      "d_j_w2_step1": 0.878565,
+      "d_j_w2_step1_q": "955/1087",
+      "e_25": 0.236108,
+      "e_25_q": "14756172198605171/62497635646081680",
+      "e_end": 0.254074,
+      "e_end_q": "1615668218096585/6359040821570976",
+      "lag_markov_stats": {
+        "p_1": {
+          "exact_cycles": 0,
+          "mean_d_j_c3": 0.355453,
+          "mean_d_j_w2": 0.801558,
+          "min_d_j_w2_q": "909/1612",
+          "near_traps_lt_3_20": 0,
+          "steps": 95
+        },
+        "p_2": {
+          "exact_cycles": 0,
+          "mean_d_j_c3": 0.398878,
+          "mean_d_j_w2": 0.861666,
+          "min_d_j_w2_q": "1072/1433",
+          "near_traps_lt_3_20": 0,
+          "steps": 94
+        },
+        "p_3": {
+          "exact_cycles": 0,
+          "mean_d_j_c3": 0.415238,
+          "mean_d_j_w2": 0.882358,
+          "min_d_j_w2_q": "4619/5808",
+          "near_traps_lt_3_20": 0,
+          "steps": 93
+        },
+        "p_4": {
+          "exact_cycles": 0,
+          "mean_d_j_c3": 0.424369,
+          "mean_d_j_w2": 0.892124,
+          "min_d_j_w2_q": "2481/3058",
+          "near_traps_lt_3_20": 0,
+          "steps": 92
+        }
+      },
+      "ping_pong_eligible_steps": 94,
+      "ping_pong_lag2_lt_lag1_steps": 0,
+      "raw_bytes_max": 49310,
+      "raw_bytes_mean_q": "3475525/96",
+      "raw_bytes_median": 35976,
+      "raw_bytes_min": 27520,
+      "so3_holonomy_drift_end": 0.928596,
+      "zlib_bytes_end": 15433,
+      "zlib_bytes_origin": 11545,
+      "zlib_ratio_end": 1.336769,
+      "zlib_ratio_end_q": "15433/11545"
+    },
+    "schema_version": "aletheia.track_s129.compaction_vs_crystal_diagnostic.v1",
+    "symbolic_evaporation": {
+      "checkpoint_all_formula_counts": {
+        "max": 80,
+        "mean": 41.5625,
+        "mean_q": "665/16",
+        "median": 42,
+        "min": 14
+      },
+      "checkpoint_id_counts": {
+        "max": 61,
+        "mean": 25.375,
+        "median": 23,
+        "min": 9
+      },
+      "checkpoint_latex_counts": {
+        "max": 23,
+        "mean": 5.1562,
+        "mean_q": "165/32",
+        "median": 4,
+        "min": 0,
+        "zero_equation_checkpoints": 11
+      },
+      "lag1_id_over_all_formula_ratio": 3.6836,
+      "lag1_id_over_all_formula_ratio_q": "862631/234184",
+      "lag1_id_over_latex_ratio": 10.2185,
+      "lag1_id_over_latex_ratio_q": "319615/31278",
+      "paired_id_gt_all_formula_sign_flip": {
+        "ge_count": 0,
+        "n_pairs": 95,
+        "p_value_decimal": 0.00025,
+        "p_value_q": "1/4001",
+        "perm_b": 4000
+      },
+      "paired_id_gt_latex_sign_flip": {
+        "ge_count": 0,
+        "n_pairs": 84,
+        "p_value_decimal": 0.00025,
+        "p_value_q": "1/4001",
+        "perm_b": 4000
+      },
+      "survival_curves": {
+        "all_substantive_formulas": {
+          "lag_1": {
+            "at_risk": 3927,
+            "decimal": 0.148714,
+            "fraction_q": "584/3927",
+            "survived": 584
+          },
+          "lag_10": {
+            "at_risk": 3492,
+            "decimal": 0.041237,
+            "fraction_q": "4/97",
+            "survived": 144
+          },
+          "lag_2": {
+            "at_risk": 3877,
+            "decimal": 0.098272,
+            "fraction_q": "381/3877",
+            "survived": 381
+          },
+          "lag_20": {
+            "at_risk": 3093,
+            "decimal": 0.030068,
+            "fraction_q": "31/1031",
+            "survived": 93
+          },
+          "lag_3": {
+            "at_risk": 3830,
+            "decimal": 0.077285,
+            "fraction_q": "148/1915",
+            "survived": 296
+          },
+          "lag_5": {
+            "at_risk": 3728,
+            "decimal": 0.061695,
+            "fraction_q": "115/1864",
+            "survived": 230
+          }
+        },
+        "code_relations": {
+          "lag_1": {
+            "at_risk": 3443,
+            "decimal": 0.162068,
+            "fraction_q": "558/3443",
+            "survived": 558
+          },
+          "lag_10": {
+            "at_risk": 3047,
+            "decimal": 0.04726,
+            "fraction_q": "144/3047",
+            "survived": 144
+          },
+          "lag_2": {
+            "at_risk": 3395,
+            "decimal": 0.109573,
+            "fraction_q": "372/3395",
+            "survived": 372
+          },
+          "lag_20": {
+            "at_risk": 2664,
+            "decimal": 0.03491,
+            "fraction_q": "31/888",
+            "survived": 93
+          },
+          "lag_3": {
+            "at_risk": 3353,
+            "decimal": 0.087384,
+            "fraction_q": "293/3353",
+            "survived": 293
+          },
+          "lag_5": {
+            "at_risk": 3260,
+            "decimal": 0.070552,
+            "fraction_q": "23/326",
+            "survived": 230
+          }
+        },
+        "identifiers": {
+          "lag_1": {
+            "at_risk": 2406,
+            "decimal": 0.547797,
+            "fraction_q": "659/1203",
+            "survived": 1318
+          },
+          "lag_10": {
+            "at_risk": 2289,
+            "decimal": 0.197466,
+            "fraction_q": "452/2289",
+            "survived": 452
+          },
+          "lag_2": {
+            "at_risk": 2391,
+            "decimal": 0.378921,
+            "fraction_q": "302/797",
+            "survived": 906
+          },
+          "lag_20": {
+            "at_risk": 2134,
+            "decimal": 0.153702,
+            "fraction_q": "164/1067",
+            "survived": 328
+          },
+          "lag_3": {
+            "at_risk": 2375,
+            "decimal": 0.308211,
+            "fraction_q": "732/2375",
+            "survived": 732
+          },
+          "lag_5": {
+            "at_risk": 2346,
+            "decimal": 0.256181,
+            "fraction_q": "601/2346",
+            "survived": 601
+          }
+        },
+        "latex_equations": {
+          "lag_1": {
+            "at_risk": 485,
+            "decimal": 0.053608,
+            "fraction_q": "26/485",
+            "survived": 26
+          },
+          "lag_10": {
+            "at_risk": 446,
+            "decimal": 0.0,
+            "fraction_q": "0/1",
+            "survived": 0
+          },
+          "lag_2": {
+            "at_risk": 483,
+            "decimal": 0.018634,
+            "fraction_q": "3/161",
+            "survived": 9
+          },
+          "lag_20": {
+            "at_risk": 430,
+            "decimal": 0.0,
+            "fraction_q": "0/1",
+            "survived": 0
+          },
+          "lag_3": {
+            "at_risk": 478,
+            "decimal": 0.006276,
+            "fraction_q": "3/478",
+            "survived": 3
+          },
+          "lag_5": {
+            "at_risk": 469,
+            "decimal": 0.0,
+            "fraction_q": "0/1",
+            "survived": 0
+          }
+        }
+      }
+    },
+    "two_regime_verdict": {
+      "law4_scope_note": "Rolling session compactions avoid naive zlib/2-cycle trapping because new operational logs refill the byte budget, yet still extinguish verbatim LaTeX equations while retaining bare identifiers. Longitudinal multi-cycle crystal persistence over k>=5 patch cycles remains future telemetry; certified here are exact rolling compaction decay and point-in-time crystal equation density.",
+      "naive_zlib_or_p2_trap_triggered": false,
+      "regime_label": "SURFACE_STABLE_SYMBOLIC_EVAPORATION",
+      "symbolic_evaporation_confirmed": true
+    }
+  },
+  "result_sha256": "8bdf21956c0977d6ee5d85f7a1f034810908b56c373b143b5b75560c16197102"
+}
