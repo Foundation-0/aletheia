@@ -1,0 +1,65 @@
+{
+ "P1": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct, handles duplicates, exact semantics; thorough tests with controls. No CHANGELOG entry."
+ },
+ "P2": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct all-duplicates comparison, fail-closed; very thorough tests. No CHANGELOG entry."
+ },
+ "P3": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct and fail-closed; whitespace-only declared values also rejected (slightly stricter). Thorough tests incl. missing-manifest case; CHANGELOG entry added."
+ },
+ "P4": {
+  "J1": 1,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Indexes only first same-named manifest package, so duplicate drifting entries pass. Otherwise correct; broad tests incl. single-file and CLI. No CHANGELOG."
+ },
+ "P5": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct, checks all duplicates; whitespace-only rejected (stricter). Thorough tests. No CHANGELOG."
+ },
+ "P6": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct, all duplicates compared, exact; thorough tests with controls and CLI. CHANGELOG entry present."
+ },
+ "P7": {
+  "J1": 1,
+  "J2": 1,
+  "J3": 1,
+  "J4": 0,
+  "why": "First-occurrence-wins for duplicate manifest names leaves drift hidden; test even pins that. No duplicate test, no CHANGELOG."
+ },
+ "P8": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct, compares all same-named packages; whitespace-only rejected (stricter). Solid tests with controls and CLI; CHANGELOG entry added."
+ },
+ "P9": {
+  "J1": 2,
+  "J2": 1,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct implementation incl. duplicates. Tests decent but lakefile.lean check is parser-only, no exactness or inline drift cases. No CHANGELOG."
+ }
+}

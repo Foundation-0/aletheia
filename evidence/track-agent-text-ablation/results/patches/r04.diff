@@ -1,0 +1,270 @@
+diff --git a/aletheia/cli.py b/aletheia/cli.py
+index 6619472..7ef6ef1 100644
+--- a/aletheia/cli.py
++++ b/aletheia/cli.py
+@@ -247,6 +247,11 @@ def build_parser() -> argparse.ArgumentParser:
+     p_rdag = sub.add_parser(
+         "research-verify",
+         help="Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety, and proof-harness integrity",
++        description="Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety, and proof-harness integrity.",
++        epilog=(
++            "exit codes: 0 = verified; 1 = verification failed; "
++            "2 = malformed input, usage or IO error (standard error payload, never a traceback)"
++        ),
+     )
+     rdag_grp = p_rdag.add_mutually_exclusive_group(required=True)
+     rdag_grp.add_argument("--self-test", action="store_true", help="Run deterministic zero-float research-DAG self-test")
+@@ -429,6 +434,8 @@ def main(argv: Sequence[str] | None = None) -> int:
+                 raise AletheiaError(exc.code, exc.message) from exc
+             except (OSError, UnicodeError, ValueError) as exc:
+                 raise AletheiaError("RESEARCH_DAG_IO_ERROR", str(exc)) from exc
++            except Exception as exc:  # fail closed: malformed input must never end in a traceback
++                raise AletheiaError("RESEARCH_DAG_MALFORMED_INPUT", f"{type(exc).__name__}: {exc}") from exc
+             out_payload = {k: v for k, v in res.items() if k != "deterministic_json"}
+             if as_json:
+                 print(canonical_research_dag_json_bytes(out_payload).decode("ascii"))
+diff --git a/aletheia/research_dag.py b/aletheia/research_dag.py
+index 25ef6ef..8732f74 100644
+--- a/aletheia/research_dag.py
++++ b/aletheia/research_dag.py
+@@ -424,6 +424,15 @@ def _require_str(val: Any, field: str, *, non_empty: bool = True) -> str:
+     return val
+ 
+ 
++def _is_enum_member(val: Any, allowed: frozenset[str]) -> bool:
++    """Type-safe enum membership: a non-str value (list, dict, int, None, ...) is simply not a member.
++
++    A bare ``val in allowed`` raises ``TypeError`` for unhashable values, which would escape the
++    fail-closed error path; this helper makes a wrong-typed value behave exactly like an unknown string.
++    """
++    return type(val) is str and val in allowed
++
++
+ def _is_printable_ascii_or_ws(cp: int) -> bool:
+     return (0x20 <= cp <= 0x7E) or cp in (0x09, 0x0A, 0x0D)
+ 
+@@ -933,10 +942,10 @@ class CitationSpan:
+         _validate_url_or_path(self.url_or_path)
+         _require_hex(self.snapshot_sha256, "snapshot_sha256", (64,))
+         _require_hex(self.primary_excerpt_sha256, "primary_excerpt_sha256", (64,))
+-        require_dag(self.source_tier in VALID_SOURCE_TIERS, "INVALID_SOURCE_TIER", f"bad source_tier: {self.source_tier!r}")
+-        require_dag(self.oracle_class in VALID_ORACLE_CLASSES, "INVALID_ORACLE_CLASS", f"bad oracle_class: {self.oracle_class!r}")
+-        require_dag(self.novelty_tag in VALID_NOVELTY_TAGS, "INVALID_NOVELTY_TAG", f"bad novelty_tag: {self.novelty_tag!r}")
+-        require_dag(self.claim_kind in VALID_CLAIM_KINDS, "INVALID_CLAIM_KIND", f"bad claim_kind: {self.claim_kind!r}")
++        require_dag(_is_enum_member(self.source_tier, VALID_SOURCE_TIERS), "INVALID_SOURCE_TIER", f"bad source_tier: {self.source_tier!r}")
++        require_dag(_is_enum_member(self.oracle_class, VALID_ORACLE_CLASSES), "INVALID_ORACLE_CLASS", f"bad oracle_class: {self.oracle_class!r}")
++        require_dag(_is_enum_member(self.novelty_tag, VALID_NOVELTY_TAGS), "INVALID_NOVELTY_TAG", f"bad novelty_tag: {self.novelty_tag!r}")
++        require_dag(_is_enum_member(self.claim_kind, VALID_CLAIM_KINDS), "INVALID_CLAIM_KIND", f"bad claim_kind: {self.claim_kind!r}")
+ 
+         if self.primary_start_byte is not None or self.primary_end_byte is not None:
+             require_dag(
+@@ -1196,7 +1205,7 @@ class ConflictNode:
+             "CONFLICT_SAME_DOCUMENT",
+             f"conflict {self.conflict_id} must cite two distinct documents",
+         )
+-        require_dag(self.status in VALID_CONFLICT_STATUSES, "INVALID_CONFLICT_STATUS", f"bad status: {self.status!r}")
++        require_dag(_is_enum_member(self.status, VALID_CONFLICT_STATUSES), "INVALID_CONFLICT_STATUS", f"bad status: {self.status!r}")
+         _require_bool(self.reported_in_unresolved_section, "reported_in_unresolved_section")
+ 
+         if self.resolution_method == "SILENT_MAJORITY_OVERRIDE":
+@@ -1261,7 +1270,7 @@ class GapHandoff:
+ 
+     def __post_init__(self) -> None:
+         _require_clean_str(self.track_id, "track_id")
+-        require_dag(self.status in VALID_TRACK_STATUSES, "INVALID_TRACK_STATUS", f"bad status: {self.status!r}")
++        require_dag(_is_enum_member(self.status, VALID_TRACK_STATUSES), "INVALID_TRACK_STATUS", f"bad status: {self.status!r}")
+         require_dag(type(self.remaining_gaps) is tuple, "INVALID_GAPS_TYPE", "remaining_gaps must be tuple")
+         for g in self.remaining_gaps:
+             _require_clean_str(g, "remaining_gap")
+@@ -2610,8 +2619,8 @@ def verify_research_dag(
+             budget = SubTrackBudget.from_dict({k: v for k, v in t_item.items() if k != "status"})
+             require_dag(budget.track_id not in track_statuses, "DUPLICATE_TRACK_ID", f"duplicate track {budget.track_id}")
+             require_dag("status" in t_item, "MISSING_TRACK_STATUS", f"tracks[{idx}].status required")
+-            status = _require_str(t_item["status"], f"tracks[{idx}].status")
+-            require_dag(status in VALID_TRACK_STATUSES, "INVALID_TRACK_STATUS", f"bad track status {status!r}")
++            status = t_item["status"]
++            require_dag(_is_enum_member(status, VALID_TRACK_STATUSES), "INVALID_TRACK_STATUS", f"bad track status {status!r}")
+             budgets.append(budget)
+             planned_ids.append(budget.track_id)
+             track_statuses[budget.track_id] = status
+@@ -3110,6 +3119,9 @@ def main(argv: Sequence[str] | None = None) -> int:
+         code = exc.code if isinstance(exc, ResearchDagError) else "IO_ERROR"
+         sys.stderr.write(f"FAIL {code}: {exc}\n")
+         return 1
++    except Exception as exc:  # fail closed: malformed input must never surface as a traceback
++        sys.stderr.write(f"FAIL MALFORMED_INPUT: {type(exc).__name__}: {exc}\n")
++        return 1
+ 
+     if args.json:
+         print(canonical_json_bytes({k: v for k, v in res.items() if k != "deterministic_json"}).decode("ascii"))
+diff --git a/tests/test_research_dag.py b/tests/test_research_dag.py
+index 1a2bda3..232a299 100644
+--- a/tests/test_research_dag.py
++++ b/tests/test_research_dag.py
+@@ -3322,5 +3322,166 @@ class ResearchDagR5Tests(unittest.TestCase):
+             self.assertEqual(json.loads(out_sym.getvalue())["code"], "SYMLINK_REFUSED")
+ 
+ 
++class ResearchDagMalformedEnumTests(unittest.TestCase):
++    """Issue #137 F3: wrong-typed enum values fail closed with the unknown-string code, never TypeError."""
++
++    _WRONG_TYPES: tuple[object, ...] = (["primary_code_or_paper"], {}, {"k": "v"}, 7, True, None)
++
++    def _assert_same_code(self, build: object, field: str, expected: str) -> None:
++        with self.assertRaises(rd.ResearchDagError) as unknown_ctx:
++            build(field, "NOT_A_MEMBER")  # type: ignore[operator]
++        self.assertEqual(unknown_ctx.exception.code, expected)
++        for bad in self._WRONG_TYPES:
++            with self.subTest(field=field, bad=bad):
++                with self.assertRaises(rd.ResearchDagError) as ctx:
++                    build(field, bad)  # type: ignore[operator]
++                self.assertEqual(ctx.exception.code, expected)
++
++    def test_citation_enum_fields_reject_wrong_types(self) -> None:
++        manifest, _ = _build_valid_bundle()
++        base = dict(manifest["citations"][0])  # type: ignore[index]
++
++        def build(field: str, val: object) -> object:
++            item = dict(base)
++            item[field] = val
++            return rd.CitationSpan.from_dict(item)
++
++        for field, code in (
++            ("source_tier", "INVALID_SOURCE_TIER"),
++            ("oracle_class", "INVALID_ORACLE_CLASS"),
++            ("novelty_tag", "INVALID_NOVELTY_TAG"),
++            ("claim_kind", "INVALID_CLAIM_KIND"),
++        ):
++            self._assert_same_code(build, field, code)
++
++    def test_conflict_enum_fields_reject_wrong_types(self) -> None:
++        manifest, _ = _build_valid_bundle()
++        base = dict(manifest["conflicts"][0])  # type: ignore[index]
++
++        def build(field: str, val: object) -> object:
++            item = dict(base)
++            item[field] = val
++            return rd.ConflictNode.from_dict(item)
++
++        self._assert_same_code(build, "status", "INVALID_CONFLICT_STATUS")
++        self._assert_same_code(build, "resolution_method", "INVALID_RESOLUTION_METHOD")
++        unresolved = dict(base)
++        unresolved.update({"status": "UNRESOLVED", "resolution_method": "UNRESOLVED_EXPLICIT", "reported_in_unresolved_section": True})
++        unresolved.pop("proof_citation_id")
++        for bad in ("NOT_A_MEMBER",) + self._WRONG_TYPES:
++            with self.subTest(bad=bad):
++                item = dict(unresolved)
++                item["resolution_method"] = bad
++                with self.assertRaises(rd.ResearchDagError) as ctx:
++                    rd.ConflictNode.from_dict(item)
++                self.assertEqual(ctx.exception.code, "INVALID_RESOLUTION_METHOD")
++
++    def test_gap_handoff_status_rejects_wrong_types(self) -> None:
++        base = {"track_id": "t1", "status": "FAILED", "remaining_gaps": ["gap"], "handoff_reason": "budget"}
++
++        def build(field: str, val: object) -> object:
++            item = dict(base)
++            item[field] = val
++            return rd.GapHandoff.from_dict(item)
++
++        self._assert_same_code(build, "status", "INVALID_TRACK_STATUS")
++
++    def test_verify_records_wrong_typed_enum_codes(self) -> None:
++        cases: tuple[tuple[str, str, object, str], ...] = (
++            ("citations", "source_tier", ["primary_code_or_paper"], "INVALID_SOURCE_TIER"),
++            ("citations", "oracle_class", {}, "INVALID_ORACLE_CLASS"),
++            ("citations", "novelty_tag", ["N1"], "INVALID_NOVELTY_TAG"),
++            ("citations", "claim_kind", {"numeric": 1}, "INVALID_CLAIM_KIND"),
++            ("tracks", "status", ["COMPLETED"], "INVALID_TRACK_STATUS"),
++            ("tracks", "status", 3, "INVALID_TRACK_STATUS"),
++            ("conflicts", "status", {}, "INVALID_CONFLICT_STATUS"),
++            ("conflicts", "resolution_method", ["PRIMARY_PROOF_SUPERSEDES"], "INVALID_RESOLUTION_METHOD"),
++        )
++        for section, field, bad, code in cases:
++            with self.subTest(section=section, field=field, bad=bad):
++                manifest, docs = _build_valid_bundle()
++                items = [dict(x) for x in manifest[section]]  # type: ignore[union-attr]
++                items[0][field] = bad
++                manifest[section] = items
++                res = rd.verify_research_dag(manifest, docs)
++                self.assertFalse(res["passed"])
++                self.assertIn(code, res["gate_reasons"])
++
++    def test_cli_wrong_typed_enum_never_tracebacks(self) -> None:
++        with tempfile.TemporaryDirectory() as td:
++            root = Path(td)
++            manifest, docs = _build_valid_bundle()
++            citations = [dict(x) for x in manifest["citations"]]  # type: ignore[union-attr]
++            citations[0]["source_tier"] = ["primary_code_or_paper"]
++            citations[1]["oracle_class"] = {}
++            manifest["citations"] = citations
++            m_path = root / "manifest.json"
++            d_path = root / "docs.json"
++            m_path.write_bytes(rd.canonical_json_bytes(manifest))
++            d_path.write_bytes(rd.canonical_json_bytes({k: v.decode("utf-8") for k, v in docs.items()}))
++            out = io.StringIO()
++            with contextlib.redirect_stdout(out):
++                rc = aletheia_cli_main(["research-verify", "--check", str(m_path), "--primary-docs", str(d_path), "--json"])
++            self.assertEqual(rc, 1)
++            payload = json.loads(out.getvalue())
++            self.assertFalse(payload["passed"])
++            self.assertIn("INVALID_SOURCE_TIER", payload["gate_reasons"])
++            self.assertIn("INVALID_ORACLE_CLASS", payload["gate_reasons"])
++
++    def test_cli_unexpected_exception_maps_to_error_payload_exit_2(self) -> None:
++        with tempfile.TemporaryDirectory() as td:
++            root = Path(td)
++            manifest, docs = _build_valid_bundle()
++            m_path = root / "manifest.json"
++            m_path.write_bytes(rd.canonical_json_bytes(manifest))
++
++            list_docs = root / "list_docs.json"
++            list_docs.write_bytes(rd.canonical_json_bytes([v.decode("utf-8") for v in docs.values()]))
++            out = io.StringIO()
++            with contextlib.redirect_stdout(out):
++                rc = aletheia_cli_main(["research-verify", "--check", str(m_path), "--primary-docs", str(list_docs), "--json"])
++            self.assertEqual(rc, 2)
++            payload = json.loads(out.getvalue())
++            self.assertEqual(payload["status"], "ERROR")
++            self.assertEqual(payload["code"], "JSON_ROOT_NOT_OBJECT")
++
++            original = rd.verify_research_dag
++            import aletheia.cli as cli_mod
++
++            def _boom(*_args: object, **_kwargs: object) -> object:
++                raise TypeError("unhashable type: 'list'")
++
++            for as_json in (True, False):
++                with self.subTest(as_json=as_json):
++                    cli_mod.verify_research_dag = _boom  # type: ignore[assignment]
++                    out2, err2 = io.StringIO(), io.StringIO()
++                    argv = ["research-verify", "--check", str(m_path)] + (["--json"] if as_json else [])
++                    try:
++                        with contextlib.redirect_stdout(out2), contextlib.redirect_stderr(err2):
++                            rc2 = aletheia_cli_main(argv)
++                    finally:
++                        cli_mod.verify_research_dag = original  # type: ignore[assignment]
++                    self.assertEqual(rc2, 2)
++                    if as_json:
++                        payload2 = json.loads(out2.getvalue())
++                        self.assertEqual(payload2["status"], "ERROR")
++                        self.assertEqual(payload2["code"], "RESEARCH_DAG_MALFORMED_INPUT")
++                        self.assertIn("TypeError", payload2["message"])
++                    else:
++                        self.assertIn("ERROR RESEARCH_DAG_MALFORMED_INPUT", err2.getvalue())
++                    self.assertNotIn("Traceback", out2.getvalue() + err2.getvalue())
++
++    def test_research_verify_help_documents_exit_codes(self) -> None:
++        out = io.StringIO()
++        with contextlib.redirect_stdout(out):
++            with self.assertRaises(SystemExit) as ctx:
++                aletheia_cli_main(["research-verify", "--help"])
++        self.assertEqual(ctx.exception.code, 0)
++        text = " ".join(out.getvalue().split())
++        self.assertIn("0 = verified", text)
++        self.assertIn("1 = verification failed", text)
++        self.assertIn("2 = malformed input, usage or IO error", text)
++
++
+ if __name__ == "__main__":
+     unittest.main()

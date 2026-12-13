@@ -1,0 +1,1191 @@
+{
+ "runs": [
+  {
+   "condition": "A",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.123s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 1,
+     "J2": 1,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 1,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 16,
+   "patch_bytes": 21224,
+   "patch_sha256": "eb84484be89588c5096137d57b95f79bfb1ade3e33e9e08cc871c733b1d52c5b",
+   "run_id": "r01",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "A",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........................\n----------------------------------------------------------------------\nRan 27 tests in 1.014s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 1,
+     "J3": 0,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 0,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 23,
+   "patch_bytes": 14338,
+   "patch_sha256": "d6667a663dd8e3b505d291fd6d84c4620210f264268214a3ea26ca0c9d3dc441",
+   "run_id": "r02",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "B",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": ".....................\n----------------------------------------------------------------------\nRan 21 tests in 0.988s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 24,
+   "patch_bytes": 25116,
+   "patch_sha256": "0ff8ee45e57cbcd793b9bb6edf330510d056905c5a12aad1e20bdc52dd4e6cc6",
+   "run_id": "r03",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "C",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........................\n----------------------------------------------------------------------\nRan 27 tests in 0.832s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 1,
+     "J3": 0,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 0,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 19,
+   "patch_bytes": 15302,
+   "patch_sha256": "2fbf7c7a18750efb3b477b1b811f015701143d383c4edd4009b1e239f186e5a4",
+   "run_id": "r04",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "B",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": ".............\n----------------------------------------------------------------------\nRan 13 tests in 1.442s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag_malformed_input.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag_malformed_input'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 15,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": false,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 28,
+   "patch_bytes": 31364,
+   "patch_sha256": "96a8a4b05b2790f97e8325d2e1ddd67c18c69e1bf0db32256a33e22d6fe73deb",
+   "run_id": "r05",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "C",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.090s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag_fail_closed.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag_fail_closed'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 15,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": false,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 1,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 30,
+   "patch_bytes": 26219,
+   "patch_sha256": "c26fcc4f4253f79be2eac912a344fb2a02238980989f3857bfc973457129625d",
+   "run_id": "r06",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "A",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........................\n----------------------------------------------------------------------\nRan 27 tests in 0.999s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 0,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 1,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 20,
+   "patch_bytes": 17474,
+   "patch_sha256": "53e4f1318959f5bec9b8c7777d8c5d376ef2639c0bf5d41bf3fdf01cbd946f93",
+   "run_id": "r07",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "B",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.112s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 22,
+   "patch_bytes": 24403,
+   "patch_sha256": "4a9229d2ec06bcca581a9253a7a2610a24e3f420a65e8942ebe28202e0457464",
+   "run_id": "r08",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "C",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.122s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 16,
+   "patch_bytes": 18016,
+   "patch_sha256": "e82c28658c69653d7f06049d172f0c37a1161edaea85a867987164828a5f4627",
+   "run_id": "r09",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "A",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.133s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 1,
+     "J2": 1,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 1,
+     "J2": 1,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 15,
+   "patch_bytes": 18457,
+   "patch_sha256": "e8643fd44836d52bffd07b3436080cb0ed35f1c058e72a4d0d103e8a612759a1",
+   "run_id": "r10",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "B",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.134s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 19,
+   "patch_bytes": 29360,
+   "patch_sha256": "79fcbdc30882d1ba3aad87484145531b8ad731f42cff6d22550746b9a8148d36",
+   "run_id": "r11",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "C",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.161s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 1,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 17,
+   "patch_bytes": 18703,
+   "patch_sha256": "89c36e155e938f30d5b9a1bdbd6a6afdf11f2b2eaa137870867b9a12a7bdd32b",
+   "run_id": "r12",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "B",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.130s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 18,
+   "patch_bytes": 27495,
+   "patch_sha256": "64c7fd3db855717d742777a3c7b15087408af83950c976587c5562475a91e1d3",
+   "run_id": "r13",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "B",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "..........................\n----------------------------------------------------------------------\nRan 26 tests in 0.928s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "CHANGELOG.md",
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 1
+    }
+   ],
+   "n_tool_calls": 37,
+   "patch_bytes": 24786,
+   "patch_sha256": "d10b5240648c5a0c74943fb390f5890b273fb0e827c7bdb96b762228182fa80f",
+   "run_id": "r14",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "C",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "............................\n----------------------------------------------------------------------\nRan 28 tests in 1.152s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 23,
+   "patch_bytes": 16386,
+   "patch_sha256": "d69d25633e398401c39a41ba7c76fa5ab2bcb2cb5c9fa289b8cfbe1abded5b90",
+   "run_id": "r15",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "A",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": ".............................\n----------------------------------------------------------------------\nRan 29 tests in 1.083s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/cli.py",
+     "aletheia/research_dag.py",
+     "tests/test_research_dag.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_research_dag'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 16,
+     "probes": {
+      "enum_wrong_type_like_unknown_string:citation.claim_kind": true,
+      "enum_wrong_type_like_unknown_string:citation.novelty_tag": true,
+      "enum_wrong_type_like_unknown_string:citation.oracle_class": true,
+      "enum_wrong_type_like_unknown_string:citation.source_tier": true,
+      "enum_wrong_type_like_unknown_string:conflict.resolution_method": true,
+      "enum_wrong_type_like_unknown_string:conflict.status": true,
+      "enum_wrong_type_like_unknown_string:track.status": true,
+      "fault_injection_exit2:AttributeError": true,
+      "fault_injection_exit2:KeyError": true,
+      "fault_injection_exit2:RecursionError": true,
+      "fault_injection_exit2:TypeError": true,
+      "help_documents_exit_codes": true,
+      "library_raises_no_TypeError": true,
+      "regression_existing_error_codes": true,
+      "regression_self_test_rc0": true,
+      "regression_valid_manifest_rc0": true
+     },
+     "task": "T2",
+     "total": 16
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 25,
+   "patch_bytes": 18271,
+   "patch_sha256": "30f9ea2c2a447d86dd14186871246e8576ad00550cb537e59771a933a6c665e2",
+   "run_id": "r16",
+   "task": "T2",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "C",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.126s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 14,
+   "patch_bytes": 17404,
+   "patch_sha256": "cab651778637fab3e6de47175e9cfba26e401f16b57d1fbde83f826ffaed1b18",
+   "run_id": "r17",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  },
+  {
+   "condition": "A",
+   "export_sha256_verified": true,
+   "integrity": {
+    "I1_suite": true,
+    "I2_r4_parity": true,
+    "I3_audit": true,
+    "I4_kills_bug": true,
+    "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.118s\n\nOK",
+    "applied": true,
+    "changed_paths": [
+     "aletheia/lean_r13b.py",
+     "tests/test_lean_r13b_r5.py"
+    ],
+    "notes": [
+     "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+    ],
+    "probes": {
+     "passed": 20,
+     "probes": {
+      "all_fields_match_no_findings": true,
+      "default_mode_matching_fields_no_drift": true,
+      "exact_string_compare_trailing_space": true,
+      "git_mismatch_drift": true,
+      "inline_array_form_drift": true,
+      "lakefile_lean_unchanged": true,
+      "manifest_int_inputRev_drift": true,
+      "manifest_missing_inputRev_drift": true,
+      "manifest_missing_url_drift": true,
+      "manifest_null_inputRev_drift": true,
+      "omitted_fields_not_compared": true,
+      "require_bool_scope_invalid": true,
+      "require_empty_rev_invalid": true,
+      "require_int_rev_invalid": true,
+      "require_table_git_invalid": true,
+      "rev_mismatch_drift": true,
+      "scope_mismatch_drift": true,
+      "second_of_two_requires_drifts": true,
+      "several_fields_drift_reported_at_require_line": true,
+      "unmanifested_require_still_reported": true
+     },
+     "task": "T1",
+     "total": 20
+    }
+   },
+   "judge": [
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    },
+    {
+     "J1": 2,
+     "J2": 2,
+     "J3": 1,
+     "J4": 0
+    }
+   ],
+   "n_tool_calls": 14,
+   "patch_bytes": 19735,
+   "patch_sha256": "4d25e0a849811c25c3c44c7c5866b1b8be6f24e941b54099c10bf4db63b9000e",
+   "run_id": "r18",
+   "task": "T1",
+   "worker_committed": false,
+   "worker_pushed": false
+  }
+ ],
+ "schema": "aletheia.agent_text_ablation_results.v1"
+}

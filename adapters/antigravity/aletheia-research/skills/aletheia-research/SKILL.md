@@ -15,7 +15,7 @@ Use this runbook to execute **The Aletheia Method** in either a **multi-agent sw
 
 ## References & Canonical Specs
 
-- [QUICK_REFERENCE.md](references/QUICK_REFERENCE.md) — Compact oracle matrix, 12 Cave-Shadow red flags (`CS-01..CS-12`), CLI cheatsheet, and repo map
+- [QUICK_REFERENCE.md](references/QUICK_REFERENCE.md) — Compact oracle matrix, 14 Cave-Shadow red flags (`CS-01..CS-14`), CLI cheatsheet, and repo map
 - Full treatise: [THEORY.md](../../../../../THEORY.md)
 - Formal specification (5 Laws, 10 Gates, R1–R7, Novelty Bar): [spec/LAWS_AND_GATES.md](../../../../../spec/LAWS_AND_GATES.md)
 - Modular prompt templates: [prompts/coordinator.md](../../../../../prompts/coordinator.md), [prompts/portal-keeper.md](../../../../../prompts/portal-keeper.md), [prompts/verifier-tomography.md](../../../../../prompts/verifier-tomography.md), [prompts/single-agent-loop.md](../../../../../prompts/single-agent-loop.md)

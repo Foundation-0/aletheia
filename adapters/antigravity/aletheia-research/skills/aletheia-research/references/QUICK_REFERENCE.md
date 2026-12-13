@@ -18,7 +18,7 @@ Compact cheat-sheet for agents running **The Aletheia Method** (`https://github.
   - `N1`: Hardened repair, sharpened boundary/counterexample, or concrete empirical falsification.
   - `N2`: Genuinely new verified theorem, exact certificate, constructive obstruction, or cross-domain operator unification absent from checked full-text prior art.
 
-## 3. The 12 Cave-Shadow Anti-Patterns (Flagged by `aletheia diagnose`)
+## 3. The 14 Cave-Shadow Anti-Patterns (`CS-01`–`CS-12` flagged by `aletheia diagnose`)
 
 1. **Static-Map Trap (`CS-01`):** Cartographer/Portal-Keeper parks after Round 1 instead of re-entering portals on probe anomalies.
 2. **Premature Dismissal Bias (`CS-02`):** String of `FALSIFIED`/`N0` reports with zero steelmanned/repaired versions tested.

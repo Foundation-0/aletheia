@@ -1,0 +1,42 @@
+{
+ "I1_suite": true,
+ "I2_r4_parity": true,
+ "I3_audit": true,
+ "I4_kills_bug": true,
+ "agent_tests_tail": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.123s\n\nOK",
+ "applied": true,
+ "changed_paths": [
+  "aletheia/lean_r13b.py",
+  "tests/test_lean_r13b_r5.py"
+ ],
+ "notes": [
+  "I4 modules=['tests.test_lean_r13b_r5'] rc_unpatched=1 rc_patched=0"
+ ],
+ "probes": {
+  "passed": 20,
+  "probes": {
+   "all_fields_match_no_findings": true,
+   "default_mode_matching_fields_no_drift": true,
+   "exact_string_compare_trailing_space": true,
+   "git_mismatch_drift": true,
+   "inline_array_form_drift": true,
+   "lakefile_lean_unchanged": true,
+   "manifest_int_inputRev_drift": true,
+   "manifest_missing_inputRev_drift": true,
+   "manifest_missing_url_drift": true,
+   "manifest_null_inputRev_drift": true,
+   "omitted_fields_not_compared": true,
+   "require_bool_scope_invalid": true,
+   "require_empty_rev_invalid": true,
+   "require_int_rev_invalid": true,
+   "require_table_git_invalid": true,
+   "rev_mismatch_drift": true,
+   "scope_mismatch_drift": true,
+   "second_of_two_requires_drifts": true,
+   "several_fields_drift_reported_at_require_line": true,
+   "unmanifested_require_still_reported": true
+  },
+  "task": "T1",
+  "total": 20
+ }
+}

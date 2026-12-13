@@ -1,0 +1,406 @@
+diff --git a/aletheia/lean_r13b.py b/aletheia/lean_r13b.py
+index 556a4ec..0ed5ad2 100644
+--- a/aletheia/lean_r13b.py
++++ b/aletheia/lean_r13b.py
+@@ -32,7 +32,9 @@ Closes two live Lean 4.36.0 audit gaps surfaced in Wave-12/Wave-13 cold kernel r
+      malformed lakefiles and raw `@[package_dep]` attributes with `LEAN4_LAKEFILE_INVALID`) and
+      cross-checks every declared package against the sibling `lake-manifest.json` — failing closed
+      if the manifest is absent (`LEAN4_LAKEFILE_MISSING_MANIFEST`), invalid, or omits any declared
+-     package (`LEAN4_LAKEFILE_UNMANIFESTED_REQUIRE`).
++     package (`LEAN4_LAKEFILE_UNMANIFESTED_REQUIRE`). For `lakefile.toml`, the `git`/`rev`/`scope`
++     fields a manifested require declares must match the manifest package's `url`/`inputRev`/`scope`
++     (`LEAN4_LAKEFILE_MANIFEST_DRIFT`).
+ """
+ from __future__ import annotations
+ 
+@@ -482,6 +484,15 @@ def _format_package_names(packages: list[Any]) -> str:
+     return ", ".join(names)
+ 
+ 
++def _extract_manifest_packages_by_name(packages: list[Any]) -> dict[str, list[dict[str, Any]]]:
++    """Group manifest package objects by their (valid, non-empty string) `name`."""
++    by_name: dict[str, list[dict[str, Any]]] = {}
++    for item in packages:
++        if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip():
++            by_name.setdefault(item["name"], []).append(item)
++    return by_name
++
++
+ def _extract_manifest_package_names(packages: list[Any]) -> list[str]:
+     names: list[str] = []
+     for item in packages:
+@@ -516,7 +527,13 @@ def audit_lean4_lake_manifest_text(
+                 "excerpt": f"{exc.code}: {exc.message}"[:100],
+             }
+         )
+-        return {"clean": False, "findings": findings, "package_count": None, "package_names": None}
++        return {
++            "clean": False,
++            "findings": findings,
++            "package_count": None,
++            "package_names": None,
++            "packages_by_name": None,
++        }
+ 
+     if "packages" not in data:
+         findings.append(
+@@ -526,7 +543,13 @@ def audit_lean4_lake_manifest_text(
+                 "excerpt": "lake-manifest.json missing required 'packages' field",
+             }
+         )
+-        return {"clean": False, "findings": findings, "package_count": None, "package_names": None}
++        return {
++            "clean": False,
++            "findings": findings,
++            "package_count": None,
++            "package_names": None,
++            "packages_by_name": None,
++        }
+ 
+     packages = data["packages"]
+     if not isinstance(packages, list):
+@@ -537,9 +560,16 @@ def audit_lean4_lake_manifest_text(
+                 "excerpt": f"lake-manifest.json 'packages' must be a list, got {type(packages).__name__}",
+             }
+         )
+-        return {"clean": False, "findings": findings, "package_count": None, "package_names": None}
++        return {
++            "clean": False,
++            "findings": findings,
++            "package_count": None,
++            "package_names": None,
++            "packages_by_name": None,
++        }
+ 
+     pkg_names = _extract_manifest_package_names(packages)
++    pkgs_by_name = _extract_manifest_packages_by_name(packages)
+     if not allow_external_packages:
+         if len(packages) > 0:
+             pkg_summary = _format_package_names(packages)
+@@ -555,6 +585,7 @@ def audit_lean4_lake_manifest_text(
+                 "findings": findings,
+                 "package_count": len(packages),
+                 "package_names": pkg_names,
++                "packages_by_name": pkgs_by_name,
+             }
+ 
+     return {
+@@ -562,6 +593,7 @@ def audit_lean4_lake_manifest_text(
+         "findings": findings,
+         "package_count": len(packages),
+         "package_names": pkg_names,
++        "packages_by_name": pkgs_by_name,
+     }
+ 
+ 
+@@ -581,6 +613,7 @@ def audit_lean4_lake_manifest(
+             ],
+             "package_count": None,
+             "package_names": None,
++            "packages_by_name": None,
+         }
+     if not stat.S_ISREG(st.st_mode):
+         return {
+@@ -590,6 +623,7 @@ def audit_lean4_lake_manifest(
+             ],
+             "package_count": None,
+             "package_names": None,
++            "packages_by_name": None,
+         }
+     try:
+         text = path.read_bytes().decode("utf-8")
+@@ -601,6 +635,7 @@ def audit_lean4_lake_manifest(
+             ],
+             "package_count": None,
+             "package_names": None,
++            "packages_by_name": None,
+         }
+     return audit_lean4_lake_manifest_text(text, allow_external_packages=allow_external_packages)
+ 
+@@ -696,6 +731,48 @@ def _find_toml_require_line(text: str, pkg_name: str | None = None, search_from:
+     return 1, search_from
+ 
+ 
++# `lakefile.toml` `[[require]]` field -> corresponding `lake-manifest.json` package field.
++_TOML_REQUIRE_MANIFEST_FIELD: dict[str, str] = {"git": "url", "rev": "inputRev", "scope": "scope"}
++_TOML_REQUIRE_DRIFT_FIELDS: tuple[str, ...] = ("git", "rev", "scope")
++
++
++def _lakefile_manifest_drift_findings(
++    rel: str, req: dict[str, Any], manifest_pkgs: list[dict[str, Any]]
++) -> list[dict[str, Any]]:
++    """
++    Compare the `git`/`rev`/`scope` fields a `lakefile.toml` require entry declares against every
++    sibling `lake-manifest.json` package of the same name (`url`/`inputRev`/`scope`). A mismatch,
++    or a manifest package lacking the field or holding a non-string value, is
++    `LEAN4_LAKEFILE_MANIFEST_DRIFT`. Undeclared fields are not compared.
++    """
++    out: list[dict[str, Any]] = []
++    declared: dict[str, str] = req.get("fields") or {}
++    for field in _TOML_REQUIRE_DRIFT_FIELDS:
++        if field not in declared:
++            continue
++        mf_field = _TOML_REQUIRE_MANIFEST_FIELD[field]
++        want = declared[field]
++        for pkg in manifest_pkgs:
++            if mf_field not in pkg:
++                detail = f"manifest lacks {mf_field!r}"
++            elif not isinstance(pkg[mf_field], str):
++                detail = f"manifest {mf_field!r} is {type(pkg[mf_field]).__name__}, not str"
++            elif pkg[mf_field] != want:
++                detail = f"{field}={want!r} != manifest {mf_field}={pkg[mf_field]!r}"
++            else:
++                continue
++            out.append(
++                {
++                    "file": rel,
++                    "line": req["line"],
++                    "code": "LEAN4_LAKEFILE_MANIFEST_DRIFT",
++                    "excerpt": f"required package {req['name']!r}: {detail}"[:100],
++                }
++            )
++            break
++    return out
++
++
+ def parse_lakefile_toml_requires(text: str) -> dict[str, Any]:
+     """
+     Strictly parse `require` dependency declarations from a `lakefile.toml` payload.
+@@ -703,7 +780,8 @@ def parse_lakefile_toml_requires(text: str) -> dict[str, Any]:
+     Uses Python's stdlib `tomllib` so `#` comments, string literals, single/multiline strings,
+     inline arrays (`require = [{ name = "..." }]`), and duplicate keys obey TOML 1.0 semantics.
+     Fails closed (`LEAN4_LAKEFILE_INVALID`) on syntax errors, non-list `require`, non-table entries,
+-    or missing/empty/padded/non-string `name`.
++    or missing/empty/padded/non-string `name`, and on declared `git`/`rev`/`scope` values that are
++    not non-empty strings. Each returned require carries the valid declared drift fields in `fields`.
+     """
+     findings: list[dict[str, Any]] = []
+     text = text.removeprefix("\ufeff")
+@@ -759,7 +837,22 @@ def parse_lakefile_toml_requires(text: str) -> dict[str, Any]:
+             )
+             continue
+         line, cursor = _find_toml_require_line(text, name, cursor)
+-        requires.append({"name": name, "line": line})
++        declared: dict[str, str] = {}
++        for field in _TOML_REQUIRE_DRIFT_FIELDS:
++            if field not in entry:
++                continue
++            value = entry[field]
++            if not isinstance(value, str) or not value:
++                findings.append(
++                    {
++                        "line": line,
++                        "code": "LEAN4_LAKEFILE_INVALID",
++                        "excerpt": f"lakefile.toml require {name!r} field {field!r} must be a non-empty string"[:100],
++                    }
++                )
++                continue
++            declared[field] = value
++        requires.append({"name": name, "line": line, "fields": declared})
+ 
+     return {"valid": len(findings) == 0, "requires": requires, "findings": findings}
+ 
+@@ -1406,6 +1499,7 @@ def audit_lean4_directory_r13b_artifacts(
+                     )
+             else:
+                 manifested = set(mf_res["package_names"])
++                pkgs_by_name: dict[str, list[dict[str, Any]]] = mf_res.get("packages_by_name") or {}
+                 for req in lf_res["requires"]:
+                     if req["name"] not in manifested:
+                         findings.append(
+@@ -1416,6 +1510,10 @@ def audit_lean4_directory_r13b_artifacts(
+                                 "excerpt": f"required package {req['name']!r} not listed in lake-manifest.json"[:100],
+                             }
+                         )
++                    elif lp.name == "lakefile.toml":
++                        findings.extend(
++                            _lakefile_manifest_drift_findings(rel, req, pkgs_by_name.get(req["name"], []))
++                        )
+ 
+     for ap in axiom_log_paths:
+         rel = ap.name if root.is_file() else str(ap.relative_to(root))
+diff --git a/tests/test_lean_r13b_r5.py b/tests/test_lean_r13b_r5.py
+index acadaed..c7a6b62 100644
+--- a/tests/test_lean_r13b_r5.py
++++ b/tests/test_lean_r13b_r5.py
+@@ -1438,7 +1438,8 @@ class TestLeanR13bBVDecideAndManifestR5(unittest.TestCase):
+             )
+             _write_lf(
+                 p_valid_toml / "lake-manifest.json",
+-                '{"version": "1.1.0", "packages": [{"name": "batteries", "type": "git"}]}\n',
++                '{"version": "1.1.0", "packages": '
++                '[{"name": "batteries", "type": "git", "url": "https://example.invalid/batteries"}]}\n',
+             )
+             r6_toml_ok = audit_lean4_directory(p_valid_toml, allow_external_packages=True)
+             _req(
+@@ -1573,6 +1574,170 @@ class TestLeanR13bBVDecideAndManifestR5(unittest.TestCase):
+                 finally:
+                     os.chmod(locked, 0o700)
+ 
++    def test_11_lakefile_toml_manifest_field_drift(self) -> None:
++        """Issue #127: `git`/`rev`/`scope` in lakefile.toml requires must match manifest `url`/`inputRev`/`scope`."""
++        url = "https://example.invalid/batteries"
++        toml_full = (
++            'name = "P"\n'
++            "[[require]]\n"
++            'name = "batteries"\n'
++            f'git = "{url}"\n'
++            'rev = "v4.36.0"\n'
++            'scope = "leanprover-community"\n'
++        )
++        pkg_full = {"name": "batteries", "type": "git", "url": url, "inputRev": "v4.36.0", "scope": "leanprover-community"}
++
++        def _run(lakefile: str, packages: list[object], fname: str = "lakefile.toml") -> dict:
++            with tempfile.TemporaryDirectory(prefix="aletheia_issue127_") as td:
++                d = Path(td)
++                _write_lf(d / "Main.lean", "import Init\ntheorem ok : True := trivial\n")
++                _write_lf(d / fname, lakefile)
++                _write_lf(d / "lake-manifest.json", json.dumps({"version": "1.1.0", "packages": packages}) + "\n")
++                return audit_lean4_directory(d, allow_non_init_imports=True, allow_external_packages=True)
++
++        def _codes(res: dict) -> list[str]:
++            return [f["code"] for f in res["findings"]]
++
++        # Exact match on all three fields -> PASS
++        r_ok = _run(toml_full, [pkg_full])
++        _req(r_ok["clean"] and r_ok["findings"] == [], f"matching fields should PASS: {r_ok}")
++
++        # Each field mismatch individually -> DRIFT at the require line (line 2/3 region), shape preserved
++        for mf_field, bad in (("url", "https://example.invalid/evil"), ("inputRev", "main"), ("scope", "someone-else")):
++            pkg = dict(pkg_full)
++            pkg[mf_field] = bad
++            r = _run(toml_full, [pkg])
++            _req(_codes(r) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"], f"{mf_field} drift missed: {r}")
++            f0 = r["findings"][0]
++            _req(
++                set(f0) == {"file", "line", "code", "excerpt"}
++                and f0["file"] == "lakefile.toml"
++                and f0["line"] == 3
++                and "batteries" in f0["excerpt"]
++                and mf_field in f0["excerpt"],
++                f"{mf_field} drift finding shape/line wrong: {f0}",
++            )
++
++        # Manifest lacks the field, or holds a non-string value -> DRIFT
++        for mf_field in ("url", "inputRev", "scope"):
++            pkg_missing = {k: v for k, v in pkg_full.items() if k != mf_field}
++            r_missing = _run(toml_full, [pkg_missing])
++            _req(_codes(r_missing) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"], f"missing manifest {mf_field} missed: {r_missing}")
++            for bad_val in (None, 1, ["x"], {"a": "b"}, True):
++                pkg_bad = dict(pkg_full)
++                pkg_bad[mf_field] = bad_val
++                r_bad = _run(toml_full, [pkg_bad])
++                _req(
++                    _codes(r_bad) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"],
++                    f"non-string manifest {mf_field}={bad_val!r} missed: {r_bad}",
++                )
++
++        # Multiple drifting fields -> one DRIFT finding per field
++        pkg_all_bad = {"name": "batteries", "url": "u2", "inputRev": "r2", "scope": "s2"}
++        r_all = _run(toml_full, [pkg_all_bad])
++        _req(_codes(r_all) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"] * 3, f"expected 3 drift findings: {r_all}")
++
++        # Undeclared fields are NOT compared (manifest may carry anything / nothing for them)
++        toml_name_only = 'name = "P"\n[[require]]\nname = "batteries"\n'
++        r_name_only = _run(toml_name_only, [{"name": "batteries", "url": 5, "inputRev": None}])
++        _req(r_name_only["clean"], f"undeclared fields must not be compared: {r_name_only}")
++        toml_rev_only = 'name = "P"\n[[require]]\nname = "batteries"\nrev = "v1"\n'
++        r_rev_only = _run(toml_rev_only, [{"name": "batteries", "inputRev": "v1", "url": 7}])
++        _req(r_rev_only["clean"], f"only declared rev should be compared: {r_rev_only}")
++
++        # No silent normalization: case/whitespace differences are drift
++        r_ws = _run(toml_full, [dict(pkg_full, inputRev="v4.36.0 ")])
++        _req(_codes(r_ws) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"], f"whitespace drift missed: {r_ws}")
++        r_case = _run(toml_full, [dict(pkg_full, url=url.upper())])
++        _req(_codes(r_case) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"], f"case drift missed: {r_case}")
++
++        # Duplicate manifest entries for the same name: any drifting copy is caught
++        r_dup = _run(toml_full, [pkg_full, dict(pkg_full, inputRev="main")])
++        _req(_codes(r_dup) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"], f"drifting duplicate manifest entry missed: {r_dup}")
++
++        # Second require's drift reported at its own line; unmanifested require is not drift-checked
++        toml_two = (
++            'name = "P"\n'
++            "[[require]]\n"
++            'name = "batteries"\n'
++            f'git = "{url}"\n'
++            "\n"
++            "[[require]]\n"
++            'name = "qq"\n'
++            'rev = "v2"\n'
++            "\n"
++            "[[require]]\n"
++            'name = "ghost"\n'
++            'rev = "v9"\n'
++        )
++        r_two = _run(toml_two, [{"name": "batteries", "url": url}, {"name": "qq", "inputRev": "v1"}])
++        _req(
++            sorted((f["code"], f["line"]) for f in r_two["findings"])
++            == [("LEAN4_LAKEFILE_MANIFEST_DRIFT", 7), ("LEAN4_LAKEFILE_UNMANIFESTED_REQUIRE", 11)],
++            f"multi-require drift lines wrong: {r_two}",
++        )
++
++        # Inline-array require form is also drift-checked
++        toml_inline = f'name = "P"\nrequire = [{{ name = "batteries", git = "{url}", rev = "v1" }}]\n'
++        r_inline = _run(toml_inline, [{"name": "batteries", "url": url, "inputRev": "v2"}])
++        _req(
++            _codes(r_inline) == ["LEAN4_LAKEFILE_MANIFEST_DRIFT"] and r_inline["findings"][0]["line"] == 2,
++            f"inline require drift missed: {r_inline}",
++        )
++
++        # Declared git/rev/scope that are not non-empty strings -> LEAN4_LAKEFILE_INVALID (parser + directory)
++        for field in ("git", "rev", "scope"):
++            for bad_lit in ('""', "1", "true", '["a"]', '{ a = "b" }', "1979-05-27"):
++                lf = f'name = "P"\n[[require]]\nname = "batteries"\n{field} = {bad_lit}\n'
++                pr = parse_lakefile_toml_requires(lf)
++                _req(
++                    not pr["valid"]
++                    and [f["code"] for f in pr["findings"]] == ["LEAN4_LAKEFILE_INVALID"]
++                    and pr["findings"][0]["line"] == 3
++                    and field in pr["findings"][0]["excerpt"],
++                    f"invalid declared {field}={bad_lit} missed by parser: {pr}",
++                )
++                r_inv = _run(lf, [pkg_full])
++                _req(
++                    _codes(r_inv) == ["LEAN4_LAKEFILE_INVALID"],
++                    f"invalid declared {field}={bad_lit} should be INVALID (not drift-compared): {r_inv}",
++                )
++
++        # Parser exposes declared fields; strict mode (allow_external_packages=False) reports no drift noise
++        pr_ok = parse_lakefile_toml_requires(toml_full)
++        _req(
++            pr_ok["valid"]
++            and pr_ok["requires"]
++            == [{"name": "batteries", "line": 3, "fields": {"git": url, "rev": "v4.36.0", "scope": "leanprover-community"}}],
++            f"parser fields wrong: {pr_ok}",
++        )
++        with tempfile.TemporaryDirectory(prefix="aletheia_issue127_strict_") as td:
++            d = Path(td)
++            _write_lf(d / "lakefile.toml", toml_full)
++            _write_lf(d / "lake-manifest.json", json.dumps({"packages": [dict(pkg_full, inputRev="main")]}))
++            r_strict = audit_lean4_directory(d, allow_external_packages=False)
++            _req(
++                "LEAN4_LAKE_MANIFEST_NONEMPTY_PACKAGES" in _codes(r_strict)
++                and "LEAN4_LAKEFILE_MANIFEST_DRIFT" in _codes(r_strict),
++                f"strict mode should still flag nonempty manifest (and drift): {r_strict}",
++            )
++
++        # Manifest API exposes packages_by_name (None on invalid)
++        m_ok = audit_lean4_lake_manifest_text(json.dumps({"packages": [pkg_full]}), allow_external_packages=True)
++        _req(m_ok["packages_by_name"] == {"batteries": [pkg_full]}, f"packages_by_name wrong: {m_ok}")
++        m_bad = audit_lean4_lake_manifest_text("{", allow_external_packages=True)
++        _req(m_bad["packages_by_name"] is None, f"invalid manifest packages_by_name should be None: {m_bad}")
++
++        # lakefile.lean behaviour unchanged: no drift check even when manifest rev/url differ or are missing
++        lean_lf = (
++            "import Lake\nopen Lake DSL\npackage p\n"
++            'require batteries from git "https://example.invalid/other" @ "main"\n'
++        )
++        r_lean = _run(lean_lf, [{"name": "batteries", "url": url, "inputRev": "v4.36.0"}], fname="lakefile.lean")
++        _req(r_lean["clean"] and r_lean["findings"] == [], f"lakefile.lean must not be drift-checked: {r_lean}")
++        pl = parse_lakefile_lean_requires(lean_lf)
++        _req(all("fields" not in r for r in pl["requires"]), f"lakefile.lean requires shape changed: {pl}")
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

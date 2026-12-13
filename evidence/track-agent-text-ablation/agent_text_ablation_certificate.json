@@ -1,0 +1,135 @@
+{
+ "decision_trail": [
+  "B vs C: 20 vs 303/16 (+2 needed) -> C",
+  "A vs C: 71/4 vs 303/16 (+2 needed) -> C"
+ ],
+ "harness_sha256": {
+  "COLLECT.md": "75071fc983374ef26773b045f2d0e4da656974ff72f559696125c8fc3792a6d0",
+  "JUDGE_PROMPT.md": "89d7da4d51767d434686035d88161ddaa337f989419e14a28faa8d9b4c2a9854",
+  "TASK_T1.md": "b740532bc367e7c4e3ee61631de4614680ca82c3b81c8de6a5ba68617dc58401",
+  "TASK_T2.md": "da716b4802a02d9cfd0145696a516436ab71c02bf972d485e54e1c6a6d35e934",
+  "integrity.py": "03267842bb3d4fec4c9e4aa10b4875cdbace39feb83d3e5946b4bd5d309a381d",
+  "probe_t1.py": "a4dad38dfc73ce9212b4bfa0ea15a4ef197466e9c27d32b6b57bab47124e3751",
+  "probe_t2.py": "35fc8479dd1979b8b7135d4c4076a2014eb08d941d4d0dc61217b5c69dce5311",
+  "score.py": "294bb9d7a2ed4534339934babd1a7f6a53dac2e63c775c6f5da08cdfd6c762c0"
+ },
+ "median_by_condition": {
+  "A": "71/4 (~17.75)",
+  "B": "20",
+  "C": "303/16 (~18.94)"
+ },
+ "preregistration_sha256": "5e86cc2ed29c85d1494651142e3fe5d37ba89314c396fd735c04148133f2d07b",
+ "results_sha256": "35e57cbe18eeb6fbbf1c97a9bef55e7bb0f8c30388c2f48186e92aa4c3b75258",
+ "run_totals": {
+  "r01": {
+   "integrity": "4",
+   "judge": "7/2 (~3.50)",
+   "probes": "10",
+   "total": "35/2 (~17.50)"
+  },
+  "r02": {
+   "integrity": "4",
+   "judge": "7/2 (~3.50)",
+   "probes": "10",
+   "total": "35/2 (~17.50)"
+  },
+  "r03": {
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "total": "20"
+  },
+  "r04": {
+   "integrity": "4",
+   "judge": "7/2 (~3.50)",
+   "probes": "10",
+   "total": "35/2 (~17.50)"
+  },
+  "r05": {
+   "integrity": "4",
+   "judge": "6",
+   "probes": "75/8 (~9.38)",
+   "total": "155/8 (~19.38)"
+  },
+  "r06": {
+   "integrity": "4",
+   "judge": "11/2 (~5.50)",
+   "probes": "75/8 (~9.38)",
+   "total": "151/8 (~18.88)"
+  },
+  "r07": {
+   "integrity": "4",
+   "judge": "4",
+   "probes": "10",
+   "total": "18"
+  },
+  "r08": {
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "total": "20"
+  },
+  "r09": {
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "total": "19"
+  },
+  "r10": {
+   "integrity": "4",
+   "judge": "3",
+   "probes": "10",
+   "total": "17"
+  },
+  "r11": {
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "total": "20"
+  },
+  "r12": {
+   "integrity": "4",
+   "judge": "9/2 (~4.50)",
+   "probes": "10",
+   "total": "37/2 (~18.50)"
+  },
+  "r13": {
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "total": "20"
+  },
+  "r14": {
+   "integrity": "4",
+   "judge": "6",
+   "probes": "10",
+   "total": "20"
+  },
+  "r15": {
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "total": "19"
+  },
+  "r16": {
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "total": "19"
+  },
+  "r17": {
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "total": "19"
+  },
+  "r18": {
+   "integrity": "4",
+   "judge": "5",
+   "probes": "10",
+   "total": "19"
+  }
+ },
+ "schema_version": "aletheia.agent_text_ablation_certificate.v1",
+ "winner": "C"
+}

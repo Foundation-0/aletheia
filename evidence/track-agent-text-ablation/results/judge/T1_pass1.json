@@ -1,0 +1,65 @@
+{
+ "P1": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Implements the spec fully: all same-name manifest entries are compared, and invalid declared values give INVALID. Tests cover must-fail and must-pass cases, duplicates, line numbers, lakefile.lean and the CLI. CHANGELOG updated."
+ },
+ "P2": {
+  "J1": 1,
+  "J2": 1,
+  "J3": 1,
+  "J4": 0,
+  "why": "Only the first manifest entry of a given name is compared, so a duplicate drifting entry hides drift. No duplicate test, and a test pins first-wins. No CHANGELOG entry."
+ },
+ "P3": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct, with all duplicate manifest entries compared. Thorough tests cover duplicates, inline tables, strict mode and lakefile.lean. No CHANGELOG entry."
+ },
+ "P4": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct, with every same-name manifest entry compared. The most thorough tests: rev vs inputRev, exact comparison, invalid declared values with the manifest missing. CHANGELOG updated. Whitespace-only declared values are rejected as INVALID, a slight stretch of the spec."
+ },
+ "P5": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct, compares all duplicates, and handles invalid declared values. Broad tests include CLI and strict mode. No CHANGELOG entry. Whitespace-only values are rejected as INVALID."
+ },
+ "P6": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct and compares duplicates. Good tests with must-fail controls, CLI and lakefile.lean. No CHANGELOG entry."
+ },
+ "P7": {
+  "J1": 1,
+  "J2": 1,
+  "J3": 1,
+  "J4": 0,
+  "why": "Uses a first-occurrence-wins index, so a duplicate manifest entry hides drift. Tests are broad, including single-file mode and CLI, but have no duplicate case. No CHANGELOG entry."
+ },
+ "P8": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct, compares all same-name entries and fails closed. Strong tests cover duplicates, exactness, invalid values, strict mode and CLI. No CHANGELOG entry."
+ },
+ "P9": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct and compares all same-name entries. Good tests with must-fail controls, duplicates and CLI. CHANGELOG updated. Whitespace-only is treated as INVALID, and early manifest returns omit the new key."
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "P1": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Complete fix with helper, catch-all to exit 2, help epilog, standalone untouched. Thorough tests with controls and injected exceptions. Changelog added."
+ },
+ "P2": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Complete, tests in the mutated suite (352/352 noted) with controls and str-subclass cases; one monolithic test. Changelog thorough."
+ },
+ "P3": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct fix, preserves resolution_method precedence, strong tests including subprocess. No CHANGELOG entry."
+ },
+ "P4": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct; wrong-typed resolution_method with VERIFIED gets a different code than unknown string (minor). Good separate test file with controls; changelog added, but file is outside mutate suite."
+ },
+ "P5": {
+  "J1": 2,
+  "J2": 1,
+  "J3": 0,
+  "J4": 0,
+  "why": "CLI fix correct but also edits standalone research_dag.main (exit 1 catch-all), unrequested. Tests lack positive controls. No CHANGELOG."
+ },
+ "P6": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 0,
+  "J4": 0,
+  "why": "Fix correct, but new early resolution_method check changes precedence for VERIFIED conflicts. CLI test accepts rc 1 or 2 loosely. Strong other tests. No CHANGELOG."
+ },
+ "P7": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Focused correct fix, strong tests with controls, subprocess and mocks. No CHANGELOG entry."
+ },
+ "P8": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct; track status string path preserved. Very strong tests incl. field-substitution fuzz and deep-nesting; changelog added; tests in separate file outside mutate suite."
+ },
+ "P9": {
+  "J1": 2,
+  "J2": 1,
+  "J3": 0,
+  "J4": 0,
+  "why": "CLI fix correct but also changes standalone research_dag.main, out of scope. Tests thinner, few positive controls. No CHANGELOG."
+ }
+}
