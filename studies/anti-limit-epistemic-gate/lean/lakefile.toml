@@ -1,0 +1,6 @@
+name = "AntiLimitEpistemicGate"
+defaultTargets = ["AntiLimitEpistemicGate"]
+
+[[lean_lib]]
+name = "AntiLimitEpistemicGate"
+globs = ["AntiLimitEpistemicGate", "AntiLimitEpistemicGate.+"]
