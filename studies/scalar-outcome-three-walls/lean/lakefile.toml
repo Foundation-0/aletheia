@@ -1,0 +1,6 @@
+name = "ScalarOutcomeThreeWalls"
+version = "0.1.0"
+defaultTargets = ["ScalarOutcomeThreeWalls"]
+
+[[lean_lib]]
+name = "ScalarOutcomeThreeWalls"
