@@ -1,0 +1,64 @@
+{
+  "bundle": "studies/aletheia_sop28_formal",
+  "claims": [
+    {
+      "claim_id": "c:lean",
+      "claim_type": "lean_witness",
+      "pure_init": true,
+      "theorem_count": 73,
+      "theorems": [
+        "sop28_k12_fires_on_top_two_exceeding_three_quarters",
+        "sop28_k12_fires_on_norm_herfindahl_exceeding_half",
+        "sop28_k12_fires_on_raw_herfindahl_exceeding_half",
+        "sop28_norm_herfindahl_implies_raw_herfindahl",
+        "sop28_k12_exact_iff",
+        "sop28_k12_silent_on_balanced_portfolio",
+        "sop28_k12_fires_on_monopoly_portfolio",
+        "sop28_k12_fires_on_two_domain_duopoly",
+        "sop28_two_active_pillars_positive_portfolio_entropy",
+        "sop28_accept_iff_three_gates",
+        "sop28_reject_vocabulary_only_smuggling",
+        "sop28_reject_missing_bare_invariant",
+        "sop28_reject_tunnel_vision_top1",
+        "sop28_reject_tunnel_vision_top2",
+        "sop28_reject_unfalsifiable_kill_gate",
+        "sop28_reject_missing_exact_q_or_null",
+        "sop28_filter_strikes_all_sound",
+        "sop28_k12_alert_forces_orthogonal_strike",
+        "sop28_step_preserves_streak_bound",
+        "sop28_schedule_bounded_streak",
+        "sop28_five_consecutive_slots_must_escape",
+        "sop28_five_slot_wave_positive_orthogonal_count",
+        "sop28_mixed_wave_strictly_positive_orthogonal_entropy",
+        "sop28_tangential_wave_witness"
+      ],
+      "witness": "TangentialApertureGate.lean"
+    },
+    {
+      "claim_id": "c:verifier",
+      "claim_type": "python_witness",
+      "deterministic": true,
+      "stdlib_only": true,
+      "witness": "verify_tangential_aperture_formal.py"
+    }
+  ],
+  "description": "Structural claims made by the tangential-aperture formal study: 73 theorem/lemma declarations in a pure-Init Lean module with no sorry/axiom/unsafe escape hatches, the 24 public theorems its verifier pins, and a stdlib-only, assert-free, deterministic Python verifier.",
+  "witnesses": [
+    {
+      "claim_id": "w:lean",
+      "path": "TangentialApertureGate.lean"
+    },
+    {
+      "claim_id": "w:verifier",
+      "path": "verify_tangential_aperture_formal.py"
+    },
+    {
+      "claim_id": "w:lakefile",
+      "path": "lakefile.toml"
+    },
+    {
+      "claim_id": "w:toolchain",
+      "path": "lean-toolchain"
+    }
+  ]
+}

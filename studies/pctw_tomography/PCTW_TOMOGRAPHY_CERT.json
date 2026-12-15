@@ -1,0 +1,405 @@
+{
+  "checks_total": 49,
+  "engine_module": "aletheia.pctw",
+  "engine_schema": "aletheia.pctw.v1",
+  "failed_labels": [],
+  "failures": 0,
+  "finding_codes_verified": [
+    "JSON_VALUE_MISMATCH",
+    "LEAN_FORBIDDEN_TOKEN",
+    "LEAN_IMPORT_VIOLATION",
+    "MISSING_WITNESS",
+    "PATH_TRAVERSAL",
+    "PROSE_DRIFT",
+    "PY_BARE_ASSERT",
+    "PY_NONDETERMINISM",
+    "PY_STDLIB_VIOLATION",
+    "RATIONAL_IDENTITY_FAIL",
+    "SHA_MISMATCH",
+    "THEOREM_COUNT_MISMATCH"
+  ],
+  "lexer_cases": [
+    {
+      "id": "nested_block_comment",
+      "passed": true
+    },
+    {
+      "id": "nested_block_theorem_names",
+      "passed": true
+    },
+    {
+      "id": "line_comment",
+      "passed": true
+    },
+    {
+      "id": "doc_comment",
+      "passed": true
+    },
+    {
+      "id": "string_literal",
+      "passed": true
+    },
+    {
+      "id": "string_escaped_quote",
+      "passed": true
+    },
+    {
+      "id": "raw_string",
+      "passed": true
+    },
+    {
+      "id": "char_literal_quote",
+      "passed": true
+    },
+    {
+      "id": "identifier_prefixes",
+      "passed": true
+    },
+    {
+      "id": "primed_identifier",
+      "passed": true
+    },
+    {
+      "id": "code_sorry_caught",
+      "passed": true
+    },
+    {
+      "id": "code_native_decide_caught",
+      "passed": true
+    },
+    {
+      "id": "sorry_after_comment_caught",
+      "passed": true
+    },
+    {
+      "id": "unterminated_comment_blanks_rest",
+      "passed": true
+    },
+    {
+      "id": "length_preserved",
+      "passed": true
+    },
+    {
+      "id": "imports_parsed",
+      "passed": true
+    }
+  ],
+  "lexer_hardening_pass": true,
+  "mutant_kill_rate": "12/12",
+  "mutants": [
+    {
+      "codes_seen": [
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "SHA_MISMATCH"
+      ],
+      "id": "M01",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "MISSING_WITNESS"
+      ],
+      "expected_codes": [
+        "MISSING_WITNESS"
+      ],
+      "id": "M02",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "PATH_TRAVERSAL"
+      ],
+      "expected_codes": [
+        "PATH_TRAVERSAL"
+      ],
+      "id": "M03",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "JSON_VALUE_MISMATCH"
+      ],
+      "expected_codes": [
+        "JSON_VALUE_MISMATCH"
+      ],
+      "id": "M04",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "THEOREM_COUNT_MISMATCH"
+      ],
+      "expected_codes": [
+        "THEOREM_COUNT_MISMATCH"
+      ],
+      "id": "M05",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "LEAN_FORBIDDEN_TOKEN",
+        "SHA_MISMATCH",
+        "THEOREM_COUNT_MISMATCH"
+      ],
+      "expected_codes": [
+        "LEAN_FORBIDDEN_TOKEN"
+      ],
+      "id": "M06",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "LEAN_FORBIDDEN_TOKEN",
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "LEAN_FORBIDDEN_TOKEN"
+      ],
+      "id": "M07",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "LEAN_IMPORT_VIOLATION",
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "LEAN_IMPORT_VIOLATION"
+      ],
+      "id": "M08",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "PY_BARE_ASSERT",
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "PY_BARE_ASSERT"
+      ],
+      "id": "M09",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "PY_STDLIB_VIOLATION",
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "PY_STDLIB_VIOLATION"
+      ],
+      "id": "M10",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "PY_NONDETERMINISM",
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "PY_NONDETERMINISM"
+      ],
+      "id": "M11",
+      "killed": true
+    },
+    {
+      "codes_seen": [
+        "PROSE_DRIFT",
+        "RATIONAL_IDENTITY_FAIL",
+        "SHA_MISMATCH"
+      ],
+      "expected_codes": [
+        "PROSE_DRIFT",
+        "RATIONAL_IDENTITY_FAIL"
+      ],
+      "id": "M12",
+      "killed": true
+    }
+  ],
+  "positive_bundles": [
+    {
+      "bundle": "bundle1_full_proof",
+      "checks_failed": 0,
+      "checks_total": 25,
+      "passed": true
+    },
+    {
+      "bundle": "bundle2_fraction_cert",
+      "checks_failed": 0,
+      "checks_total": 15,
+      "passed": true
+    },
+    {
+      "bundle": "bundle3_multi_module_lean",
+      "checks_failed": 0,
+      "checks_total": 22,
+      "passed": true
+    }
+  ],
+  "positive_bundles_pass": true,
+  "real_bundles": [
+    {
+      "bundle": "studies/aletheia_sop28_formal",
+      "checks_total": 34,
+      "findings_by_code": {},
+      "manifest": "manifests/sop28_formal.json",
+      "passed": true
+    },
+    {
+      "bundle": "studies/aletheia_sop28_formal+planted_sorry",
+      "checks_total": 34,
+      "findings_by_code": {
+        "LEAN_FORBIDDEN_TOKEN": 1,
+        "THEOREM_COUNT_MISMATCH": 1
+      },
+      "killed": true,
+      "manifest": "manifests/sop28_formal.json",
+      "passed": false
+    },
+    {
+      "bundle": "aletheia (pctw.py)",
+      "checks_total": 3,
+      "findings_by_code": {},
+      "manifest": "inline",
+      "passed": true
+    }
+  ],
+  "schema": "aletheia.pctw_tomography_certificate.v1",
+  "structural_controls": [
+    {
+      "codes_seen": [
+        "MANIFEST_INVALID"
+      ],
+      "expected_code": "MANIFEST_INVALID",
+      "fail_closed": true,
+      "id": "S01_unknown_claim_type",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "MANIFEST_INVALID"
+      ],
+      "expected_code": "MANIFEST_INVALID",
+      "fail_closed": true,
+      "id": "S02_empty_manifest",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "MANIFEST_INVALID"
+      ],
+      "expected_code": "MANIFEST_INVALID",
+      "fail_closed": true,
+      "id": "S03_manifest_not_object",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "MANIFEST_INVALID"
+      ],
+      "expected_code": "MANIFEST_INVALID",
+      "fail_closed": true,
+      "id": "S04_duplicate_claim_id",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "MANIFEST_INVALID"
+      ],
+      "expected_code": "MANIFEST_INVALID",
+      "fail_closed": true,
+      "id": "S05_missing_required_key",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "MANIFEST_INVALID"
+      ],
+      "expected_code": "MANIFEST_INVALID",
+      "fail_closed": true,
+      "id": "S06_malformed_sha256",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "SHA_MISMATCH",
+        "WITNESS_UNREADABLE"
+      ],
+      "expected_code": "WITNESS_UNREADABLE",
+      "fail_closed": true,
+      "id": "S07_invalid_json_witness",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "SHA_MISMATCH",
+        "WITNESS_UNREADABLE"
+      ],
+      "expected_code": "WITNESS_UNREADABLE",
+      "fail_closed": true,
+      "id": "S08_python_syntax_error",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "SHA_MISMATCH",
+        "WITNESS_UNREADABLE"
+      ],
+      "expected_code": "WITNESS_UNREADABLE",
+      "fail_closed": true,
+      "id": "S09_non_utf8_witness",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "JSON_VALUE_MISMATCH",
+        "PROSE_DRIFT",
+        "SHA_MISMATCH"
+      ],
+      "expected_code": "JSON_VALUE_MISMATCH",
+      "fail_closed": true,
+      "id": "S10_float_in_exact_claim",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "JSON_VALUE_MISMATCH"
+      ],
+      "expected_code": "JSON_VALUE_MISMATCH",
+      "fail_closed": true,
+      "id": "S11_non_numeric_string_expected",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "RATIONAL_IDENTITY_FAIL",
+        "SHA_MISMATCH"
+      ],
+      "expected_code": "RATIONAL_IDENTITY_FAIL",
+      "fail_closed": true,
+      "id": "S12_exponent_rational_rejected",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "PATH_TRAVERSAL"
+      ],
+      "expected_code": "PATH_TRAVERSAL",
+      "fail_closed": true,
+      "id": "S13_absolute_witness_path",
+      "raised": null
+    },
+    {
+      "codes_seen": [
+        "PATH_TRAVERSAL"
+      ],
+      "expected_code": "PATH_TRAVERSAL",
+      "fail_closed": true,
+      "id": "S14_symlink_escape",
+      "raised": null
+    }
+  ],
+  "structural_fail_closed": "14/14"
+}
