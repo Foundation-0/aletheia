@@ -15,7 +15,7 @@ Run **The Aletheia Method** in a **multi-agent swarm** or **single-agent session
 - [TANGENTIAL_APERTURE_PROTOCOL.md](references/TANGENTIAL_APERTURE_PROTOCOL.md) — `SOP-28`/`K-12` concentration gate + `>=20%` orthogonal quota
 - [BREAKTHROUGH_CASCADE_PROTOCOL.md](references/BREAKTHROUGH_CASCADE_PROTOCOL.md) — `SOP-29` `B1`-`B4` tier gates, artifacts, & reliability rules
 - Full treatise: [THEORY.md](../../../../../THEORY.md)
-- Spec (5 Laws, 9 Gates, R1–R5, Novelty): [spec/LAWS_AND_GATES.md](../../../../../spec/LAWS_AND_GATES.md)
+- Spec (5 Laws, 10 Gates, R1–R7, Novelty): [spec/LAWS_AND_GATES.md](../../../../../spec/LAWS_AND_GATES.md)
 - Prompts: [coordinator.md](../../../../../prompts/coordinator.md), [portal-keeper.md](../../../../../prompts/portal-keeper.md), [verifier-tomography.md](../../../../../prompts/verifier-tomography.md), [single-agent-loop.md](../../../../../prompts/single-agent-loop.md)
 - Domain packs: [domains/README.md](../../../../../domains/README.md)
 
@@ -41,7 +41,7 @@ Run four explicit phases rather than blending critique & invention:
 
 1. **Portal Phase (Unconcealment + Beyond-Language Lens):** Strip disciplinary nouns & arbitrary base-10/coordinate numerology (*Stage A*), compress silhouettes into coordinate-/unit-/radix-free invariants or zero-residual null-equivalences (*Stage B*), & write 3–5 steelmanned hypotheses in `cartography/frontier_portals.md` before dismissing any lead.
 2. **Probe Phase (Realization):** Implement one hypothesis deterministically against real equations/data; log anomalies immediately.
-3. **Tomography Phase (Clean-Room Audit):** Run zero-shared-code verification enforcing exact/null oracles, coordinate/basis/unit invariance, R1–R5 gates, & full-text prior-art checks; log verdict in `verification/AUDIT_LOG.md`.
+3. **Tomography Phase (Clean-Room Audit):** Run zero-shared-code verification enforcing exact/null oracles, coordinate/basis/unit invariance, R1–R7 gates, & full-text prior-art checks; log verdict in `verification/AUDIT_LOG.md`.
 4. **Resonance Phase (Portal Re-Entry):** Feed every anomaly, counterexample, or sharpness wall back into Portal Phase before moving on.
 
 ---

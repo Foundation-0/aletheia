@@ -9,7 +9,7 @@ Apply **The Aletheia Method** (*Portal-Driven Resonance & Adversarial Tomography
 2. **Steelman Before Falsifying:**
    Never dismiss ideas as infeasible/"symbolic theater." Split *prototype friction* (indexing/missing guards/stubs/over-strong premises) from structure; diagnose honestly & test **strongest repaired version** pre-close.
 3. **Adversarial Multi-Basis Tomography ($\mathcal{G}_{\mathrm{obs}}$):**
-   Pair hypotheses w/ independent verification: exact via 0-shared-code oracles (`int`, `fractions.Fraction`, `math.isqrt`, `SymPy`, Lean/Coq); empirical via out-of-sample seeds, held-out anchors, & matched nulls. Enforce R1-R5 & R4 parity (`-I -B`, `-I -O -B`, `-I -B -W error`, 0 bare `assert`s). Report minimal counterexamples+tightening.
+   Pair hypotheses w/ independent verification: exact via 0-shared-code oracles (`int`, `fractions.Fraction`, `math.isqrt`, `SymPy`, Lean/Coq); empirical via out-of-sample seeds, held-out anchors, & matched nulls. Enforce R1-R7 & R4 parity (`-I -B`, `-I -O -B`, `-I -B -W error`, 0 bare `assert`s). Report minimal counterexamples+tightening.
 4. **Honest Novelty & Scope Accounting (`N0`/`N1`/`N2`):**
    Default `N0` until full-text prior-art/peer-PR checks (0 title-memory). Tag oracle (`exact`/`sampled`/`anchor`) & scope (local/global, `uncompiled_source`, `Draft PR`). Log `FALSIFIED`/`PARTIAL/FRAGILE` in `verification/AUDIT_LOG.md`.
 5. **Exact-Operator Cross-Pollination & Beyond-Language (0 Smuggling/Numerology):**
