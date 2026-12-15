@@ -1,0 +1,155 @@
+{
+  "aletheia-post-compaction-reanchor": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 -I -B ./scripts/post_compaction_reanchor.py",
+        "timeout": 5
+      }
+    ]
+  },
+  "aletheia-context-hygiene": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_pre.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_pre.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_pre.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "read_board",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_pre.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 -I -B ./hooks/context_hygiene_reset.py",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_post.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_post.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "read_board",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/context_hygiene_post.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "aletheia-sop12-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./scripts/sop12_guard.py --hook pretool",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 -I -B ./scripts/sop12_guard.py --hook preinvocation",
+        "timeout": 5
+      }
+    ]
+  },
+  "aletheia-deterministic-guards": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/deterministic_safety_pre.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -I -B ./hooks/lean_stop_guard.py",
+        "timeout": 5
+      }
+    ]
+  },
+  "aletheia-frontier-routing-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "invoke_subagent|swarm",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B ./hooks/frontier_routing_pre.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
