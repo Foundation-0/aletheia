@@ -39,6 +39,9 @@ _SPEC_VERSION_RE = re.compile(r"^\*\*Specification Version:\*\* `([^`]+)`", re.M
 _NINE_GATES_RE = re.compile(r"(?<![\w.])(?:nine|9)(?:[ -]+[A-Za-z-]+){0,2}[ -]+gates?\b", re.IGNORECASE)
 _V1_TITLE_RE = re.compile(r"^#.*\bAletheia v1\b(?!\.)", re.MULTILINE)
 _R1_R5_RE = re.compile(r"R1`?\s*(?:–|-|—|to)\s*`?R5\b")
+# The same v1 counts written out: "R1, R2, R3, R4, R5" (not followed by R6) and "Gates 1–9".
+_R1_R5_LIST_RE = re.compile(r"\bR1`?,\s*`?R2`?,\s*`?R3`?,\s*`?R4`?,\s*(?:and\s+)?`?R5\b(?!`?,\s*(?:and\s+)?`?R6)")
+_GATES_1_9_RE = re.compile(r"\bGates?\s+1\s*(?:–|-|—|to|through)\s*9\b(?!\d)", re.IGNORECASE)
 
 
 def _req(cond: bool, msg: str) -> None:
@@ -72,11 +75,13 @@ def spec_contracts() -> list[int]:
 
 
 def stale_count_claims(text: str) -> list[str]:
-    """Return the v1-era count phrases found in `text` (nine gates, an Aletheia v1 title, bare R1-R5)."""
+    """Return the v1-era count phrases found in `text` (nine gates, an Aletheia v1 title, bare R1-R5, either spelled out)."""
     hits: list[str] = []
     hits.extend(m.group(0) for m in _NINE_GATES_RE.finditer(text))
     hits.extend(m.group(0) for m in _V1_TITLE_RE.finditer(text))
     hits.extend(m.group(0) for m in _R1_R5_RE.finditer(text))
+    hits.extend(m.group(0) for m in _R1_R5_LIST_RE.finditer(text))
+    hits.extend(m.group(0) for m in _GATES_1_9_RE.finditer(text))
     return hits
 
 
@@ -98,6 +103,10 @@ class TestSpecCounts(unittest.TestCase):
             "# Anti-Shadow Adversarial Verification Protocol (Aletheia v1)",
             "Enforce R1-R5 gate integrity",
             "contracts `R1`–`R5`",
+            "Gate Integrity (R1, R2, R3, R4, R5)",
+            "contracts R1, R2, R3, R4, and R5",
+            "`verification/PROTOCOL.md` Gates 1–9",
+            "passing gates 1-9",
         ):
             _req(stale_count_claims(bad) != [], f"stale phrase not flagged: {bad!r}")
         # Must-pass controls: legitimate phrases that mention other counts.
@@ -108,6 +117,10 @@ class TestSpecCounts(unittest.TestCase):
             "Enforce R1–R4 fail-closed parsing",
             "Aletheia v1.3 introduces the glyphs",
             "Gate 9 — Mechanism-First Prior Art",
+            "R1, R2, R3, R4, R5, R6 and R7",
+            "R1, R2, R3, R4, and R5, R6, R7",
+            "Gates 1–10",
+            "Gates 1–9a",
         ):
             _req(stale_count_claims(ok) == [], f"legitimate phrase flagged: {ok!r} -> {stale_count_claims(ok)}")
 
