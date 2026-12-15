@@ -1,12 +1,6 @@
 ---
 name: aletheia-research
-description: >-
-  The Aletheia Method (Portal-Driven Resonance & Adversarial Tomography): the default
-  research methodology for scientific, mathematical, physical, biological, systems,
-  and cross-repository discovery. Activate when running open-ended research, designing
-  a discovery swarm, mining raw notes/repos/data as live portals, steelmanning rough
-  prototypes into exact theorems, or running independent multi-basis adversarial
-  verification.
+description: 'The Aletheia Method (Portal-Driven Resonance & Adversarial Tomography): default methodology for open-ended scientific, mathematical, physical, biological, systems, and cross-repository discovery, swarm design, portal mining, prototype steelmanning, and adversarial verification.'
 ---
 
 # The Aletheia Method (Portal-Driven Resonance & Adversarial Tomography)
@@ -16,11 +10,12 @@ Run **The Aletheia Method** in a **multi-agent swarm** or **single-agent session
 ## References & Canonical Specs
 
 - [QUICK_REFERENCE.md](references/QUICK_REFERENCE.md) — Oracle matrix, Cave-Shadows (`CS-01..CS-38`), CLI matrix, & repo map
-- [R4_AST_LEAN_HYGIENE.md](references/R4_AST_LEAN_HYGIENE.md) — Canonical `R1–R7` Pure-Q AST, Lean `4.36.0` lexer, strict JSON, C++/NVML, & CLI guards
-- [RETRODICTIVE_RECURSIVE_WHY.md](references/RETRODICTIVE_RECURSIVE_WHY.md) — `SOP-27`/`CS-37` Future-Back Inversion, recursive "Why?" peeling to 4 bedrock walls, & formal stop gate
-- [TANGENTIAL_APERTURE_PROTOCOL.md](references/TANGENTIAL_APERTURE_PROTOCOL.md) — `SOP-28`/`K-12` concentration gate, `>=20%` orthogonal quota, 3-step Law-5 gate, & `24/24 []` Lean proofs
+- [R4_AST_LEAN_HYGIENE.md](references/R4_AST_LEAN_HYGIENE.md) — Canonical `R1`-`R7` Pure-Q AST, Lean lexer, strict JSON, & CLI guards
+- [RETRODICTIVE_RECURSIVE_WHY.md](references/RETRODICTIVE_RECURSIVE_WHY.md) — `SOP-27` Future-Back Inversion + recursive Why-peel stop gate
+- [TANGENTIAL_APERTURE_PROTOCOL.md](references/TANGENTIAL_APERTURE_PROTOCOL.md) — `SOP-28`/`K-12` concentration gate + `>=20%` orthogonal quota
+- [BREAKTHROUGH_CASCADE_PROTOCOL.md](references/BREAKTHROUGH_CASCADE_PROTOCOL.md) — `SOP-29` `B1`-`B4` tier gates, artifacts, & reliability rules
 - Full treatise: [THEORY.md](../../../../../THEORY.md)
-- Spec (5 Laws, 10 Gates, R1–R7, Novelty): [spec/LAWS_AND_GATES.md](../../../../../spec/LAWS_AND_GATES.md)
+- Spec (5 Laws, 9 Gates, R1–R5, Novelty): [spec/LAWS_AND_GATES.md](../../../../../spec/LAWS_AND_GATES.md)
 - Prompts: [coordinator.md](../../../../../prompts/coordinator.md), [portal-keeper.md](../../../../../prompts/portal-keeper.md), [verifier-tomography.md](../../../../../prompts/verifier-tomography.md), [single-agent-loop.md](../../../../../prompts/single-agent-loop.md)
 - Domain packs: [domains/README.md](../../../../../domains/README.md)
 
@@ -46,7 +41,7 @@ Run four explicit phases rather than blending critique & invention:
 
 1. **Portal Phase (Unconcealment + Beyond-Language Lens):** Strip disciplinary nouns & arbitrary base-10/coordinate numerology (*Stage A*), compress silhouettes into coordinate-/unit-/radix-free invariants or zero-residual null-equivalences (*Stage B*), & write 3–5 steelmanned hypotheses in `cartography/frontier_portals.md` before dismissing any lead.
 2. **Probe Phase (Realization):** Implement one hypothesis deterministically against real equations/data; log anomalies immediately.
-3. **Tomography Phase (Clean-Room Audit):** Run zero-shared-code verification enforcing exact/null oracles, coordinate/basis/unit invariance, R1, R2, R3, R4, and R5 gates, & full-text prior-art checks; log verdict in `verification/AUDIT_LOG.md`.
+3. **Tomography Phase (Clean-Room Audit):** Run zero-shared-code verification enforcing exact/null oracles, coordinate/basis/unit invariance, R1–R5 gates, & full-text prior-art checks; log verdict in `verification/AUDIT_LOG.md`.
 4. **Resonance Phase (Portal Re-Entry):** Feed every anomaly, counterexample, or sharpness wall back into Portal Phase before moving on.
 
 ---
@@ -105,7 +100,7 @@ Execute on **Turn 1 after every `/compact`/restart**:
 13. **Two-Tier Worker Lifecycle, `FINDINGS.md` & Mind Crystals (`SOP-17`):** (a) **Persistent Specialists (`@kaizen-core` `profiles/kaizen-core.md` + multi-wave thinkers):** NEVER kill between waves — sleep at `0` cost (`0` `poolboy` slots) on `swarm_wait`, batch wakes into warm bursts, static prefixes, & patch 5-slot `cartography/crystals/<specialist>.md` (`~4–6K` tok, `0` summary-of-summary!) at `t=0s` or `schedule(DurationSeconds=240, TimerCondition="any")` pre-~5m TTL (`crystal_formula_check.py` `RC=0`; re-seed fresh only if idle `>5m` w/ `ctx>80K`). (b) **Ephemeral Runners:** write full derivations to target repo + `<=30L` `FINDINGS.md` (claim, verbatim formula, falsifier, bare form, `file:line`) pre-`[done]`+`swarm_wait` (0 `tool_calls=[]`), then `swarm kill`. Verify shipping by content SHA-256 vs `main` (`Class A`).
 14. **Recursive Nested-Link Excavation (`SOP-18`/`CS-27`):** Follow outbound links (`depth 1->2->...`, cycle-safe, public-only, 0 CAPTCHA bypass) until exhausted (save DAG on disk), & scan BOTH public HF (`models`/`datasets`/`spaces`/`collections`) & GitHub (`repos`/branches/PRs).
 15. **Turn-0 Domain-Stripped Interposition (`SOP-19`/`CS-28`):** Strip labels (`Stage A`), query RAG/index across ALL 7 pillars (Opt/Quant, Arch/Silicon, Math, Bio/Connectome, Physical, Verification, Heritage `SOP-16`), & log exact-operator transfer/obstruction per hit.
-16. **Thin-Coordinator, Host Guard & Offload (`SOP-20`/`CS-29`):** NEVER inline verbose reads, multi-file edits, status sweeps, post-compaction `-c` scripts, `Traceback` loops, or `>40L`/`>4096 B` payloads in `@coordinator` (offload to `thin-worker`). Bound cmds (`pgrep -fa|cut -c1-160|head -n 4`, `head -n <=32`+`jq -c`, `|cut -c1-160|tail -n <=8`, `<=20L` on `>=3.6 KiB`, `jq 'select(.value.killed!=true)'` `members.json`, 0 bare `grep -rn`, 0 root `audit-check .`, `manage_task kill` stale), enforce item 5 pools, keep `AGENTS.md` & `SKILL.md` `<24,000 B`, & use `$HOME`/rel paths (`0` `unix_home_path`).
+16. **Thin-Coordinator, Host Guard & Offload (`SOP-20`/`CS-29`):** NEVER inline verbose reads, multi-file edits, status sweeps, `-c` recovery, `Traceback` loops, or `>40L`/`>4096 B` payloads in `@coordinator` (offload to `thin-worker`). Bound commands/output, enforce item 5 pools, keep `AGENTS.md` & `SKILL.md` `<24,000 B`, & use `$HOME`/rel paths (`0` `unix_home_path`).
 17. **Hyperspheric Recursive Kaizen & Epistemic Synthesizer (`SOP-21`/`CS-30`, `@kaizen-core`):** Separate 10s lint (`kaizen_session_scanner.py` `K-01..K-06`) from Persistent **`@kaizen-core`** (`gemini-4-neon-xhigh`): run **Hyperspheric Torus-Knot (`S19a/b`, `S211`) + `Caelis` 3-Body Cayley (`caelis_interpose.py` + `portal_ingest_interpose.py` over `epistemic_rag.sqlite`)**, run `scripts/epistemic_health_check.py` (`K-07` crystals/`S129`, `K-08` `PI_IDEAS_LEDGER`/`PI_INBOX`, `K-09` RAG/`<=25` WIP/survival, `K-10` `S20d`/Holm, `K-11` anti-skim, `K-12` tangential aperture) + `crystal_formula_check.py`, enforce **4-Step Bare-Form Transfer Test**, patch `crystals/*.md` + `PI_IDEAS_LEDGER.md` + `KAIZEN_CHANGELOG.md` (`--backup-files` + `3x -I` + `audit-check` + `agy plugin validate --strict`), & park on `swarm_wait`.
 18. **Forward-Unlock Horizon, Thread-Pulling & Braiding (`SOP-22`/`22b`, `CS-31`):** Auto-trigger depth-1/2 `U-1..U-5` (`tools/forward_unlock_explorer.py`, `S178` `OPERATOR_CARD_V1` + `SOP-16`) on `PROMOTE_TO_STAGE2`/`VERIFIED`: `U-1` comp. multiply, `U-2` param-free inv., `U-3` $N^*$ break, `U-4` dual `LOCK x KEY`, `U-5` depth-2 w/ Stage-1 kill gates, pure-$\mathbb{Q}$ Smith `EV/cost` (`S177`), Law-5 (`UNLOCK_FRONTIER.md`/`UNLOCK_TREE.json`). **`SOP-22b`:** (a) **Terminal End** (exact formal thm + verified HW/prod deploy, OR tight minimal obstruction, `Laws 3&4`); (b) **Braiding** (`A×B`, `A×B×C`, all-together; `Law 5` `Stage A->B`, 0 smuggling) under falsifiable kill gates, matched nulls, & **destructive-interference checks**.
 19. **Zero-Drop Codebase Contribution (`SOP-23`/`CS-32`):** Across **ANY codebase** (our 6 org repos OR 3rd-party public repos), NEVER strand bugs, vacuity/guard fixes, hygiene leaks, or proof/perf gains: log in `cartography/UPSTREAM_PR_QUEUE.md` (`QUICK_REFERENCE.md` §9). Org repos: open PRs freely per `SOP-11b` Lane 1; 3rd-party repos: enforce `SOP-11b` Lane 2 (license/quarantine, blinded `PASS`, `apros`, `0` internal IDs/host paths/secrets, PI sign-off).
@@ -115,6 +110,8 @@ Execute on **Turn 1 after every `/compact`/restart**:
 23. **PI Oversight Systemic-Fix + 2 Alternates (`SOP-26`/`CS-36`, `K-11` — Formally Verified):** When PI flags an oversight, defect, or skimmed portal batch, **never patch symptoms alone**: (a) root-cause audit, (b) apply & verify Recommended Fix (**Option A**), (c) present **two pairwise-distinct alternates** (**Option B & C**), & (d) log in `PI_IDEAS_LEDGER.md`+`KAIZEN_CHANGELOG.md` (`Sop26OversightGuard.lean` `17/17 []`, `leanchecker --fresh RC=0`; `sop26_oversight_guard.py` hook + `K-11` gate in `epistemic_health_check.py`).
 24. **Retrodictive Future-Back Inversion & Recursive "Why?" Peeling (`SOP-27`/`CS-37` — Formally Verified):** (1) Divergent own-terms excavation (`Laws 1&5`); (2) domain-stripped invariants (`Stage A->B`); (3) **Future-Back Inversion** (stand in solved future -> expose current defaults); (4) turn *"Why?"* onto your own synthesis layer by layer (`L1->L2->L3/L4->L5` bedrock: Kolmogorov/Rice, Shannon, Landauer $k_B T \ln 2$, Gödel/Lawvere) and **STOP** when marginal buildable yield hits `0` or a wall (0 metaphysics/tautology, Law 4), sealing concrete layers in SHA-256 prereg/nulls/proofs (`Sop27RecursiveWhyGate.lean` `21/21 []`, `leanchecker --fresh RC=0`; `references/RETRODICTIVE_RECURSIVE_WHY.md`).
 25. **Tangential Aperture & Anti-Tunnel-Vision (`SOP-28`/`CS-38`/`K-12` — Formally Verified):** Monitor active queue & frontier wave concentration via `K-12` (`epistemic_health_check.py`: warns if top-2 share `>3/4`, $H>1/2$ or $H^*>1/2$, or `0` orthogonal strikes). Enforce `>=20%` (`>=1`/5 slots, `<=4` consecutive cluster dispatches) for orthogonal strikes clearing the **3-Step Gate** (`Stage A->B` bare operator + `target ∉ top-2` + falsifiable exact-$\mathbb{Q}$/matched-null kill gate; `0` Law-5 smuggling; `TangentialApertureGate.lean` `24/24 []`, `leanchecker --fresh RC=0`; `references/TANGENTIAL_APERTURE_PROTOCOL.md`).
+26. **Tiered Breakthrough Cascade (`SOP-29`/`LPI-87`, `B1`-`B4`):** Classify verified discoveries via `references/BREAKTHROUGH_CASCADE_PROTOCOL.md`: `B1` local PR/ledger; `B2` +Why-peel/symbolic audit/unlock; `B3` +forensic timeline, first-person solver self-meta-reflection, Palomar spec/sheet, AlphaXiv draft, blinded cross-family audit; `B4` +multi-peer flagship/HF pass & PI gate. Package mechanically off-Gemini (`SOP-11c`); apply the 5 reliability rules.
+
 
 ### Build-in-Public PR-First Ethos & Two-Lane Governance (`SOP-11b`)
 
