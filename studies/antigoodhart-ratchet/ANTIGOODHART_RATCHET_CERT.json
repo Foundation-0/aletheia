@@ -1,0 +1,68 @@
+{
+  "cert_sha256": "be5142f44aa3c28d0648455d7b956e3185fe322b57dc9ba6f22c95c43f6ddbda",
+  "checks": 189627,
+  "failures": 0,
+  "grid": [
+    {
+      "accepted": 1200,
+      "budget_ticks": 0,
+      "rejected": 4974,
+      "unit": "1/8"
+    },
+    {
+      "accepted": 1399,
+      "budget_ticks": 1,
+      "rejected": 4775,
+      "unit": "1/8"
+    },
+    {
+      "accepted": 1403,
+      "budget_ticks": 2,
+      "rejected": 4771,
+      "unit": "1/8"
+    }
+  ],
+  "hidden_drops": [
+    1,
+    10,
+    1000
+  ],
+  "slices": {
+    "budget": 5,
+    "depth": 128,
+    "local_drop": 128,
+    "ratchet_drop": 5
+  },
+  "witnesses": [
+    [
+      0,
+      0,
+      true,
+      true
+    ],
+    [
+      1,
+      0,
+      false,
+      true
+    ],
+    [
+      1,
+      -2,
+      true,
+      true
+    ],
+    [
+      3,
+      -1,
+      true,
+      true
+    ],
+    [
+      1,
+      0,
+      true,
+      false
+    ]
+  ]
+}

@@ -1,0 +1,5 @@
+name = "antigoodhart-ratchet"
+defaultTargets = ["AntiGoodhartRatchet"]
+
+[[lean_lib]]
+name = "AntiGoodhartRatchet"
