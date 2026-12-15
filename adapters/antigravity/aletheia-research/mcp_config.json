@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "aletheia": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "-I",
+        "-B",
+        "${PLUGIN_ROOT}/mcp_server/aletheia_mcp_server.py"
+      ],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      }
+    }
+  }
+}

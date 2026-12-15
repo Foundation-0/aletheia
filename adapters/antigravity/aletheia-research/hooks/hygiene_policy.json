@@ -1,0 +1,108 @@
+{
+  "schema": "aletheia.hygiene_policy.v1",
+  "state_dir": "~/.cache/aletheia-hygiene",
+  "pretool_passthrough_decision": "allow",
+  "scope": {
+    "enforce_roles": ["coordinator"],
+    "enforce_on_unswarmed_root": false,
+    "role_env_override": "ALETHEIA_HYGIENE_ROLE",
+    "root_role_recheck_seconds": 120,
+    "h4_applies_to_all_roles": true,
+    "python_preflight_all_roles": true
+  },
+  "h1_read_file": {
+    "max_single_bytes": 12288,
+    "unbounded_max_bytes": 12288,
+    "max_scan_bytes": 16777216,
+    "image_exts": [".png", ".jpg", ".jpeg", ".webp"]
+  },
+  "content_tiers": {
+    "prose_exts": [".md", ".markdown", ".rst", ".adoc", ".org", ".txt"],
+    "prose_names": ["README", "CHANGELOG", "LICENSE", "NOTICE", "AUTHORS"],
+    "code_exts": [
+      ".py", ".pyi", ".pyx", ".c", ".h", ".cu", ".cuh", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx",
+      ".lean", ".rs", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+      ".sh", ".bash", ".zsh", ".fish", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf",
+      ".mk", ".cmake", ".sql", ".go", ".java", ".kt", ".swift", ".zig", ".nim", ".ml", ".mli",
+      ".hs", ".rb", ".pl", ".r", ".jl", ".proto", ".glsl", ".wgsl", ".metal", ".diff", ".patch"
+    ],
+    "code_names": ["Makefile", "GNUmakefile", "makefile", "Dockerfile", "Containerfile", "lakefile", "CMakeLists.txt"],
+    "symbolic_exts": [
+      ".json", ".jsonl", ".ndjson", ".csv", ".tsv", ".log", ".xml", ".plist",
+      ".trace", ".sass", ".ptx", ".asm", ".s", ".ast", ".ir", ".ll",
+      ".lock", ".sum", ".sums", ".sha256", ".sha512", ".md5", ".out", ".dat", ".raw"
+    ],
+    "symbolic_names": ["SHA256SUMS", "SHA512SUMS", "MD5SUMS", "CHECKSUMS"],
+    "symbolic_verbs": ["jq", "xxd", "od", "hexdump", "strings", "cuobjdump", "objdump", "readelf", "nm"],
+    "code": {
+      "max_single_bytes": 12288,
+      "max_turn_bytes": 24576
+    },
+    "symbolic": {
+      "max_single_bytes": 3072,
+      "max_turn_bytes": 6144
+    }
+  },
+  "h2_commands": {
+    "banned_tools": ["search_web"],
+    "network_verbs": ["curl", "wget", "lynx", "hf", "huggingface-cli"],
+    "gh_banned_subcommands": [["api"], ["pr", "view"], ["repo", "view"], ["issue", "view"], ["search"]],
+    "gh_inspection_subcommands": ["list", "status", "checks", "diff", "view", "browse"],
+    "slice_verbs": ["sed", "awk", "gawk", "mawk", "grep", "egrep", "fgrep", "rg", "jq", "less", "more", "bat", "nl", "cat"],
+    "dump_verbs": ["cat", "less", "more", "bat", "nl"],
+    "headtail_verbs": ["head", "tail"],
+    "count_only_flags": ["-c", "-l", "-L", "-q", "--count", "--files-with-matches", "--files-without-match", "--quiet"],
+    "max_single_bytes": 12288,
+    "pipeline_max_lines": 25,
+    "pipeline_max_lines_with_cut": 100,
+    "max_count_matches": 20,
+    "report_globs": [
+      "*REPORT*.md", "AUDIT*.md", "*_LOG.md", "*.log", "*.jsonl", "BRIEF_*.md",
+      "frontier_portals.md", "EXPERIMENTATION_QUEUE.md", "AGENTS.md", "SKILL.md", "QUICK_REFERENCE.md"
+    ],
+    "worker_clis": ["qwen", "claude", "vibe", "muse", "opencode", "hermes", "commandcode", "devin", "codex"],
+    "worker_prompt_flags": ["-p", "--prompt", "--print", "--prompt-file", "--query-file", "-q", "--query", "exec", "run", "chat"],
+    "allow_scripts": ["ext_worker_run.py", "reanchor_receipt.py", "crystal_formula_check.py", "epistemic_health_check.py"],
+    "allow_script_required_args": {"host_resource_guard.py": "--status"},
+    "system_verbs": ["hyprctl", "grim", "aletheion-brightness-sync", "aletheion-display", "pgrep", "pkill", "ps", "sha256sum", "wc", "stat", "file"],
+    "system_verb_required_arg_prefix": {"systemctl": "--user", "nvidia-smi": "--query-gpu"}
+  },
+  "h3_budget": {
+    "max_turn_bytes": 24576,
+    "max_symbolic_turn_bytes": 6144,
+    "max_single_bytes": 12288,
+    "max_burst_bytes": 24576,
+    "turn_ttl_seconds": 30,
+    "count_read_board_bytes": false,
+    "source_verbs": ["ls", "find", "tree", "du", "diff"],
+    "filter_verbs": ["cut", "sort", "uniq", "column", "tac", "strings", "xxd", "od", "hexdump"],
+    "git_inspection_subcommands": ["log", "show", "diff", "blame", "grep", "status", "ls-files", "cat-file", "reflog", "shortlog"]
+  },
+  "read_board": {
+    "unlimited": true,
+    "max_single_bytes": 0,
+    "h3_exempt_max_bytes": 0,
+    "fallback_bytes_per_msg": 1536,
+    "default_limit": 20,
+    "tail_scan_bytes": 262144
+  },
+  "h4_claude_ml": {
+    "patterns_ci": [
+      "quantiz", "\\bquant\\b", "dequant", "machine[- ]learning", "reinforcement[- ]learning",
+      "\\b(?:rlhf|rlvr|grpo|ppo|dpo)\\b", "\\binference\\b", "post[- ]?training", "fine[- ]?tun",
+      "\\b(?:q?lora)\\b", "evolution(?:ary)?[- ]strateg", "model[- ]architecture", "mixture[- ]of[- ]experts",
+      "\\bgguf\\b", "safetensors", "\\.slq[a-z]\\b", "pre[- ]?train", "distillation", "\\bkv[- ]?cache\\b", "\\blogits?\\b"
+    ],
+    "patterns_cs": ["\\bML\\b", "\\bRL\\b", "\\bES\\b", "\\bMoE\\b"],
+    "scope_marker_regex": "aletheia-scope\\s*[:=]\\s*(pure-lean|lean|ui|systems)\\b",
+    "scope_flag": "--scope",
+    "allowed_scopes": ["pure-lean", "lean", "ui", "systems"],
+    "prompt_file_max_bytes": 1048576,
+    "reroute_clis": ["qwen", "vibe", "muse", "hermes", "devin", "codex"]
+  },
+  "post_watermarks": {
+    "turn_warn_fraction": 0.75,
+    "session_warn_bytes": 100000,
+    "session_compact_bytes": 0
+  }
+}
