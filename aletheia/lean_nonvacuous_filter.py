@@ -37,6 +37,10 @@ Two composable stages:
                                               or bare constant-witness ``∃ x, x = c``
        - ``UNINSTANTIATED_PREDICATE_SHELL`` — abstract ``Prop`` predicate hypothesis unreferenced
                                               by the conclusion (masks vacuity)
+
+The classification is syntactic and heuristic. It reads declarations, not their
+proofs, so its accept/reject rates are sampled measurements over a benchmark and
+a held-out panel, not exact guarantees about every Lean theorem.
 """
 from __future__ import annotations
 

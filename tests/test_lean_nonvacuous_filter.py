@@ -4,6 +4,7 @@ AST non-vacuity classifier (zero external deps, zero bare asserts, 3x -I safe).
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from aletheia.lean_nonvacuous_filter import (
     NonVacuousFilterError,
@@ -91,6 +92,23 @@ class TestFailClosedLicenseGate(unittest.TestCase):
         self.assertEqual(aud["reject_rate_exact"], "1/2")
         self.assertEqual(aud["null_blocked_count"], 1)
         self.assertEqual(aud["total_copyleft_blocked"], 1)
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Real, non-vacuous Pure-Init Lean files from this repository, one per track.
+# They are held out from the synthetic rule cases above: a rule that rejects a
+# genuine theorem here fails the test.
+_HELD_OUT_ACCEPT_PANEL = (
+    "evidence/track-s62c-lean4-dissipative-epistemic-foundations/CEERFoundations/Module2_UniversalSchurDarkModeDrop.lean",
+    "evidence/track-s93-openai-omega94-vs-vpvnp-forensics/OmegaNineFourthsAndSpectrum.lean",
+    "evidence/track-s98-5org-trust-boundary-unification/TrustBoundaryUnification.lean",
+    "evidence/track-s100-tokenpage-abios-scry-and-m1max-handoff/TokenpageAbiosHandoff.lean",
+    "evidence/track-s102-drosophila-malecns-connectome/DrosophilaConnectomeOperators.lean",
+    "evidence/track-s104-kronecker-factored-embeddings/KroneckerFactoredEmbeddings.lean",
+    "evidence/track-s110-geosphere-weft-conservation/GeosphereWeftConservation.lean",
+    "evidence/track-s112-natural-systems-stage-b-lean/NaturalSystemsConservation.lean",
+)
 
 
 class TestLeanNonVacuityClassifier(unittest.TestCase):
@@ -261,6 +279,20 @@ class TestLeanNonVacuityClassifier(unittest.TestCase):
         self.assertEqual(res["vacuity_f1_exact"], "1/1")
         self.assertEqual(res["fn_vacuous_leaked"], 0)
         self.assertEqual(res["fp_genuine_rejected"], 0)
+
+    def test_held_out_real_theorems_have_no_false_rejects(self) -> None:
+        rule_rejects: dict[str, int] = {}
+        total = 0
+        for rel_path in _HELD_OUT_ACCEPT_PANEL:
+            source = (_REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            report = classify_lean_source(source)
+            self.assertGreater(report["accepted_count"], 0, rel_path)
+            self.assertEqual(report["rejected_count"], 0, (rel_path, report["rejection_reason_counts"]))
+            for reason, count in report["rejection_reason_counts"].items():
+                rule_rejects[reason] = rule_rejects.get(reason, 0) + count
+            total += report["total_theorems"]
+        self.assertEqual(rule_rejects, {})
+        self.assertGreaterEqual(total, 100)
 
     def test_safe_set_option_allowed_in_pure_init(self) -> None:
         src = (
