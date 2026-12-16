@@ -1,6 +1,6 @@
 # Aletheia — Portal-Driven Scientific Discovery & Adversarial Verification Framework
 
-**Start here:** [foundation-0.github.io/aletheia](https://foundation-0.github.io/aletheia/) · [Method](https://foundation-0.github.io/aletheia/method/) · [Joint map](https://foundation-0.github.io/aletheia/joint-map/) · [Start](https://foundation-0.github.io/aletheia/start/) · Twin site: [Cave Expedition](https://foundation-0.github.io/cave-expedition/)
+**Start here:** [aletheia.fdn0.org](https://aletheia.fdn0.org/) · [Method](https://aletheia.fdn0.org/method/) · [Joint map](https://aletheia.fdn0.org/joint-map/) · [Start](https://aletheia.fdn0.org/start/) · Twin site: [Cave Expedition](https://cave-expedition.fdn0.org/)
 
 Aletheia helps people and AI agents search for new results without fooling themselves. It keeps a rough idea alive long enough to find the sound claim inside it. Then it checks that claim with independent code before anyone calls it new.
 
@@ -160,7 +160,7 @@ aletheia/
 ├── prompts/                                   # 8 modular role & workflow prompt templates (coordinator, portal-keeper, verifier, etc.)
 ├── schemas/                                   # JSON Schemas (draft/2020-12): audit_receipt, frontier_portal, compute_handoff
 ├── adapters/                                  # Drop-in adapters for Antigravity (plugin bundle), Claude Code, Codex, Cursor, Gemini CLI & Generic LLMs
-├── docs/                                      # GitHub Pages site (foundation-0.github.io/aletheia), twin of cave-expedition site
+├── docs/                                      # GitHub Pages site (aletheia.fdn0.org), twin of cave-expedition site
 └── .github/workflows/aletheia-ci.yml          # Self-verifying CI across -I -B, -I -O -B, -I -B -W error
 ```
 
