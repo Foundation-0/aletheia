@@ -5,6 +5,8 @@ The Aletheia plugin bundle lives at [`aletheia-research/`](aletheia-research/plu
 - **Always-active global/workspace rule:** `rules/AGENTS.md` (The 5 Operational Laws)
 - **Discoverable research skill:** `skills/aletheia-research/SKILL.md` (Swarm architecture, 4-phase single-agent loop, CLI commands, anti-pattern guards)
 - **Compact reference sheet:** `skills/aletheia-research/references/QUICK_REFERENCE.md`
+- **Breakthrough auto-peel hook:** `hooks.json` (`aletheia-breakthrough-autopeel`) + `scripts/breakthrough_autopeel_check.py`, which prompts a `SOP-27` Why-Peel once for each new `N1`/`N2`/`B2+` receipt
+- **PDF layout gate:** `scripts/pdf_layout_audit.py`, which checks edge bleed, column span, overfull boxes and LaTeX source hygiene before a preprint upload (see `references/BREAKTHROUGH_AUTOPEEL_AND_PDF_GATE.md`)
 
 ## Option 1 — Automated CLI Install (Recommended)
 
