@@ -1023,7 +1023,7 @@ def verify_coc_and_welford_pillar(
     for k in range(1, 51):
         c_src = "+[+[" + ".[" * k + ">.[" + "<." + "]-" * (k + 3)
         p_src = "+[+[" + ".[" * k + ">.[" + ">." + "]" * (k + 3)
-        cases.append((f"adv_budget_{k}", c_src, p_src, "inconclusive"))
+        cases.append((f"adv_deep_proof_{k}", c_src, p_src, "proved"))
 
     require_ok(len(cases) >= min_cases, "COC_CORPUS_TOO_SMALL", "CoC corpus below minimum size")
     proved_cnt = 0
@@ -1036,8 +1036,7 @@ def verify_coc_and_welford_pillar(
         p_built = coc_build(p_src, c_built["context"], 160)
         ast_pair = (c_built["term"], p_built["term"])
         built_ast_pairs.add(ast_pair)
-        step_lim = 2 if exp_status == "inconclusive" else 2000000
-        status, reason = verifier_fn(c_src, p_src, steps=step_lim, depth=160)
+        status, reason = verifier_fn(c_src, p_src, steps=2000000, depth=160)
         require_ok(status == exp_status, "COC_STATUS_MISMATCH", f"case {name}: got {status} ({reason}) != {exp_status}")
         if status == "proved":
             proved_cnt = proved_cnt + 1
@@ -1057,8 +1056,17 @@ def verify_coc_and_welford_pillar(
     except CoCInvalid as exc:
         type_in_type_rejected = (str(exc) == "coc_type_has_no_type")
     require_ok(type_in_type_rejected, "COC_TYPE_IN_TYPE", "Type : Type must be rejected")
-    sample_t = coc_lam(COC_PROP, coc_pi(coc_var(0), coc_app(coc_var(0), coc_var(1))))
-    require_ok(coc_shift(sample_t, 0, 0) == sample_t, "COC_SHIFT_ZERO", "de Bruijn shift-0 identity failed")
+    sample_t = coc_lam(COC_PROP, coc_app(coc_var(0), coc_var(1)))
+    shifted_t = coc_shift(sample_t, 1, 0)
+    expected_shifted = coc_lam(COC_PROP, coc_app(coc_var(0), coc_var(2)))
+    require_ok(shifted_t == expected_shifted, "COC_SHIFT_UNDER_BINDER", "de Bruijn shift-by-1 under a binder failed")
+    require_ok(coc_shift(shifted_t, -1, 0) == sample_t, "COC_SHIFT_ROUNDTRIP", "de Bruijn shift round-trip failed")
+    substituted_t = coc_subst(shifted_t, coc_var(0), CoCBudget())
+    require_ok(
+        substituted_t == coc_lam(COC_PROP, coc_app(coc_var(0), coc_var(1))),
+        "COC_SUBST_UNDER_BINDER",
+        "de Bruijn substitution under a binder failed",
+    )
 
     return {
         "streams_checked": len(streams),
@@ -1072,7 +1080,7 @@ def verify_coc_and_welford_pillar(
         "coc_unique_ast_pairs": len(built_ast_pairs),
         "coc_unique_proved_ast_pairs": len(proved_ast_pairs),
         "type_in_type_rejected": True,
-        "debruijn_shift_zero_ok": True,
+        "debruijn_shift_roundtrip_ok": True,
     }
 
 
@@ -1385,9 +1393,9 @@ def build_certificate_payload() -> dict[str, Any]:
         ),
         "gate2_coc_220_cases_and_welford_merge": (
             p2["coc_total_cases"] == 220
-            and p2["coc_proved"] == 56
+            and p2["coc_proved"] == 106
             and p2["coc_not_proved"] == 114
-            and p2["coc_inconclusive"] == 50
+            and p2["coc_inconclusive"] == 0
             and p2["type_in_type_rejected"]
         ),
         "gate3_tbsda_four_thirds_counterterm": (

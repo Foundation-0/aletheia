@@ -3,7 +3,7 @@
 - **Study ID:** `zset_coc_tbsda_audits`
 - **Oracle Class / Mode:** `exact` (`cpu_only_pure_q_stdlib`)
 - **Overall Pass:** `True` (`R5 killed: 20/20`)
-- **Payload SHA-256:** `608794a586a4926fc58f4a2e5a8ad35b15d42d560075fead2ff3894112576281`
+- **Payload SHA-256:** `f1c5a201ba5ac72e6541c6cbea3009c68d7542b3a26c829c59934eaf7d0d8361`
 
 ## Gate Scorecard
 | Gate | Status |
@@ -19,7 +19,7 @@
 - Foreign-key containment gate verified (`>= 9/10` pass `9/10` vs reject `4/5` + dense `1..N` surrogate-ID ambiguity trap caught).
 
 ## Pillar 2 — `0hq/mean` CoC Differential Kernel & Exact Welford Merge
-- Clean-room 8-op CoC kernel verified `220` distinct AST pairs (`proved=56`, `not_proved=114`, `inconclusive=50`, `unique_ast_pairs=220`, `unique_proved_ast_pairs=56`), rejecting `Type : Type` and open-scope axiom smuggling.
+- Clean-room 8-op CoC kernel verified `220` distinct AST pairs (`proved=106`, `not_proved=114`, `inconclusive=0`, `unique_ast_pairs=220`, `unique_proved_ast_pairs=106`), rejecting `Type : Type` and open-scope axiom smuggling.
 - Exact `Q` weighted-mean associativity, shift-invariant variance decomposition, Chan parallel Welford merge, Euclidean carry conservation, and 53-bit IEEE-754 binary64 catastrophic cancellation separation (`exact=6`, `shifted_sum_sq=5`, `naive_bin64=0`) verified across `5` multi-partition streams.
 
 ## Pillar 3 — `-4/3` `TB-SDA` Shared-Basis Cutoff Counterterm Audit
