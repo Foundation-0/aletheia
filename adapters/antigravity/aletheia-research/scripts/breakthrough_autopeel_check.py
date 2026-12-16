@@ -77,11 +77,19 @@ _STRONG_MARKERS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("verdict:N1/N2", "\"verdict\"", re.compile(r"\"verdict\"\s*:\s*\"N[12](?![0-9])", re.IGNORECASE)),
     ("N1 exact", "exact", re.compile(r"\bN1[ _-]exact\b", re.IGNORECASE)),
     ("N1 candidate", "candidate", re.compile(r"\bN1[ _-]candidate\b", re.IGNORECASE)),
+    (
+        "N1/N2 claim",
+        "n",
+        re.compile(
+            r"\bN[12]\s+(?:PROVED|DISPROVED|SHARPENED|SHARP|local|breakthrough|theorem|bound|wall|obstruction|unlock)\b",
+            re.IGNORECASE,
+        ),
+    ),
     ("PROMOTE_TO_STAGE2", "promote_to_stage2", re.compile(r"\bPROMOTE_TO_STAGE2\b")),
     ("TIER=B2+", "=", re.compile(r"\b(?:BREAKTHROUGH_)?(?:TIER|VERDICT)\s*=\s*B[2-4]\b")),
 )
-_PASS_RE = re.compile(r"\bSTATUS\s*=\s*PASS\b")
-_PASS_COMPANIONS = ("CERT_SHA256=", "TOP_PURE_INIT_LEAN_TARGETS=")
+_PASS_RE = re.compile(r"\b(STATUS|VERIFY_3X_I)\s*[:=]\s*PASS\b")
+_PASS_COMPANION_RE = re.compile(r"\b(CERT_SHA256|TOP_PURE_INIT_LEAN_TARGETS)\s*[:=]")
 _NEG_CONTENT = ("PR_URL=",)
 _NEG_PATH_TOKENS = (
     "pr_receipt",
@@ -100,7 +108,7 @@ _NEG_PATH_TOKENS = (
 )
 _SKIP_DIRS = frozenset({".git", ".lake", "node_modules", "__pycache__", ".venv", "venv", ".cache"})
 _RELEVANT_ARG_RE = re.compile(
-    r"_receipt\.txt|_CERT\.json|_REPORT\.md|FULL_PAPER_DOSSIER|WHY_PEEL|COMPANION_AND_KMS|scratch",
+    r"_receipt\.txt|_CERT\.json|_REPORT\.md|REPORT_[^/\s]+\.md|FULL_PAPER_DOSSIER|WHY_PEEL|COMPANION_AND_KMS|scratch",
     re.IGNORECASE,
 )
 _PATH_ARG_KEYS = ("targetfile", "absolutepath", "path", "file_path", "filepath", "target_file")
@@ -152,6 +160,7 @@ def _is_candidate_name(name: str) -> bool:
         name.endswith("_receipt.txt")
         or name.endswith("_CERT.json")
         or name.endswith("_REPORT.md")
+        or (name.startswith("REPORT_") and name.endswith(".md"))
         or name == "FULL_PAPER_DOSSIER.md"
     )
 
@@ -204,14 +213,23 @@ def classify_text(text: str) -> list[str]:
     if any(neg in text for neg in _NEG_CONTENT):
         return []
     low = text.lower()
-    if "n1" not in low and "n2" not in low and "stage2" not in low and "status" not in low and "b2" not in low \
-            and "b3" not in low and "b4" not in low:
+    if (
+        "n1" not in low
+        and "n2" not in low
+        and "stage2" not in low
+        and "status" not in low
+        and "verify_3x_i" not in low
+        and "b2" not in low
+        and "b3" not in low
+        and "b4" not in low
+    ):
         return []
     found = [label for label, lit, rx in _STRONG_MARKERS if lit in low and rx.search(text)]
-    if "STATUS" in text and _PASS_RE.search(text):
-        companions = [c.rstrip("=") for c in _PASS_COMPANIONS if c in text]
+    pass_match = _PASS_RE.search(text) if ("STATUS" in text or "VERIFY_3X_I" in text) else None
+    if pass_match is not None:
+        companions = sorted(set(_PASS_COMPANION_RE.findall(text)))
         if companions:
-            found.append("STATUS=PASS+" + "+".join(companions))
+            found.append(f"{pass_match.group(1)}=PASS+" + "+".join(companions))
     return found
 
 

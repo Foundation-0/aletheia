@@ -282,9 +282,36 @@ def test_static_hygiene(_sb: Sandbox) -> None:
     _check(os.access(SCRIPT, os.X_OK), "script must be executable")
 
 
+def test_verify_3x_i_and_report_prefix_regression(sb: Sandbox) -> None:
+    sb.write(
+        "frontier_tao_beyond_companion_receipt.txt",
+        "TAO BEYOND COMPANION\nVERIFY_3X_I=PASS\nCERT_SHA256=75c4f8ff\nLAW_4=N0 base, N1 local deductions, N2 unclaimed.\n",
+    )
+    sb.write(
+        "portal_1337_dec16_wave_receipt.txt",
+        "PORTAL wave\nVERIFY_3X_I: PASS\nCERT_SHA256: 6b611c13\nLAW-4: N2 none | N1 Cerny table\n",
+    )
+    sb.write(
+        "cluster_report_prefix/REPORT_NEW_WALL.md",
+        "# Wall\nN1 PROVED sharp bound.\n",
+    )
+    sb.write(
+        "benign_n0_receipt.txt",
+        "LAW_4=N0 background only, N2 unclaimed, N2 none.\nAUDIT_CHECK=PASS\n",
+    )
+    res = sb.scan()
+    unpeeled = {item["cluster_id"]: item["markers"] for item in res["unpeeled"]}
+    for cid in ("frontier_tao_beyond_companion", "portal_1337_dec16_wave", "cluster_report_prefix"):
+        if cid not in unpeeled:
+            raise AssertionError(f"expected unpeeled cluster {cid}, got {unpeeled}")
+    if "benign_n0" in unpeeled:
+        raise AssertionError(f"false positive on benign N0/unclaimed receipt: {unpeeled}")
+
+
 TESTS: list[Callable[[Sandbox], None]] = [
     test_positive_detection,
     test_negative_filters,
+    test_verify_3x_i_and_report_prefix_regression,
     test_clearance_by_treatise,
     test_preinvocation_one_shot_dedup,
     test_worker_role_silent_and_non_consuming,
