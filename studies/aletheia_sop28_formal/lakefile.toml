@@ -1,0 +1,5 @@
+name = "TangentialApertureGate"
+defaultTargets = ["TangentialApertureGate"]
+
+[[lean_lib]]
+name = "TangentialApertureGate"

@@ -1,0 +1,118 @@
+name: RLVR Information-Theoretic Bounds Study CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "studies/rlvr_info_bounds/**"
+      - ".github/workflows/rlvr-info-bounds-ci.yml"
+  pull_request:
+    paths:
+      - "studies/rlvr_info_bounds/**"
+      - ".github/workflows/rlvr-info-bounds-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-rlvr-info-bounds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install aletheia-method (zero external dependencies)
+        run: |
+          python3 -m pip install --no-deps .
+
+      - name: Cache Lean 4.36.0 toolchain
+        id: cache-lean4
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.tool_cache }}/lean-4.36.0
+          key: lean4-v4.36.0-${{ runner.os }}-${{ runner.arch }}-2b7ab1ed
+
+      - name: Install Lean 4.36.0 from SHA-256-verified official release
+        if: steps.cache-lean4.outputs.cache-hit != 'true'
+        env:
+          LEAN_TARBALL_URL: "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst"
+          LEAN_TARBALL_SHA256: "2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb"
+          LEAN_DIR: ${{ runner.tool_cache }}/lean-4.36.0
+          TMP_ARCHIVE: ${{ runner.temp }}/lean-4.36.0-linux.tar.zst
+        run: |
+          set -euo pipefail
+          [ "$(uname -m)" = "x86_64" ]
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 5 \
+            -o "$TMP_ARCHIVE" "$LEAN_TARBALL_URL"
+          printf '%s  %s\n' "$LEAN_TARBALL_SHA256" "$TMP_ARCHIVE" | sha256sum -c -
+          mkdir -p "$LEAN_DIR"
+          tar --zstd -xf "$TMP_ARCHIVE" --strip-components=1 -C "$LEAN_DIR"
+          rm -f "$TMP_ARCHIVE"
+
+      - name: Add Lean 4.36.0 to PATH and verify version
+        env:
+          LEAN_DIR: ${{ runner.tool_cache }}/lean-4.36.0
+        run: |
+          set -euo pipefail
+          echo "$LEAN_DIR/bin" >> "$GITHUB_PATH"
+          "$LEAN_DIR/bin/lean" --version | grep -Fq "version 4.36.0"
+
+      - name: Direct Lean 4.36.0 lake build, leanchecker --fresh, and VerifyAxioms check
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 -I -B - <<'PY'
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import tempfile
+
+          study = Path("studies/rlvr_info_bounds")
+          expected_log = (study / "axiom_audit.log").read_text(encoding="utf-8")
+          with tempfile.TemporaryDirectory() as td:
+              proj = Path(td) / "leanproj"
+              shutil.copytree(study, proj, ignore=shutil.ignore_patterns(".lake", "__pycache__"))
+              subprocess.run(["lake", "build"], cwd=proj, check=True)
+              subprocess.run(["lake", "env", "leanchecker", "--fresh", "RLVRInfoBounds"], cwd=proj, check=True)
+              ax = subprocess.run(
+                  ["lake", "env", "lean", "VerifyAxioms.lean"],
+                  cwd=proj,
+                  capture_output=True,
+                  text=True,
+                  check=True,
+              )
+              if ax.stdout != expected_log:
+                  raise SystemExit("VerifyAxioms.lean stdout != axiom_audit.log")
+          print("RLVR_DIRECT_LEAN_PASS=1")
+          PY
+
+      - name: Run 3-mode isolated Python verifier, R5 suite, and aletheia audit-check
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          set -euo pipefail
+          (
+            cd studies/rlvr_info_bounds
+            python3 -I -B verify_rlvr_info_bounds.py --live-lean --check > /tmp/rlvr_1.json
+            python3 -I -O -B verify_rlvr_info_bounds.py --live-lean --check > /tmp/rlvr_2.json
+            python3 -I -B -W error verify_rlvr_info_bounds.py --live-lean --check > /tmp/rlvr_3.json
+            cmp -s /tmp/rlvr_1.json /tmp/rlvr_2.json
+            cmp -s /tmp/rlvr_1.json /tmp/rlvr_3.json
+            rm -f /tmp/rlvr_1.json /tmp/rlvr_2.json /tmp/rlvr_3.json
+            python3 -I -B test_rlvr_info_bounds_r5.py
+            python3 -I -O -B test_rlvr_info_bounds_r5.py
+            python3 -I -B -W error test_rlvr_info_bounds_r5.py
+          )
+          python3 -I -B -m aletheia audit-check studies/rlvr_info_bounds --safety-scan --json
+          git status --porcelain --untracked-files=all | grep -q . && { echo "Dirty working tree"; exit 1; } || true

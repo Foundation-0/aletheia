@@ -310,22 +310,75 @@ def _is_symlink_at(dfd: int, name: str) -> bool:
         return False
 
 
+def _step_dir_nofollow(
+    cur_fd: int,
+    comp: str,
+    *,
+    raise_on_missing: bool,
+    symlink_msg: str,
+) -> int | None:
+    """Step one directory component with lstat pre-check + O_DIRECTORY|O_NOFOLLOW + fstat parity."""
+    if comp in ("", "."):
+        return cur_fd
+    try:
+        st_l = os.lstat(comp, dir_fd=cur_fd)
+    except OSError as exc:
+        if not raise_on_missing:
+            return None
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            raise ClaimWitnessError("FILE_NOT_FOUND", "ancestor directory not found") from exc
+        raise ClaimWitnessError("FILE_READ_ERROR", f"cannot lstat ancestor: {exc}") from exc
+    if stat.S_ISLNK(st_l.st_mode):
+        raise ClaimWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", symlink_msg)
+    if not stat.S_ISDIR(st_l.st_mode):
+        if not raise_on_missing:
+            return None
+        raise ClaimWitnessError("FILE_NOT_FOUND", "ancestor directory not found")
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        nxt = os.open(comp, dir_flags, dir_fd=cur_fd)
+    except OSError as exc:
+        if _is_symlink_at(cur_fd, comp) or exc.errno == errno.ELOOP:
+            raise ClaimWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", symlink_msg) from exc
+        if not raise_on_missing:
+            return None
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            raise ClaimWitnessError("FILE_NOT_FOUND", "ancestor directory not found") from exc
+        raise ClaimWitnessError("FILE_READ_ERROR", f"cannot open ancestor: {exc}") from exc
+    try:
+        st_f = os.fstat(nxt)
+        if (
+            stat.S_ISLNK(st_f.st_mode)
+            or (not stat.S_ISDIR(st_f.st_mode))
+            or st_f.st_dev != st_l.st_dev
+            or st_f.st_ino != st_l.st_ino
+        ):
+            raise ClaimWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", symlink_msg)
+        return nxt
+    except BaseException:
+        os.close(nxt)
+        raise
+
+
 def _check_pwd_no_symlinks() -> None:
     pwd = os.environ.get("PWD")
     if pwd is None or not os.path.isabs(pwd):
         return
     _require_valid_utf8_str(pwd, "PWD")
-    cur_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    cur_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for comp in Path(pwd).parts[1:]:
-            try:
-                nxt = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
-            except OSError as exc:
-                if _is_symlink_at(cur_fd, comp):
-                    raise ClaimWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", "symlink ancestor in PWD") from exc
+            nxt = _step_dir_nofollow(
+                cur_fd,
+                comp,
+                raise_on_missing=False,
+                symlink_msg="symlink ancestor in PWD",
+            )
+            if nxt is None:
                 return
-            os.close(cur_fd)
-            cur_fd = nxt
+            if nxt != cur_fd:
+                os.close(cur_fd)
+                cur_fd = nxt
     finally:
         os.close(cur_fd)
 
@@ -339,17 +392,20 @@ def require_no_symlink_path(path: Path) -> None:
     if not parts:
         return
     ancestors, leaf = parts[:-1], parts[-1]
-    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY)
+    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for comp in ancestors:
-            try:
-                nxt = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
-            except OSError as exc:
-                if _is_symlink_at(cur_fd, comp):
-                    raise ClaimWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", "symlink ancestor forbidden") from exc
+            nxt = _step_dir_nofollow(
+                cur_fd,
+                comp,
+                raise_on_missing=False,
+                symlink_msg="symlink ancestor forbidden",
+            )
+            if nxt is None:
                 return
-            os.close(cur_fd)
-            cur_fd = nxt
+            if nxt != cur_fd:
+                os.close(cur_fd)
+                cur_fd = nxt
         if _is_symlink_at(cur_fd, leaf):
             raise ClaimWitnessError("SYMLINK_FORBIDDEN", "symlink target path forbidden")
     finally:
@@ -365,19 +421,18 @@ def _open_parent_dir_fd(path: Path) -> tuple[int, str]:
     if len(parts) == 0 or parts[-1] == "..":
         raise ClaimWitnessError("FILE_NOT_FOUND", "path must name a regular file")
     ancestors, leaf = parts[:-1], parts[-1]
-    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY)
+    cur_fd = os.open("/" if is_abs else ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for comp in ancestors:
-            try:
-                nxt = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=cur_fd)
-            except OSError as exc:
-                if _is_symlink_at(cur_fd, comp):
-                    raise ClaimWitnessError("SYMLINK_ANCESTOR_FORBIDDEN", "symlink ancestor forbidden") from exc
-                if exc.errno in (errno.ENOENT, errno.ENOTDIR):
-                    raise ClaimWitnessError("FILE_NOT_FOUND", "ancestor directory not found") from exc
-                raise ClaimWitnessError("FILE_READ_ERROR", f"cannot open ancestor: {exc}") from exc
-            os.close(cur_fd)
-            cur_fd = nxt
+            nxt = _step_dir_nofollow(
+                cur_fd,
+                comp,
+                raise_on_missing=True,
+                symlink_msg="symlink ancestor forbidden",
+            )
+            if nxt is not None and nxt != cur_fd:
+                os.close(cur_fd)
+                cur_fd = nxt
         return cur_fd, leaf
     except BaseException:
         os.close(cur_fd)
@@ -389,7 +444,17 @@ def read_strict_utf8_file(path: Path, *, max_bytes: int = MAX_JSON_BYTES) -> tup
     dfd, leaf = _open_parent_dir_fd(path)
     try:
         try:
-            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            st_l = os.lstat(leaf, dir_fd=dfd)
+        except OSError as exc:
+            if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+                raise ClaimWitnessError("FILE_NOT_FOUND", "regular file not found") from exc
+            raise ClaimWitnessError("FILE_READ_ERROR", f"cannot lstat file: {exc}") from exc
+        if stat.S_ISLNK(st_l.st_mode):
+            raise ClaimWitnessError("SYMLINK_FORBIDDEN", "symlink target path forbidden")
+        if not stat.S_ISREG(st_l.st_mode):
+            raise ClaimWitnessError("FILE_NOT_FOUND", "regular file not found")
+        try:
+            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
         except OSError as exc:
             if exc.errno == errno.ELOOP:
                 raise ClaimWitnessError("SYMLINK_FORBIDDEN", "symlink target path forbidden") from exc
@@ -398,6 +463,8 @@ def read_strict_utf8_file(path: Path, *, max_bytes: int = MAX_JSON_BYTES) -> tup
             raise ClaimWitnessError("FILE_READ_ERROR", f"cannot open file: {exc}") from exc
         try:
             st = os.fstat(fd)
+            if stat.S_ISLNK(st.st_mode) or st.st_dev != st_l.st_dev or st.st_ino != st_l.st_ino:
+                raise ClaimWitnessError("SYMLINK_FORBIDDEN", "symlink target path forbidden")
             if not stat.S_ISREG(st.st_mode):
                 raise ClaimWitnessError("FILE_NOT_FOUND", "regular file not found")
             chunks: list[bytes] = []

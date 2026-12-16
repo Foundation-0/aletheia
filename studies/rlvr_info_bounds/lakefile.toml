@@ -1,0 +1,6 @@
+name = "RLVRInfoBounds"
+version = "0.1.0"
+defaultTargets = ["RLVRInfoBounds"]
+
+[[lean_lib]]
+name = "RLVRInfoBounds"

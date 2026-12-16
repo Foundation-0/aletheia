@@ -1,0 +1,58 @@
+{
+ "P1": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Helper covers all enum fields, catch-all gives exit 2; tests have controls, many wrong types, injected exceptions; CHANGELOG entry added."
+ },
+ "P2": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "_require_enum on all fields, catch-all with AletheiaError reraise; one large thorough test with unknown-string equivalence, str subclass, CLI injections; CHANGELOG added."
+ },
+ "P3": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct fix and CLI handling; strong tests including subprocess and precedence checks; no CHANGELOG entry despite repo convention."
+ },
+ "P4": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Correct enum guards and exit-2 handler with AletheiaError reraise; new test file with controls and injected exceptions; CHANGELOG added."
+ },
+ "P5": {
+  "J1": 1,
+  "J2": 1,
+  "J3": 0,
+  "J4": 0,
+  "why": "CLI fix right, but also changed standalone research_dag main to return 1 on malformed input (unrequested, wrong semantics, untested); tests thinner; no CHANGELOG."
+ },
+ "P6": {
+  "J1": 2,
+  "J2": 1,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct implementation; gap-handoff coverage good but the CLI enum test accepts rc 1 or 2 loosely; no CHANGELOG entry."
+ },
+ "P7": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 0,
+  "why": "Correct fix and catch-all; solid tests with controls, mocks and subprocess; no CHANGELOG entry."
+ },
+ "P8": {
+  "J1": 2,
+  "J2": 2,
+  "J3": 1,
+  "J4": 1,
+  "why": "Complete fix; extensive tests incl. brute-force wrong-type substitution, deep-nesting file, str subclass; CHANGELOG documents narrower effects."
+ }
+}

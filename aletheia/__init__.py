@@ -57,6 +57,34 @@ from .lean_nonvacuous_filter import (
     verify_license_file_text,
     verify_source_spdx_header,
 )
+from .sop12_guard import (
+    detect_confirmation_stall,
+    diagnose_sop12_board,
+    diagnose_sop12_transcript,
+    check_sop12_pattern,
+)
+from .law2b_rescue_guard import (
+    detect_premature_closure,
+    diagnose_law2b_audit_log,
+    diagnose_law2b_report,
+    diagnose_law2b_verdict_json,
+    check_law2b_pattern,
+)
+from .cite_witness import (
+    CITE_AUDIT_SCHEMA,
+    CiteWitnessError,
+    audit_pdf_supplements,
+    build_coordinate_index,
+    verify_coordinate_claim,
+    match_citations_linear,
+    audit_reference_identifiers,
+    scan_lean_citation_source,
+    audit_repo_citation_metadata,
+    audit_lean_citation_claim,
+    scan_pdf_zone_b_airlock,
+    run_cite_audit,
+    run_cite_witness_self_test,
+)
 
 __all__ = [
     "__version__",
@@ -106,4 +134,26 @@ __all__ = [
     "evaluate_repo_license",
     "verify_license_file_text",
     "verify_source_spdx_header",
+    "detect_confirmation_stall",
+    "diagnose_sop12_board",
+    "diagnose_sop12_transcript",
+    "check_sop12_pattern",
+    "detect_premature_closure",
+    "diagnose_law2b_audit_log",
+    "diagnose_law2b_report",
+    "diagnose_law2b_verdict_json",
+    "check_law2b_pattern",
+    "CITE_AUDIT_SCHEMA",
+    "CiteWitnessError",
+    "audit_pdf_supplements",
+    "build_coordinate_index",
+    "verify_coordinate_claim",
+    "match_citations_linear",
+    "audit_reference_identifiers",
+    "scan_lean_citation_source",
+    "audit_repo_citation_metadata",
+    "audit_lean_citation_claim",
+    "scan_pdf_zone_b_airlock",
+    "run_cite_audit",
+    "run_cite_witness_self_test",
 ]

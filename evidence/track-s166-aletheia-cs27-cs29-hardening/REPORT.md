@@ -78,7 +78,7 @@ Both domain-stripped fixtures trigger zero target-domain keywords while scoring 
 - **3x `-I` R4 Isolated Parity (`-I -B`, `-I -O -B`, `-I -B -W error`):**
   - `tests/test_cs27_cs29_hardening_r5.py`: `8/8` tests pass across all 3 modes (`0` bare asserts, `0` skips).
   - `evidence/track-s166-aletheia-cs27-cs29-hardening/test_s166_cs27_cs29_r5.py`: `3/3` tests pass across all 3 modes.
-  - `s166_cs27_cs29_certificate.json`: `payload_sha256 = 196e411572b77060c9fc303a95aa9251760163891523d2529b46dfffc6c8546f`, verified via offline `--check` (`lean_static_status=STATIC_PASS`, `live_lean_checked=false`) and in both writable and RO (`chmod a-w`) modes with `--live-lean` (`LIVE_LEAN_4_36_0_PASS`, `live_lean_checked=true`, `12` theorems, `0` `.lake/` residue).
+  - `s166_cs27_cs29_certificate.json`: `payload_sha256 = 8a5eaf454ea1423b1942d96db71c75b5e7577537a19910ed0b488fba8933df68`, verified via offline `--check` (`lean_static_status=STATIC_PASS`, `live_lean_checked=false`) and in both writable and RO (`chmod a-w`) modes with `--live-lean` (`LIVE_LEAN_4_36_0_PASS`, `live_lean_checked=true`, `12` theorems, `0` `.lake/` residue).
 - **Dual R5 Mutation Testing (`aletheia mutate --max-mutants 0`):**
   - `verify_s166_cs27_cs29.py`: `144/144` default + `144/144` `--guards _need` (`100.0%`)
   - `aletheia/_strict_zone_b.py`: `26/26` default + `26/26` `--guards require` (`100.0%`)
@@ -96,7 +96,7 @@ Both domain-stripped fixtures trigger zero target-domain keywords while scoring 
 
 | Artifact | SHA-256 |
 |----------|---------|
-| `aletheia/_strict_zone_b.py` | `a485ad959ec76e59687947fa2a4646ce0d4022023cc12cdfa045b330f4305ad3` |
+| `aletheia/_strict_zone_b.py` | `ed5777d58904a9531d752f644a1b7dfb27d19cf6dbc98d4762c891e206d308ab` |
 | `aletheia/portfolio_dag.py` | `f34cbea939a372c9b214e4bd49eac4641b9ce733471650b636d64e729724b288` |
 | `aletheia/portal_interpose.py` | `cea67b98b9f9cb0c931d5895288941f9ecd1cfa479e6331cd9aac6a550a8479f` |
 | `aletheia/thin_coordinator.py` | `26b62a9d4ded6b8e2dcb499cb015342d48474b8980e8e3e77e734eecdb24e41f` |
@@ -111,4 +111,4 @@ Both domain-stripped fixtures trigger zero target-domain keywords while scoring 
 | `evidence/track-s166-aletheia-cs27-cs29-hardening/verify_s166_cs27_cs29.py` | `f98e837a93a71a84382dab65a984857a02de95109108f1ecbcffcedf6861706e` |
 | `evidence/track-s166-aletheia-cs27-cs29-hardening/s166_cs27_cs29_audit.py` | `8cbd1c378f5dda6e7722e9483f183abc6baf1ba75f7eedcb811c3c10d65fc809` |
 | `evidence/track-s166-aletheia-cs27-cs29-hardening/test_s166_cs27_cs29_r5.py` | `3d846602f702f35367bdd1d66f4d4cc24ca9db9aabcaf972cf279f3c4076d9bc` |
-| `evidence/track-s166-aletheia-cs27-cs29-hardening/s166_cs27_cs29_certificate.json` | `2bbc912ad3744782ec093ba3e7f184c4daf4ded85990e1b2e68d6c6cb215bd43` |
+| `evidence/track-s166-aletheia-cs27-cs29-hardening/s166_cs27_cs29_certificate.json` | `e8a87a575381b6bdf5852959e616f1cd04d1bd4904c2a33781eef142187e1514` |

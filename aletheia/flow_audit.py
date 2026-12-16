@@ -142,12 +142,24 @@ def _require_concrete_path(val: Any, label: str) -> Path:
 
 
 def _open_dir_chain(dir_parts: Sequence[str], *, start_abs: bool, label: str) -> int:
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     try:
         cur_fd = os.open("/" if start_abs else ".", flags)
     except OSError as exc:
         raise AletheiaError("FILE_READ_ERROR", f"{label}: cannot open base directory ({exc})") from exc
     for comp in dir_parts:
+        try:
+            st_l = os.lstat(comp, dir_fd=cur_fd)
+        except OSError as exc:
+            os.close(cur_fd)
+            if exc.errno == errno.ENOENT:
+                raise AletheiaError("FILE_NOT_FOUND", f"{label}: missing ancestor {comp!r}") from exc
+            if exc.errno == errno.ENOTDIR:
+                raise AletheiaError("SYMLINK_FORBIDDEN", f"{label}: non-dir ancestor {comp!r}") from exc
+            raise AletheiaError("FILE_READ_ERROR", f"{label}: ancestor lstat failed ({exc})") from exc
+        if stat.S_ISLNK(st_l.st_mode) or not stat.S_ISDIR(st_l.st_mode):
+            os.close(cur_fd)
+            raise AletheiaError("SYMLINK_FORBIDDEN", f"{label}: symlink or non-dir ancestor {comp!r}")
         try:
             nxt_fd = os.open(comp, flags, dir_fd=cur_fd)
         except OSError as exc:
@@ -157,6 +169,19 @@ def _open_dir_chain(dir_parts: Sequence[str], *, start_abs: bool, label: str) ->
             if exc.errno == errno.ENOENT:
                 raise AletheiaError("FILE_NOT_FOUND", f"{label}: missing ancestor {comp!r}") from exc
             raise AletheiaError("FILE_READ_ERROR", f"{label}: ancestor open failed ({exc})") from exc
+        try:
+            st_f = os.fstat(nxt_fd)
+            if (
+                stat.S_ISLNK(st_f.st_mode)
+                or (not stat.S_ISDIR(st_f.st_mode))
+                or st_f.st_dev != st_l.st_dev
+                or st_f.st_ino != st_l.st_ino
+            ):
+                raise AletheiaError("SYMLINK_FORBIDDEN", f"{label}: ancestor identity mismatch on {comp!r}")
+        except BaseException:
+            os.close(nxt_fd)
+            os.close(cur_fd)
+            raise
         os.close(cur_fd)
         cur_fd = nxt_fd
     return cur_fd
@@ -216,7 +241,16 @@ def _read_regular_text_safe(path: Path, label: str, *, max_bytes: int) -> str:
     fd: int | None = None
     try:
         try:
-            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            st_l = os.lstat(leaf, dir_fd=dfd)
+        except OSError as exc:
+            if exc.errno == errno.ENOENT:
+                raise AletheiaError("FILE_NOT_FOUND", f"{label}: file not found") from exc
+            raise AletheiaError("FILE_READ_ERROR", f"{label}: lstat failed ({exc})") from exc
+        if stat.S_ISLNK(st_l.st_mode):
+            raise AletheiaError("SYMLINK_FORBIDDEN", f"{label}: symlink leaf forbidden")
+        require_ok(stat.S_ISREG(st_l.st_mode), "NOT_A_REGULAR_FILE", f"{label}: target must be regular file")
+        try:
+            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
         except OSError as exc:
             if exc.errno == errno.ELOOP:
                 raise AletheiaError("SYMLINK_FORBIDDEN", f"{label}: symlink leaf forbidden") from exc
@@ -224,6 +258,8 @@ def _read_regular_text_safe(path: Path, label: str, *, max_bytes: int) -> str:
                 raise AletheiaError("FILE_NOT_FOUND", f"{label}: file not found") from exc
             raise AletheiaError("FILE_READ_ERROR", f"{label}: open failed ({exc})") from exc
         st = os.fstat(fd)
+        if stat.S_ISLNK(st.st_mode) or st.st_dev != st_l.st_dev or st.st_ino != st_l.st_ino:
+            raise AletheiaError("SYMLINK_FORBIDDEN", f"{label}: symlink leaf identity mismatch")
         require_ok(stat.S_ISREG(st.st_mode), "NOT_A_REGULAR_FILE", f"{label}: target must be regular file")
         chunks: list[bytes] = []
         total = 0

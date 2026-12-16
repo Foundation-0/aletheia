@@ -6,7 +6,7 @@
 
 | Platform | Adapter Directory | Mechanism | 1-Line Automated Install (`aletheia` CLI) | Manual Copy Target |
 |---|---|---|---|---|
-| **Antigravity (AGY)** | [`antigravity/`](antigravity/README.md) & [`.agents/plugins/aletheia-research/`](../.agents/plugins/aletheia-research/plugin.json) | Native plugin (global rule + skill + references) | `python3 -m aletheia install --target antigravity` | `~/.gemini/config/plugins/aletheia-research/` (global) or `<repo>/.agents/plugins/aletheia-research/` |
+| **Antigravity (AGY)** | [`antigravity/`](antigravity/README.md) & [`antigravity/aletheia-research/`](antigravity/aletheia-research/plugin.json) | Native plugin (global rule + skill + references) | `python3 -m aletheia install --target antigravity` | `~/.gemini/config/plugins/aletheia-research/` (global) or `<repo>/.agents/plugins/aletheia-research/` |
 | **Claude Code** | [`claude-code/`](claude-code/README.md) | `CLAUDE.md` + plugin manifest + `/aletheia` command + subagent specs | `python3 -m aletheia install --target claude-code --dest <repo>` | `<repo>/CLAUDE.md` + `<repo>/.claude/` |
 | **OpenAI Codex / AGENTS.md** | [`codex/`](codex/README.md) | Universal `AGENTS.md` rule file | `python3 -m aletheia install --target codex --dest <repo>` | `<repo>/AGENTS.md` |
 | **Cursor** | [`cursor/`](cursor/README.md) | `.cursor/rules/aletheia-research.mdc` (always-apply MDC rule) | `python3 -m aletheia install --target cursor --dest <repo>` | `<repo>/.cursor/rules/aletheia-research.mdc` |

@@ -666,6 +666,47 @@ class TestContinualToroidFlowR5(unittest.TestCase):
             _expect_err(lambda: fa._open_dir_chain(["any"], start_abs=False, label="m011"), "FILE_READ_ERROR", "base open EACCES")
             _expect_err(lambda: fa._open_dir_chain([], start_abs=True, label="m011abs"), "FILE_READ_ERROR", "abs base open EACCES")
 
+    def test_06_gvisor_nofollow_dir_symlink_bypass_blocked(self) -> None:
+        from unittest import mock as _mock
+
+        with tempfile.TemporaryDirectory(prefix="fa_gvisor_") as td:
+            root = Path(os.path.realpath(td))
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            good_board = real_dir / "board.jsonl"
+            _write_jsonl(good_board, [{"seq": 1, "agent": "worker", "text": "ok"}])
+            sym_dir = root / "sym_dir"
+            sym_dir.symlink_to(real_dir)
+            sym_file = root / "sym_board.jsonl"
+            sym_file.symlink_to(good_board)
+
+            orig_open = os.open
+            orig_lstat = os.lstat
+
+            def _gvisor_open(p: object, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+                stripped = flags & ~getattr(os, "O_NOFOLLOW", 0)
+                if dir_fd is None:
+                    return orig_open(p, stripped, mode)  # type: ignore[arg-type]
+                return orig_open(p, stripped, mode, dir_fd=dir_fd)  # type: ignore[arg-type]
+
+            class _StaleStat:
+                def __init__(self, base: os.stat_result, ino_delta: int = 0) -> None:
+                    self.st_mode = base.st_mode
+                    self.st_dev = base.st_dev
+                    self.st_ino = base.st_ino + ino_delta
+                    self.st_nlink = base.st_nlink
+
+            real_dir_st = orig_lstat(real_dir)
+            with _mock.patch.object(fa.os, "open", side_effect=_gvisor_open):
+                _expect_err(lambda: fa.load_board_jsonl_safe(sym_dir / "board.jsonl"), "SYMLINK_FORBIDDEN", "gVisor sym_dir")
+                _expect_err(lambda: fa.load_board_jsonl_safe(sym_file), "SYMLINK_FORBIDDEN", "gVisor sym_file")
+                with _mock.patch.object(
+                    fa.os,
+                    "lstat",
+                    side_effect=lambda p, dir_fd=None: _StaleStat(real_dir_st, ino_delta=33) if p == "sym_dir" else orig_lstat(p, dir_fd=dir_fd),
+                ):
+                    _expect_err(lambda: fa.load_board_jsonl_safe(sym_dir / "board.jsonl"), "SYMLINK_FORBIDDEN", "gVisor raced lstat")
+
 
 if __name__ == "__main__":
     unittest.main()
