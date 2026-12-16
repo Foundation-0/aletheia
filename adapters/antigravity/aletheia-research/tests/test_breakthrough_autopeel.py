@@ -308,10 +308,35 @@ def test_verify_3x_i_and_report_prefix_regression(sb: Sandbox) -> None:
         raise AssertionError(f"false positive on benign N0/unclaimed receipt: {unpeeled}")
 
 
+def test_same_pass_peel_rejected_and_second_order_emergence_triggers(sb: Sandbox) -> None:
+    # Gap A: peel written BEFORE the receipt (same-pass bundling) must NOT auto-clear.
+    sb.write(
+        "braid_x/SOP27_WHY_PEEL_BRAID_X.md",
+        "# Braid\n\n### N1 theorem: all equal-weight folds are transcendental\n\n## 5. A fifth braid\n",
+        age_hours=0.1,
+    )
+    sb.write("braid_x_receipt.txt", "VERIFY_3X_I=PASS\nCERT_SHA256=664a5e33\n")
+    res = sb.scan()
+    unpeeled = {item["cluster_id"]: item["markers"] for item in res["unpeeled"]}
+    if "braid_x" not in unpeeled:
+        raise AssertionError(f"pre-receipt bundled peel falsely cleared braid_x: {res}")
+    if "braid_x__emergence" not in unpeeled:
+        raise AssertionError(f"second-order N1 emergence inside peel missed: {res}")
+    # Clearing with a separate, newer depth-2 emergence treatise clears BOTH cleanly without infinite recursion.
+    sb.write(
+        "braid_x/SOP27_WHY_PEEL_BRAID_X_EMERGENCE_D2.md",
+        "# Depth-2 Emergence Peel\n\n### N1 theorem summary\n",
+    )
+    res2 = sb.scan()
+    if res2["unpeeled_count"] != 0:
+        raise AssertionError(f"depth-2 emergence treatise failed to clear or looped: {res2['unpeeled']}")
+
+
 TESTS: list[Callable[[Sandbox], None]] = [
     test_positive_detection,
     test_negative_filters,
     test_verify_3x_i_and_report_prefix_regression,
+    test_same_pass_peel_rejected_and_second_order_emergence_triggers,
     test_clearance_by_treatise,
     test_preinvocation_one_shot_dedup,
     test_worker_role_silent_and_non_consuming,
