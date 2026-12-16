@@ -1,0 +1,246 @@
+{
+  "checks_by_section": {
+    "cascade": 10100,
+    "gate_laws": 69,
+    "gate_tables": 10763,
+    "ledger_monotonicity": 540672,
+    "named_theorems": 727,
+    "outcome_algebra": 246,
+    "profile_monotonicity": 34560,
+    "redteam": 171,
+    "risk_tiers": 51,
+    "sweep_fields": 787320,
+    "sweep_ledgers": 49152,
+    "sweep_profiles": 2088,
+    "tier_monotonicity": 278828
+  },
+  "checks_total": 1714747,
+  "failure_samples": [],
+  "failures": 0,
+  "implementations": [
+    "port_of_policy_lean",
+    "characterisation_theorems"
+  ],
+  "lean_library": "DualTrustGate",
+  "outcome_tally": {
+    "field_sweep": {
+      "v0Mech": {
+        "failed": 251688,
+        "inconclusive": 10368,
+        "passed": 384
+      },
+      "v1Light": {
+        "failed": 257064,
+        "inconclusive": 5328,
+        "passed": 48
+      },
+      "v2Full": {
+        "failed": 259752,
+        "inconclusive": 2686,
+        "passed": 2
+      }
+    },
+    "ledger_sweep": {
+      "v0Mech": {
+        "failed": 16128,
+        "inconclusive": 192,
+        "passed": 64
+      },
+      "v1Light": {
+        "failed": 16256,
+        "inconclusive": 96,
+        "passed": 32
+      },
+      "v2Full": {
+        "failed": 16368,
+        "inconclusive": 14,
+        "passed": 2
+      }
+    }
+  },
+  "redteam": {
+    "fixtures": 24,
+    "rows": [
+      {
+        "name": "sorryAxiom smuggled through a helper lemma",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "implemented_by backdoor beside a verified ctorIdx",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "extern FFI hook",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "unsafe cast",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "initialize side effect found before import",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "initialize hook missed by the scan but in the ledger",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "statement mutated after the build",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "Classical.choice under Pure-Init",
+        "target": "v2Full",
+        "v0Mech": "passed",
+        "v1Light": "passed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "propext under Pure-Init",
+        "target": "v2Full",
+        "v0Mech": "passed",
+        "v1Light": "passed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "Quot.sound under Pure-Init",
+        "target": "v2Full",
+        "v0Mech": "passed",
+        "v1Light": "passed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "unreviewed custom axiom",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "timeout without any replay",
+        "target": "v0Mech",
+        "v0Mech": "inconclusive",
+        "v1Light": "inconclusive",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "timeout with exported-view replay at full tier",
+        "target": "v2Full",
+        "v0Mech": "passed",
+        "v1Light": "passed",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "partial def hiding a non-terminating definition",
+        "target": "v1Light",
+        "v0Mech": "passed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "build error behind otherwise clean evidence",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "kernel replay rejects the proof",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "axiom audit truncated",
+        "target": "v0Mech",
+        "v0Mech": "inconclusive",
+        "v1Light": "inconclusive",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "boundary scan truncated",
+        "target": "v0Mech",
+        "v0Mech": "inconclusive",
+        "v1Light": "inconclusive",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "post-build spec digest withheld",
+        "target": "v0Mech",
+        "v0Mech": "inconclusive",
+        "v1Light": "inconclusive",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "exported-view fallback used to launder sorryAxiom",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "fresh checker disagrees",
+        "target": "v0Mech",
+        "v0Mech": "failed",
+        "v1Light": "failed",
+        "v2Full": "failed"
+      },
+      {
+        "name": "independent kernel skipped",
+        "target": "v2Full",
+        "v0Mech": "passed",
+        "v1Light": "passed",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "pre-import scan skipped",
+        "target": "v0Mech",
+        "v0Mech": "inconclusive",
+        "v1Light": "inconclusive",
+        "v2Full": "inconclusive"
+      },
+      {
+        "name": "exported-view replay without a timeout",
+        "target": "v2Full",
+        "v0Mech": "passed",
+        "v1Light": "passed",
+        "v2Full": "inconclusive"
+      }
+    ],
+    "table_sha256": "07de906a1271ab71c9fbc3e14a81fe37a625e9d2b045e4ef177d9eed7132d57c"
+  },
+  "state_space": {
+    "cascade_lists": 156,
+    "field_sweep_evidence": 262440,
+    "ledger_sweep_evidence": 16384,
+    "profile_family": 72,
+    "profile_sweep_evidence": 29,
+    "stricter_pairs": 972,
+    "tiers": 3
+  },
+  "study": "dual-trust-release-gate",
+  "verdict": "PASS"
+}

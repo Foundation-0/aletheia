@@ -1,0 +1,5 @@
+name = "DualTrustGate"
+defaultTargets = ["DualTrustGate"]
+
+[[lean_lib]]
+name = "DualTrustGate"
