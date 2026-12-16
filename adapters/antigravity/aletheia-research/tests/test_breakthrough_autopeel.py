@@ -332,11 +332,44 @@ def test_same_pass_peel_rejected_and_second_order_emergence_triggers(sb: Sandbox
         raise AssertionError(f"depth-2 emergence treatise failed to clear or looped: {res2['unpeeled']}")
 
 
+def test_prose_agnostic_second_order_emergence_and_bedrock_stop(sb: Sandbox) -> None:
+    """LPI-113: catch body Theorems, Law-4 bullets, bracketed [N1], secondary certs, and honor bedrock stop."""
+    c1 = sb.write("cerny_wave/BASE_CERT.json", '{"ok":true}\n')
+    os.utime(c1, (time.time() - 120.0, time.time() - 120.0))
+    c2 = sb.write("cerny_wave/SOP27_WAVE_CERT.json", '{"thm":"A"}\n')
+    os.utime(c2, (time.time() - 15.0, time.time() - 15.0))
+    p1 = sb.write(
+        "cerny_wave/SOP27_WHY_PEEL_CERNY.md",
+        "# SOP-27 why-peel\n\n> **Theorem A.** Reset threshold is n(n+1)/2 - 2.\n\n* **N1, candidate:**\n  * Theorem A.\n",
+    )
+    os.utime(p1, (time.time() - 5.0, time.time() - 5.0))
+    p2 = sb.write(
+        "pilot2_wave/SOP27_WHY_PEEL_PILOT2.md",
+        "# Why-Peel\n\n## P1 · Three strict minima with five sites [N1]\n\nBody.\n",
+    )
+    os.utime(p2, (time.time() - 4.0, time.time() - 4.0))
+    p3 = sb.write(
+        "bedrock_wave/SOP27_WHY_PEEL_BEDROCK.md",
+        "# Why-Peel\n\n> **Theorem 1.** Closed.\n<!-- SOP27-BEDROCK: STOP -->\n",
+    )
+    os.utime(p3, (time.time() - 3.0, time.time() - 3.0))
+    res = sb.scan()
+    by_id = {u["cluster_id"]: u for u in res["unpeeled"]}
+    _check("cerny_wave__emergence" in by_id, f"body Theorem/Law-4/cert emergence missed: {by_id}")
+    _check(
+        "SECOND_ORDER_CERT_MINTED" in by_id["cerny_wave__emergence"]["markers"],
+        f"secondary cert marker missing: {by_id['cerny_wave__emergence']}",
+    )
+    _check("pilot2_wave__emergence" in by_id, f"bracketed [N1] emergence missed: {by_id}")
+    _check("bedrock_wave__emergence" not in by_id, f"bedrock stop marker ignored: {by_id}")
+
+
 TESTS: list[Callable[[Sandbox], None]] = [
     test_positive_detection,
     test_negative_filters,
     test_verify_3x_i_and_report_prefix_regression,
     test_same_pass_peel_rejected_and_second_order_emergence_triggers,
+    test_prose_agnostic_second_order_emergence_and_bedrock_stop,
     test_clearance_by_treatise,
     test_preinvocation_one_shot_dedup,
     test_worker_role_silent_and_non_consuming,

@@ -113,12 +113,67 @@ _RELEVANT_ARG_RE = re.compile(
 )
 _PATH_ARG_KEYS = ("targetfile", "absolutepath", "path", "file_path", "filepath", "target_file")
 _EMERGENCE_HEADING_RE = re.compile(
-    r"^#{1,4}\s+.*(?:\bN[12]\s+(?:theorem|emergence|breakthrough|proved|disproved|unlock|sharp)"
+    r"^#{1,4}\s+.*(?:\bN[12]\s+(?:theorem|emergence|breakthrough|proved|disproved|unlock|sharp|local|finite)"
     r"|\b(?:new|brand-new|fifth|organic)\s+(?:N[12]|braid|emergence)\b)",
     re.IGNORECASE | re.MULTILINE,
 )
+_EMERGENCE_THEOREM_RE = re.compile(
+    r"^(?:>\s*)?(?:#{1,4}\s+|\*\*)?(?:Theorem|Proposition|Corollary)\s+[A-Z0-9]+[\.:]",
+    re.IGNORECASE | re.MULTILINE,
+)
+_EMERGENCE_LAW4_BULLET_RE = re.compile(
+    r"^\s*[-*]\s+\*\*N[12]\b(?![^\n]*\bnone\b)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_EMERGENCE_BRACKET_RE = re.compile(r"\[N[12]\b[^\]]*\]")
+_EMERGENCE_EXPLICIT_RE = re.compile(
+    r"(?:<!--\s*SOP27-EMERGENCE\s*:|SECOND_ORDER_EMERGENCE\s*:)\s*(?!NONE\b)\S+",
+    re.IGNORECASE,
+)
+_BEDROCK_STOP_RE = re.compile(
+    r"(?:<!--\s*SOP27-BEDROCK\s*:\s*STOP\s*-->|SECOND_ORDER_EMERGENCE\s*:\s*NONE\b)",
+    re.IGNORECASE,
+)
 _TERMINAL_PEEL_RE = re.compile(r"(?:_D2|_DEPTH2|_EMERGENCE)(?=\.md\Z)", re.IGNORECASE)
 _PEEL_NOISE_TOKENS = ("sop26_", "palomar_", "aletheia_corpus", "autopeel", "auto_sop27")
+
+
+def _detect_peel_emergences(path: Path, ptxt: str, peel_mtime: float) -> list[str]:
+    """Detect second-order breakthroughs inside a non-terminal peel treatise."""
+    if _BEDROCK_STOP_RE.search(ptxt):
+        return []
+    hits: list[str] = []
+    if _EMERGENCE_EXPLICIT_RE.search(ptxt):
+        hits.append("SECOND_ORDER_EXPLICIT")
+    if (
+        _EMERGENCE_HEADING_RE.search(ptxt)
+        or _EMERGENCE_THEOREM_RE.search(ptxt)
+        or _EMERGENCE_LAW4_BULLET_RE.search(ptxt)
+        or _EMERGENCE_BRACKET_RE.search(ptxt)
+    ):
+        hits.append("SECOND_ORDER_N1_EMERGENCE")
+    try:
+        certs = sorted(
+            (c.stat().st_mtime, c.name)
+            for c in path.parent.glob("*_CERT.json")
+            if c.is_file() and not c.is_symlink()
+        )
+    except OSError:
+        certs = []
+    if len(certs) >= 2:
+        oldest_mt = certs[0][0]
+        newer_peel_cert = any(
+            mt >= oldest_mt + 10.0 and mt >= peel_mtime - 900.0 and mt <= peel_mtime + 60.0
+            for mt, _ in certs[1:]
+        )
+        if newer_peel_cert and (
+            _EMERGENCE_THEOREM_RE.search(ptxt)
+            or _EMERGENCE_LAW4_BULLET_RE.search(ptxt)
+            or _EMERGENCE_BRACKET_RE.search(ptxt)
+            or _EMERGENCE_HEADING_RE.search(ptxt)
+        ):
+            hits.append("SECOND_ORDER_CERT_MINTED")
+    return hits
 
 TRIGGER_TEMPLATE = (
     "[ALETHEIA AUTO-SOP27 TRIGGER] Unpeeled breakthrough detected: {cid} ({artifact}). "
@@ -454,7 +509,8 @@ def scan(
                 low_rel = rel_posix.lower()
                 if not any(tok in low_rel for tok in _PEEL_NOISE_TOKENS):
                     ptxt = _read_head(path, 65536)
-                    if ptxt is not None and _EMERGENCE_HEADING_RE.search(ptxt):
+                    em_markers = _detect_peel_emergences(path, ptxt, st.st_mtime) if ptxt is not None else []
+                    if em_markers:
                         base_cid = cluster_for(rel)
                         em_cid = sanitize_cluster_id(f"{base_cid}__emergence")
                         rec = clusters.setdefault(
@@ -469,7 +525,7 @@ def scan(
                         rec["artifacts"].append({
                             "artifact": rel_posix,
                             "sha12": _sha256_file(path)[:12],
-                            "markers": ["SECOND_ORDER_N1_EMERGENCE"],
+                            "markers": em_markers,
                             "mtime": st.st_mtime,
                         })
             continue
