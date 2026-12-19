@@ -63,6 +63,31 @@ what exposed it. The delegated work was stopped and the table rewritten as a
 reconciliation. Two things failed: the session did not re-read its own ledger
 before proposing, and it did not re-fetch the default branch before delegating.
 
+**F7. A reading note with seven errors.** The session wrote a note for the
+continuum repository from the opening comments of the upstream files. A review
+found seven errors and every one held up when checked against the source. Their
+kinds, because the kinds repeat:
+
+- *An unsettled point that the source settles.* The note said a question
+  "could not be settled from the comment". The answer was in the docstring of
+  the definition the note was about, a few lines from the statement it quoted.
+- *A property attributed to the wrong step.* Large constants were blamed on a
+  diagonal argument that is qualitative; they come from a later part. A measure
+  on one period of a circle was read as "all scales at once".
+- *A direction reversed.* A heat flow was described as running backwards when
+  the smoothing direction was meant.
+- *A scaling law stated without a one-line check.* A defect was said to be of
+  second order in size for a norm. A norm is homogeneous, so it is linear; the
+  second order was in another variable.
+- *A sibling study cited for the opposite of what it contains.*
+- *A test left as "to do" that takes five minutes by hand.* A kill condition
+  was written for a closed-form computation. The reviewer did the computation
+  and the kill fired.
+- *A citation left as "from memory, check before citing" in a pushed file.*
+
+None of these needed a proof to catch. Each needed either reading the passage
+next to the one quoted, or doing the smallest instance by hand.
+
 ## What worked
 
 **W1. Read the bound for its shape.** The effective Siegel bound upstream is
@@ -212,8 +237,29 @@ load-bearing sentence after a context reset (F5).
 
 *Kill:* not a hypothesis. A rule from one expensive mistake.
 
+### P7. Three checks before a reading note is pushed
+
+From F7. Before a note that reports what a source says is pushed:
+
+1. For every sentence of the form "X comes from step Y", open step Y and find
+   the words that say so. If they are not there, the sentence goes.
+2. For every scaling or direction claim, do the smallest instance by hand and
+   write the instance into the note.
+3. For every test with a kill condition, ask whether it can be decided on
+   paper now. If it can, decide it and record the outcome; do not list it as
+   untested.
+
+No placeholder of the form "check before citing" may be pushed. Either the
+check is done or the sentence is removed.
+
+*Kill:* if a later note that followed these three checks still draws as many
+corrections of the same kinds in review, the checks are not the remedy and
+the note should have been read against the source by a second reader before
+it was pushed.
+
 ## What this report does not claim
 
 It reports one session. Only P4 has been tried after being written down, once.
+P7 was written after the review that prompted it and has not been tried.
 The one that was needed a second time (P1) was not applied until a reviewer
 forced it. The count of failures is a count of the ones noticed.
