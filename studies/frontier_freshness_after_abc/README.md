@@ -52,6 +52,17 @@ sense. The source file says in so many words that they are not Buium's
 p-derivations. The error was caught only because the file head was re-read
 before writing.
 
+**F6. The same failure again, inside the session that named it.** After this
+report was first written, the session drafted a table of open formal statements
+"one composition away" and delegated a Lean proof of the bridge they needed.
+Both the bridge and the delegated proofs already existed: on the release's own
+list of completed bridges, which the session had copied into its ledger hours
+earlier, and in a sibling study that had been merged into the default branch
+while the session was running. A reviewer's comment citing the merged study is
+what exposed it. The delegated work was stopped and the table rewritten as a
+reconciliation. Two things failed: the session did not re-read its own ledger
+before proposing, and it did not re-fetch the default branch before delegating.
+
 ## What worked
 
 **W1. Read the bound for its shape.** The effective Siegel bound upstream is
@@ -93,8 +104,14 @@ any competing repository. Search them for the target by theorem name and by
 its key terms. A label without pins is a `hypothesis`, whatever the model
 believes.
 
+The sources include two that are easy to forget because they are one's own:
+the ledger written earlier in the same session, and the team's default branch,
+which must be re-fetched before any delegation and before any claim that
+something is not yet done. F6 happened with both of these to hand.
+
 In a field that moves weekly, the model's prior about what is open is the least
-reliable input in the room. The check costs minutes.
+reliable input in the room, and a team working in parallel moves daily. The
+check costs minutes.
 
 *Kill:* if over the next ten frontier labels the check changes none of them,
 drop it to a spot check.
@@ -169,5 +186,6 @@ load-bearing sentence after a context reset (F5).
 
 ## What this report does not claim
 
-It reports one session. None of the proposals has been tried a second time.
-The count of failures is a count of the ones noticed.
+It reports one session. None of the proposals has been tried a second time,
+and the one that was needed a second time (P1) was not applied until a reviewer
+forced it. The count of failures is a count of the ones noticed.
