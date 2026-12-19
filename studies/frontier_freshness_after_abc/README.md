@@ -161,6 +161,33 @@ is itself a finding and goes in the ledger.
 
 *Kill:* none needed. This is ordering, and it is cheap.
 
+**Tried once, later in the same session.** Six statements that Formal
+Conjectures marks open were closed this way in about an hour of wall time:
+Erdős 373, the four Artin primitive root statements, and Pillai's conjecture
+(`math0`, `studies/erdos-373-artin-closures`). None needed new mathematics.
+What the run showed about the procedure:
+
+1. The registry entry of a conditional proof names a public repository and a
+   pinned commit. Fetch it, read it for build-time code execution, then build.
+2. Expect a version gap. One conditional proof was a Lean minor version behind
+   the proof of its hypothesis. The port was five lines. Budget for it; do not
+   assume the two halves share a toolchain.
+3. The composition can fail for reasons that are not mathematics. Here a
+   structure that is not a class instance made unification unfold a splitting
+   field and time out; restating the upstream theorem with explicit structure
+   arguments fixed it.
+4. Check the statement, not only the proof: copy the definitions from the
+   statement library into the file and let the kernel compare.
+5. The independent checker needed an unlimited stack on modules importing the
+   large upstream development. A crash there was an environment limit, not a
+   proof failure; say which it was in the receipt.
+6. Say whose work each half is. The result is a composition and its write-up
+   should not read as a proof of the conjecture by the composer.
+
+One action in this run was blocked by the tool-permission layer and resumed
+only after the user approved it. The work that did not depend on it continued
+in the meantime. That ordering cost nothing and is the right default.
+
 ### P5. Audit definitions before proofs
 
 The upstream authors say that their hand-written definitions (general type,
@@ -186,6 +213,6 @@ load-bearing sentence after a context reset (F5).
 
 ## What this report does not claim
 
-It reports one session. None of the proposals has been tried a second time,
-and the one that was needed a second time (P1) was not applied until a reviewer
+It reports one session. Only P4 has been tried after being written down, once.
+The one that was needed a second time (P1) was not applied until a reviewer
 forced it. The count of failures is a count of the ones noticed.
