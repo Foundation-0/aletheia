@@ -1,0 +1,173 @@
+# Frontier freshness: what one mapping session after the December 2026 proofs taught about the method
+
+**Status:** Field report with proposals, not adopted. Adoption is for the
+method's maintainers. AI-assisted; no human has reviewed it.
+
+Date: 19 December 2026.
+
+## What happened
+
+One session was asked which results had become reachable after the December
+2026 Lean proofs (the Riemann hypothesis and its extensions, abc with an
+explicit constant, effective Roth, Siegel and Mordell, Vojta, Bombieri–Lang,
+Zilber–Pink). Its outputs are a frontier atlas in math0
+(`studies/post-abc-frontier-atlas`, with 16 portals in the
+`aletheia.frontier_portal.v1` schema) and a reading note in continuum
+(`studies/after-the-proofs-derivative-and-non-tree-distance`).
+
+This report records what went wrong, what worked, and six changes to practice
+that follow. Each proposal names the failure it answers and a test that would
+show it is not worth having.
+
+## Failures observed
+
+**F1. Stale frontier.** The session's first list of "new consequences" was
+drawn from what was open at the model's training cutoff. Most of it was already
+proved in the release or in a second repository. The explicit Skolem bound, the
+sum-product theorem in number fields, uniform Mordell, Fermat with an explicit
+exponent bound and about sixty more were all taken. Only after reading the
+theorem files line by line did a list of untaken items exist. The same error ran
+the other way: several targets were first labelled infeasible on the strength
+of pre-release beliefs.
+
+**F2. Hypothesis conflation.** "Conditional on GRH" covers at least five
+different hypotheses. The release proves the Riemann hypothesis for Dirichlet
+L-functions, Dedekind zeta functions and Artin L-functions. It does not prove
+it for L-functions of modular forms or elliptic curves. A first-pass harvest
+list mixed results of both kinds.
+
+**F3. Explicit taken for feasible.** An explicit constant was read as an
+invitation to "check the finite range". The abc constant is `exp(2^2^113)` at
+the exponent that Waring's problem needs. No finite check follows from it.
+
+**F4. Fan-out before commit.** Eleven parallel agents were started before
+anything had been committed. The usage limit was reached, nine of them returned
+nothing, and for several hours the only durable output was two inventory files
+in a scratch directory. A planned triage of 1,387 open formal statements was
+never completed.
+
+**F5. Summary drift.** After a context reset, the working summary said the
+proof's substitutes for derivatives were arithmetic derivatives in the usual
+sense. The source file says in so many words that they are not Buium's
+p-derivations. The error was caught only because the file head was re-read
+before writing.
+
+## What worked
+
+**W1. Read the bound for its shape.** The effective Siegel bound upstream is
+polynomial in the degree of the curve and linear in the height of its
+coefficients. Existence of a bound gives decidability. Polynomial shape gives
+more: polynomial bit-length of solutions and membership in NP. That corollary
+is not in the release. It was found by asking what kind of function the bound
+is, after the question "is there a bound" had been answered by someone else.
+
+**W2. A budget table.** For each famous finite-range problem, compute in exact
+arithmetic how small the constant would have to be to meet the published search
+limit. This turned F3 into a number (about 11.8 million bits against `2^2^113`)
+and redirected effort from "improve the general constant" to "build a
+certificate for the special family".
+
+**W3. Shape hypotheses in Lean.** The upstream development takes a long time to
+build. The session's Lean file states the upstream theorem as a hypothesis,
+copied character for character into a `Prop`, proves the consequence from it in
+seconds against plain Mathlib, and leaves the one-line bridge in a comment. The
+result is labelled conditional. This keeps the new argument small enough to
+check and makes the dependency explicit.
+
+**W4. Statement comparison before proof.** Artin's primitive root conjecture
+was proved in Lean earlier in December conditional on a hypothesis written in
+one library. The hypothesis has since been proved in Lean in another. Reading
+the two definitions side by side showed that they are the same statement with
+arguments reordered. No mathematics is needed to finish, only a build that
+contains both.
+
+## Proposals
+
+### P1. A freshness check before any open/closed/infeasible label
+
+Before a target is labelled open, closed or infeasible, re-pull the sources
+that could have changed the answer and record their pins beside the label: the
+head of the formal statement libraries used, the verification page of any
+release in play, the theorem directory of each upstream proof repository, and
+any competing repository. Search them for the target by theorem name and by
+its key terms. A label without pins is a `hypothesis`, whatever the model
+believes.
+
+In a field that moves weekly, the model's prior about what is open is the least
+reliable input in the room. The check costs minutes.
+
+*Kill:* if over the next ten frontier labels the check changes none of them,
+drop it to a spot check.
+
+### P2. A hypothesis-flavour column
+
+Every conditional result entered in an atlas, ledger or portal carries the
+exact hypothesis it uses, taken from the paper's statement and, where the
+abstract is vague, from the section that uses it. For the Riemann family the
+flavours that mattered here were: Riemann zeta; Dirichlet; Dedekind; Artin;
+Hecke characters of infinite order; modular forms and elliptic curves; Selberg
+class. For abc: the exponent, whether the constant must be explicit, whether
+uniformity in the number field is needed.
+
+Two worked cases from the session. The solution of `x² + y³ = z¹¹` by Freitas,
+Naskręcki and Stoll uses the hypothesis only to certify class groups of five
+number fields, so it is now unconditional. The proof that Elkies's curve has
+rank exactly 28 uses it both for class groups and for an elliptic L-function;
+it needs a section-level reading before any label.
+
+If the portal schema is extended, an optional `hypothesis_flavour` string and
+an optional `source_pins` array would hold this. That is a suggestion to the
+schema's owners.
+
+*Kill:* if the column is the same value on every row of a harvest, it is not
+discriminating and can go.
+
+### P3. A shape gate on every effective bound
+
+When a bound becomes available, record for each parameter whether it enters
+polynomially, exponentially, or as a tower, and then ask three separate
+questions. Does a computable bound give a decision procedure? Does polynomial
+shape give a complexity class? Is the number small enough for a finite check,
+with the budget computed exactly? The third is rarely yes and must never be
+assumed from the first.
+
+*Kill:* if the gate yields no corollary beyond decidability on the next three
+effective theorems examined, keep only the budget computation.
+
+### P4. Composition first
+
+Before any new mathematics, list pairs of existing formal artefacts where one
+proves a hypothesis the other assumes. For each pair, compare the two
+statements of the shared hypothesis as text. Where they agree, the remaining
+work is engineering and should be done first. Where they differ, the difference
+is itself a finding and goes in the ledger.
+
+*Kill:* none needed. This is ordering, and it is cheap.
+
+### P5. Audit definitions before proofs
+
+The upstream authors say that their hand-written definitions (general type,
+Faltings height, Shimura varieties) are not proved to agree with the standard
+ones, and that no person has read the proof in full. A kernel-checked proof of
+a mis-stated theorem is the main residual risk in this whole area, and it sits
+in the definitions. Two independent routes to overlapping theorems now exist.
+Comparing their statements of the same theorem, definition by definition, is an
+audit that needs no proof search and can falsify.
+
+*Kill:* if the two routes share their definitions by import, the comparison is
+empty and a textbook comparison is the only option.
+
+### P6. Commit before fan-out
+
+No parallel fan-out until one commit containing the core findings is pushed.
+Each delegated worker writes partial results to disk as it goes, so that a
+budget stop leaves something. Cap the first wave at a size whose total cost has
+been estimated against the remaining budget. Re-read primary sources for any
+load-bearing sentence after a context reset (F5).
+
+*Kill:* not a hypothesis. A rule from one expensive mistake.
+
+## What this report does not claim
+
+It reports one session. None of the proposals has been tried a second time.
+The count of failures is a count of the ones noticed.
