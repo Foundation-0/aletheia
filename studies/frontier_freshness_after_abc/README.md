@@ -162,7 +162,8 @@ is itself a finding and goes in the ledger.
 *Kill:* none needed. This is ordering, and it is cheap.
 
 **Tried once, later in the same session.** Six statements that Formal
-Conjectures marks open were closed this way in about an hour of wall time:
+Conjectures marks open were closed this way in under an hour of wall time, on top of
+an upstream build that was already running:
 Erdős 373, the four Artin primitive root statements, and Pillai's conjecture
 (`math0`, `studies/erdos-373-artin-closures`). None needed new mathematics.
 What the run showed about the procedure:
