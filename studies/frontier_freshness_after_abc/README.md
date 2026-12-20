@@ -88,6 +88,18 @@ kinds, because the kinds repeat:
 None of these needed a proof to catch. Each needed either reading the passage
 next to the one quoted, or doing the smallest instance by hand.
 
+**F8. The stale frontier a third time.** The session closed Pillai's
+conjecture in its Formal Conjectures form by restating an upstream theorem,
+and reported it as a closure. A sibling study, on the default branch before
+the session began, already had the theorem with coefficients and an explicit
+bound. The session had cited that study by name for its other results and had
+not read the file. It was noticed only when someone merged the default branch
+into the session's branch and the session read the incoming study's table.
+The repair took ten minutes: credit the sibling theorem and derive the Formal
+Conjectures form from it, which gives a bound the first version lacked. F1
+and F6 were about what is taken upstream and on the default branch at large.
+This one is narrower: a study already cited, not opened.
+
 ## What worked
 
 **W1. Read the bound for its shape.** The effective Siegel bound upstream is
@@ -251,6 +263,10 @@ From F7. Before a note that reports what a source says is pushed:
 
 No placeholder of the form "check before citing" may be pushed. Either the
 check is done or the sentence is removed.
+
+A fourth check, from F8: before reporting a statement as closed, search this
+repository's own Lean sources for its name and for its equation, not only the
+READMEs. A study cited for one result may hold another.
 
 *Kill:* if a later note that followed these three checks still draws as many
 corrections of the same kinds in review, the checks are not the remedy and
