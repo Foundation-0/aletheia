@@ -100,6 +100,26 @@ Conjectures form from it, which gives a bound the first version lacked. F1
 and F6 were about what is taken upstream and on the default branch at large.
 This one is narrower: a study already cited, not opened.
 
+**F9. And a fourth: the closures themselves were six days old.** A reviewer
+then pointed out that Erdős 373 and the four Artin statements had been closed
+in public six days before the session did it, by the same composition over
+OpenAI's library, in two repositories by the author of a package the session
+was depending on. One of them is named in that package's successor README.
+The same reviewer's open pull request in the team repository, created half an
+hour before the session's commit, contained a self-contained proof of
+Erdős 373. The session's "freshness check" had been two web searches and a
+look at the default branch. It did not open the other repositories of an
+author it was citing, did not query the registry beyond the two entries it
+was using, and did not list open pull requests. The claim of a closure stood
+in the repository for about two hours.
+
+What the review also showed, on the positive side: handed the pointer, the
+session could check each claim against source within minutes, reproduce part
+of the reviewer's own unmerged work by building it, and turn a constant the
+reviewer supplied into a checked theorem inside an hour. The session is a
+poor finder of prior art and a fast verifier of it. The method should use it
+accordingly.
+
 ## What worked
 
 **W1. Read the bound for its shape.** The effective Siegel bound upstream is
@@ -198,7 +218,10 @@ is itself a finding and goes in the ledger.
 
 *Kill:* none needed. This is ordering, and it is cheap.
 
-**Tried once, later in the same session.** Six statements that Formal
+**Tried once, later in the same session.** (Read F8 and F9 with this: all six
+had been closed before, five of them in public six days earlier. The
+procedural lessons below stand; the word "closed" does not mean "first".)
+Six statements that Formal
 Conjectures marks open were closed this way in under an hour of wall time, on top of
 an upstream build that was already running:
 Erdős 373, the four Artin primitive root statements, and Pillai's conjecture
@@ -268,6 +291,31 @@ A fourth check, from F8: before reporting a statement as closed, search this
 repository's own Lean sources for its name and for its equation, not only the
 READMEs. A study cited for one result may hold another.
 
+### P8. A prior-art protocol for any claimed closure
+
+From F9. P1 said to check freshness and did not say how, and "two web
+searches" passed for a check. Before the word "closed" is written about a
+named open statement, all of the following, each recorded with what was
+found:
+
+1. The formal name of the statement, searched as an exact string on the code
+   hosts, not as a web query.
+2. Every other public repository of each author whose package is being
+   composed, listed and skimmed.
+3. The registry or tracker where such closures are filed, searched by
+   statement name, not only at the entries already in hand.
+4. This repository's open pull requests, by title and by changed file names.
+5. A sentence in the study's status saying which of 1 to 4 were done.
+
+And one structural change: when a session has composed something, hand the
+claim to a second reader whose only job is to find it already done, before it
+is reported as a result. In this session that reader existed only by luck.
+
+*Kill:* if a closure that followed all five steps is again found to be
+preceded, the steps are not the remedy; record which source would have
+shown it and add that source, or stop reporting closures without an outside
+check.
+
 *Kill:* if a later note that followed these three checks still draws as many
 corrections of the same kinds in review, the checks are not the remedy and
 the note should have been read against the source by a second reader before
@@ -276,6 +324,8 @@ it was pushed.
 ## What this report does not claim
 
 It reports one session. Only P4 has been tried after being written down, once.
-P7 was written after the review that prompted it and has not been tried.
+P7 was written after the review that prompted it and has not been tried. P8 likewise. The trial of P4 recorded above
+counted six statements closed; five of them had been closed by others six days
+before and the sixth was already in the team's repository with a bound.
 The one that was needed a second time (P1) was not applied until a reviewer
 forced it. The count of failures is a count of the ones noticed.
