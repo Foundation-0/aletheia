@@ -62,8 +62,8 @@ main, .foot { position: relative; z-index: 1; }
 }
 
 /* ---------- rail: the word uncovers itself ---------- */
-.rail { position: fixed; left: clamp(8px, 1.6vw, 26px); top: 50%; transform: translateY(-50%); z-index: 20; opacity: 0; transition: opacity .8s, color .6s; color: var(--cream); pointer-events: none; }
-.rail.on { opacity: 1; pointer-events: auto; }
+.rail { position: fixed; left: clamp(8px, 1.6vw, 26px); top: 50%; transform: translateY(-50%); z-index: 20; opacity: 0; transition: opacity .8s, color .6s, visibility 0s linear .8s; color: var(--cream); pointer-events: none; visibility: hidden; }
+.rail.on { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity .8s, color .6s, visibility 0s; }
 .rail[data-tone="light"] { color: var(--ink); }
 .rail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rail a { display: flex; align-items: center; gap: 10px; text-decoration: none; }
@@ -111,7 +111,6 @@ h3 { font-size: clamp(22px, 1.2vw + 16px, 30px); line-height: 1.15; margin-botto
 .pill:active { transform: translateY(0) scale(.97); }
 .pill.quiet { opacity: .65; }
 .pill[aria-pressed="true"], .pill.picked { background: currentColor; }
-.room[data-tone="dark"] .pill[aria-pressed="true"], .room[data-tone="dark"] .pill.picked { color: var(--cream); }
 .room[data-tone="dark"] .pill[aria-pressed="true"], .room[data-tone="dark"] .pill.picked { background: var(--cream); color: var(--night); border-color: var(--cream); }
 .room[data-tone="light"] .pill[aria-pressed="true"], .room[data-tone="light"] .pill.picked { background: var(--ink); color: var(--cream); border-color: var(--ink); }
 .room[data-tone="dark"] .pill.bright { background: var(--gold); color: #1d1405; border-color: var(--gold); box-shadow: 0 0 24px -6px rgba(232,176,74,.7); }

@@ -433,7 +433,7 @@
       if (n >= N - 1) { stepB.disabled = true; runB.disabled = true; }
       return true;
     }
-    function stop() { if (timer) { clearTimeout(timer); timer = null; runB.textContent = "Run it"; } }
+    function stop() { if (timer) { clearTimeout(timer); timer = null; } runB.textContent = "Run it"; }
     stepB.addEventListener("click", function () { stop(); step(); });
     runB.addEventListener("click", function () {
       if (timer) { stop(); return; }
