@@ -1,174 +1,363 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-motion="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aletheia · A method for discovery that checks itself</title>
-<meta name="description" content="Aletheia is an open method for people and AI agents to find new results without fooling themselves. It keeps rough ideas alive long enough to test them, then checks them hard.">
+<title>Aletheia · A walk from the dark into what is true</title>
+<meta name="description" content="Aletheia is an open method that helps people and AI agents find new results in maths and science without fooling themselves. Walk through it in seven rooms, each holding one true thing you can test yourself.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Aletheia">
-<meta property="og:description" content="An open method for discovery that checks itself. Born with the Cave Expedition.">
+<meta property="og:description" content="A walk from the dark into what is true. An open method for discovery that checks itself.">
 <meta property="og:url" content="https://foundation-0.github.io/aletheia/">
+<meta property="og:site_name" content="Aletheia">
+<meta property="og:image" content="https://foundation-0.github.io/aletheia/assets/og/home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A starry night sky over a dawn glow, with the word Aletheia in gold and a golden-angle seed spiral. Text: A walk from the dark into what is true.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Aletheia">
+<meta name="twitter:description" content="A walk from the dark into what is true. An open method for discovery that checks itself.">
+<meta name="twitter:image" content="https://foundation-0.github.io/aletheia/assets/og/home.jpg">
+<meta name="twitter:image:alt" content="A starry night sky over a dawn glow, with the word Aletheia in gold and a golden-angle seed spiral. Text: A walk from the dark into what is true.">
 <link rel="canonical" href="https://foundation-0.github.io/aletheia/">
-<meta name="theme-color" content="#070b0e" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f5f0e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05060b">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Newsreader:ital,wght@0,400;0,500;1,400&display=swap">
-<link rel="stylesheet" href="assets/site.css">
-<script>(function(){var d=document.documentElement;try{var q=new URLSearchParams(location.search),t=q.get("theme")||localStorage.getItem("joint-theme"),m=q.get("motion")||localStorage.getItem("joint-motion");if(t==="dark"||t==="light")d.setAttribute("data-theme",t);var r=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;d.setAttribute("data-motion",(m==="on"||m==="off")?m:(r?"off":"on"));}catch(e){d.setAttribute("data-motion","on");}})();</script>
-<script defer src="assets/site.js"></script>
-<script defer src="assets/figures.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..700,0..100,0..1;1,9..144,300..700,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/journey.css?v=5">
+<script>(function(){var d=document.documentElement;try{var q=new URLSearchParams(location.search).get("motion"),s=localStorage.getItem("aletheia-motion"),r=matchMedia("(prefers-reduced-motion: reduce)").matches;d.setAttribute("data-motion",(q==="on"||q==="off")?q:(s==="on"||s==="off")?s:(r?"off":"on"));}catch(e){}})();</script>
+<script defer src="assets/journey.js?v=5"></script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="zero" viewBox="-50 -50 100 100"><path d="M-40-40L40 40M40-40L-40 40" fill="none" stroke-width="2" style="stroke:var(--ink-3)"/><g fill="none" stroke-width="4"><circle cy="-23.431" r="16.569" style="stroke:var(--bio)"/><circle cy="23.431" r="16.569" style="stroke:var(--bio)"/><circle cx="-23.431" r="16.569" style="stroke:var(--dig)"/><circle cx="23.431" r="16.569" style="stroke:var(--dig)"/></g><rect x="-40" y="-40" width="80" height="80" fill="none" stroke-width="4.4" style="stroke:var(--ink)"/></symbol></defs></svg>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-head"><div class="wrap">
-  <a class="brand" href="./" aria-label="Aletheia home"><svg aria-hidden="true"><use href="#zero"/></svg>Aletheia</a>
-  <span class="twin"><span class="pair" aria-hidden="true"><i></i><i></i></span>Twin site <a href="https://foundation-0.github.io/cave-expedition/">Cave Expedition</a></span>
-  <nav class="nav" aria-label="Main">
-    <a href="./" aria-current="page">Home</a><a href="method/">Method</a><a href="joint-map/">Joint map</a><a href="start/">Start</a><a href="https://github.com/Foundation-0/aletheia">Source</a>
-  </nav>
-  <div class="tools">
-    <button class="tbtn" type="button" data-motion-toggle aria-pressed="true"><span class="t-txt">Motion</span></button>
-    <button class="tbtn" type="button" data-theme-toggle><span class="t-txt">Theme</span></button>
-  </div>
+<a class="skip" href="#shadows">Skip the opening</a>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<header class="top" data-tone="dark"><div class="top-in">
+  <a class="brand" href="./" aria-current="page"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 16h22" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16" r="3.2" fill="currentColor"/></svg><span>Aletheia</span></a>
+  <nav aria-label="Main"><a href="./" aria-current="page">Journey</a><a href="method/">Method</a><a href="joint-map/">Joint map</a><a href="start/">Start</a><a href="https://github.com/Foundation-0/aletheia">Source</a></nav>
+  <button class="motion" type="button" data-motion-toggle aria-pressed="true">Motion on</button>
 </div></header>
+
+<nav class="rail" aria-label="Rooms of the journey">
+  <ol>
+    <li><a href="#shadows" data-room="shadows"><span class="glyph" lang="grc">ἀ</span><span class="lbl">I · The cave</span></a></li>
+    <li><a href="#number" data-room="number"><span class="glyph" lang="grc">λ</span><span class="lbl">II · The portal</span></a></li>
+    <li><a href="#pattern" data-room="pattern"><span class="glyph" lang="grc">ή</span><span class="lbl">III · The probe</span></a></li>
+    <li><a href="#roads" data-room="roads"><span class="glyph" lang="grc">θ</span><span class="lbl">IV · Two roads</span></a></li>
+    <li><a href="#sunflower" data-room="sunflower"><span class="glyph" lang="grc">ε</span><span class="lbl">V · The flower</span></a></li>
+    <li><a href="#shore" data-room="shore"><span class="glyph" lang="grc">ι</span><span class="lbl">VI · The shore</span></a></li>
+    <li><a href="#open-sky" data-room="open-sky"><span class="glyph" lang="grc">α</span><span class="lbl">VII · The open sky</span></a></li>
+  </ol>
+  <p class="rail-word" aria-live="polite"></p>
+</nav>
+
 <main id="main">
-<section class="hero">
-  <canvas id="weft-bg" aria-hidden="true"></canvas>
-  <div class="wrap">
-    <div>
-      <p class="kicker"><span class="pair" aria-hidden="true"><i></i><i></i></span>Foundation0 · Open method, checked in public</p>
-      <h1 class="display">Aletheia</h1>
-      <p class="promise">Aletheia is a way for people and AI agents to search for new results without fooling themselves. It keeps a rough idea alive long enough to find the sound claim inside it. Then it checks that claim hard, with independent code, before anyone calls it new.</p>
-      <p class="hint">The name is the Greek word for truth as something uncovered. The method and its first field test were born together in one run. The field test has its own site: the <a href="https://foundation-0.github.io/cave-expedition/">Cave Expedition</a>. Every claim on this site links to the ledger entry that backs it there.</p>
-      <div class="cta">
-        <a class="btn primary" href="start/">Run it in 60 seconds</a>
-        <a class="btn" href="joint-map/">See how the pair fits</a>
-      </div>
-      <dl class="stats" aria-label="Aletheia in numbers">
-        <div><dt class="k">Laws and gates</dt><dd class="v">5 + 10</dd></div>
-        <div><dt class="k">Gate contracts</dt><dd class="v">R1 to R7</dd></div>
-        <div><dt class="k">Dependencies</dt><dd class="v">0</dd></div>
-        <div><dt class="k">Version</dt><dd class="v">2.0.0</dd></div>
-      </dl>
-      <p style="margin-top:16px"><span class="chip"><span class="dot" aria-hidden="true"></span>Python 3 standard library only</span> <span class="chip">Apache-2.0</span></p>
-    </div>
-    <figure class="fig" aria-labelledby="cavity-title">
-      <div class="frame">
-        <canvas class="stage" id="cavity" role="img" aria-label="Two-wave figure. The gold trace is openness, the cyan trace is rigor. A whole-number ratio between them closes into a still figure. The same numbers follow as text."></canvas>
-        <span class="corner tl" id="cavity-title">Resonance cavity</span>
-        <span class="corner tr">Live in your browser</span>
-        <span class="corner bl">Gold: openness</span>
-        <span class="corner br">Cyan: rigor</span>
-      </div>
-      <div class="controls">
-        <label for="ratio">Ratio rigor : openness</label>
-        <input type="range" id="ratio" min="1" max="2" step="0.001" value="1.5">
-        <output id="ratio-out" for="ratio">1.500</output>
-        <button class="tbtn" type="button" data-ratio="5/4">5/4</button>
-        <button class="tbtn" type="button" data-ratio="4/3">4/3</button>
-        <button class="tbtn" type="button" data-ratio="3/2">3/2</button>
-        <button class="tbtn" type="button" data-ratio="7/4">7/4</button>
-      </div>
-      <p class="numbers" id="cavity-numbers" style="margin-top:10px"></p>
-      <figcaption class="figcap"><span><b>How to read:</b> each trace is one half of the method. Openness returns to the source. Rigor checks from a second angle. Where the ratio is a whole-number fraction, the figure closes and holds still. That stillness is the point: the two halves lock.</span><span>No picture is stored. The lines are the equation above.</span></figcaption>
-    </figure>
+
+<!-- PROLOGUE · THE VEIL -->
+<section class="room veil" id="veil" data-tone="dark" data-sky="veil">
+  <canvas id="fog" aria-hidden="true"></canvas>
+  <div class="veil-in">
+    <p class="kicker">Foundation0 · an open method, checked in public</p>
+    <h1 class="title" aria-label="Aletheia"><span class="title-word">Aletheia</span></h1>
+    <p class="etym"><span lang="grc">ἀ-λήθεια</span> · <i>un</i>-forgetting</p>
+    <p class="myth">In Greek myth the dead drank from Lēthē, the river of forgetting. Put a “not” in front of that word and you get <i>aletheia</i>: truth as something you uncover.</p>
+    <p class="plain">Aletheia is an open method that helps people and AI agents find new results in maths and science without fooling themselves. This page walks you through it in seven rooms. Each room holds one true thing you can test with your own hands.</p>
+    <p class="cue"><span class="cue-light" aria-hidden="true"></span><span class="cue-fine">Move your light across the dark.</span></p>
+    <a class="descend" href="#shadows"><span>Go down into the cave</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a>
+    <p class="skip-walk">In a hurry? <a href="method/">Read the method</a> or <a href="start/">run it in 60 seconds</a>.</p>
   </div>
 </section>
 
-<section class="sec alt" id="trap">
+<!-- I · SHADOWS -->
+<section class="room" id="shadows" data-tone="dark" data-sky="cave">
   <div class="wrap">
-    <div class="sec-head"><p class="sec-label"><b>00</b><i>//</i>The trap it answers</p><span class="chip">Plato's cave, in working form</span></div>
-    <h2 class="h2" data-reveal>Two ways to miss the truth.</h2>
-    <p class="lede" data-reveal>A reviewer trained on finished papers grades a rough draft like a finished paper. It finds the first bug, files a clean rejection, and stops. Ask the same system to be open minded with no hard checks and it does the opposite. It praises word matches and decimal coincidences as breakthroughs.</p>
-    <div class="prose" data-reveal style="margin-top:24px">
-      <p>Aletheia treats those two failures as separate dials, not one slider. Openness and rigor each go to full, in separate steps of one loop. The loop has a keeper who never leaves. When a test surprises anyone, the keeper goes back into the raw source with that surprise as a lens and looks again. Bugs get logged in full. Then the team states the strongest sound claim near the broken draft and tests that claim instead.</p>
-      <p>Checks run from a second angle with no shared code. A result that only holds in one set of coordinates, one unit, or one program is treated as a shadow of the setup, not a fact about the world. Every claim starts as known material. It earns a stronger label only after a full-text search of prior work.</p>
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">I</p>
+      <p class="room-label">Room I · The cave <span class="step">Loop step 4 · tomography</span></p>
+      <h2>Everything you see first is a shadow.</h2>
+    </header>
+    <div class="split">
+      <div class="prose">
+        <p>Plato pictured people chained in a cave, facing a wall. All they ever saw were shadows cast by things behind them. They took the shadows for the world.</p>
+        <p>You are on the wall side now. Drag the wall to turn the hidden object, or pick a view. Watch what its shadow becomes.</p>
+        <div class="btnrow" role="group" aria-label="Pick a view">
+          <button type="button" class="pill" data-view="top">From above</button>
+          <button type="button" class="pill" data-view="front">From the front</button>
+          <button type="button" class="pill" data-view="side">From the side</button>
+        </div>
+        <p class="readout" id="shadow-read" aria-live="polite">The shadow looks like: something in between.</p>
+        <button type="button" class="pill bright" id="turn-around" aria-pressed="false">Turn around</button>
+        <div class="unveil" id="shadow-unveil" hidden>
+          <p>One solid casts a circle, a square and a triangle. Each shadow was true. None of them was the whole thing.</p>
+          <p>Aletheia calls a result that holds from only one angle a shadow of the setup. Before anyone trusts it, it must be checked from a second angle, with tools that share no code with the first.</p>
+        </div>
+      </div>
+      <figure class="plate cave-plate">
+        <canvas id="cave" tabindex="0" role="img" aria-label="A cave wall lit by a torch. The shadow of a hidden solid falls on it. Drag or use the arrow keys to turn the solid. Seen from above the shadow is a circle, from the front a square, from the side a triangle."></canvas>
+        <figcaption><span>Drag to turn · arrow keys work too</span><span id="shadow-angles">turn 0° · tilt 0°</span></figcaption>
+      </figure>
     </div>
-    <a class="more" href="method/">Read the method</a>
+    <aside class="keeper"><p><b>In the method</b> Loop step 4 is tomography: check from a second angle with no shared code. Change basis, units and precision, and run fair random baselines. <a href="method/#loop">The loop</a></p></aside>
   </div>
 </section>
 
-<section class="sec" id="proof">
+<!-- II · THE NUMBER -->
+<section class="room" id="number" data-tone="dark" data-sky="portal">
   <div class="wrap">
-    <div class="sec-head"><p class="sec-label"><b>01</b><i>//</i>Proof it changed the outcome</p><span class="chip">Same team, same sources, one instruction apart</span></div>
-    <h2 class="h2" data-reveal>First pass found nothing new. Second pass filled a ledger.</h2>
-    <p class="lede" data-reveal>In November 2026 one team of agents worked the same raw transcripts twice. The first pass used normal review habits and closed with no new ground. One instruction from the lead kept the map maker inside the loop and asked the team to stay open before dismissing anything. The second pass produced a full audit ledger across maths and physics.</p>
-    <div class="table-wrap" data-reveal>
-      <table class="data">
-        <thead><tr><th scope="col">Side by side</th><th scope="col">First pass</th><th scope="col">Second pass onward</th></tr></thead>
-        <tbody>
-          <tr><td>Map maker</td><td>One static map, then parked as done.</td><td>Stayed active. Re-entered raw sources after every surprise.</td></tr>
-          <tr><td>Rough drafts</td><td>Bugs listed. Files closed.</td><td>Bugs logged. Sound claims beside them found and tested.</td></tr>
-          <tr><td>Checker</td><td>Said yes or no.</td><td>Supplied counterexamples and exact walls that told the team what to build next.</td></tr>
-          <tr><td>Yield</td><td>0 results the team could stand behind as new.</td><td>19 audited results in the expedition ledger. An outside check later confirmed the central sums it covered, kept one as new with medium confidence, one as a strong candidate, and moved the rest to local advances or known material under other names.</td></tr>
-        </tbody>
-      </table>
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">II</p>
+      <p class="room-label">Room II · The portal <span class="step">Loop step 1 · raw portal</span></p>
+      <h2>A number that looks too clean.</h2>
+    </header>
+    <div class="prose narrow">
+      <p>Some numbers land so close to a whole number that it feels like a wink. Most of the time that is chance. Sometimes it is a door. Here are two of them. Do not grade them yet. Just look.</p>
     </div>
-    <p class="quiet" data-reveal style="margin-top:14px">This was a before and after comparison, not a controlled trial. The second pass also ran longer. The full record, including the outside check that cut several claims down, sits in <a href="https://foundation-0.github.io/cave-expedition/ledger/">the Cave Expedition ledger</a>. The cuts improved the method. They are why prior-art search now hunts by mechanism, not by name.</p>
-    <a class="more" href="joint-map/">Open the joint map</a>
-  </div>
-</section>
-<section class="sec alt" id="inside">
-  <div class="wrap">
-    <div class="sec-head"><p class="sec-label"><b>02</b><i>//</i>What you get</p><span class="chip">Spec, program, prompts, adapters</span></div>
-    <h2 class="h2" data-reveal>A spec you can read. A program you can run.</h2>
-    <div class="cards">
-      <article class="card" data-reveal style="--acc:var(--bio)">
-        <p class="kick"><span>Spec</span><span>v2.0.0</span></p>
-        <h3><a href="method/">Laws, gates and contracts</a></h3>
-        <p class="dek">Five laws, ten gates and seven gate contracts in one file. The rules say what counts as checked, what counts as new, and what a checker must survive before you trust it.</p>
-        <p class="links"><a href="method/">Method page</a><a href="https://github.com/Foundation-0/aletheia/blob/main/spec/LAWS_AND_GATES.md">Full spec</a></p>
+    <div class="twins">
+      <article class="near" id="near-a">
+        <p class="near-tag">Number A</p>
+        <p class="formula">e<sup>π√<span class="rad">163</span></sup></p>
+        <p class="digits" data-digits="262537412640768743.99999999999925" aria-label="equals 262537412640768743.99999999999925 and more digits"></p>
+        <p class="near-note">Twelve nines in a row after the point.</p>
       </article>
-      <article class="card" data-reveal style="--acc:var(--dig)">
-        <p class="kick"><span>Program</span><span>0 dependencies</span></p>
-        <h3><a href="start/">The aletheia command line</a></h3>
-        <p class="dek">Scaffold a workspace. Audit a repo. Mutate a checker to prove it can still say no. Diagnose relapse patterns. Run the gate self-tests. All in the Python standard library.</p>
-        <p class="links"><a href="start/">Start page</a><a href="https://github.com/Foundation-0/aletheia">Repository</a></p>
-      </article>
-      <article class="card" data-reveal style="--acc:var(--acc)">
-        <p class="kick"><span>Adapters</span><span>6 platforms</span></p>
-        <h3><a href="start/#adapters">Drop it into your agent</a></h3>
-        <p class="dek">Ready files for Claude Code, Codex, Cursor, Gemini CLI, Antigravity and any other model loop. Role prompts for keeper, probe and checker ship with the repo.</p>
-        <p class="links"><a href="start/#adapters">Adapters</a><a href="https://github.com/Foundation-0/aletheia/tree/main/adapters">Files</a></p>
+      <article class="near" id="near-b">
+        <p class="near-tag">Number B</p>
+        <p class="formula">e<sup>π</sup> − π</p>
+        <p class="digits" data-digits="19.99909997918947" aria-label="equals 19.99909997918947 and more digits"></p>
+        <p class="near-note">Three nines in a row after the point.</p>
       </article>
     </div>
-  </div>
-</section>
-
-<section class="sec" id="style">
-  <div class="wrap">
-    <div class="sec-head"><p class="sec-label"><b>03</b><i>//</i>Style is a point</p><span class="chip">After Eido: drag it, read the weights</span></div>
-    <h2 class="h2" data-reveal>This page takes its own advice.</h2>
-    <p class="lede" data-reveal>The accent colour and corner rounding on both twin sites come from one point in a triangle. Drag the point. Its three weights always add to one. Hue blends on the circle, so two nearby hues never jump across the wheel. Your choice carries to the Cave Expedition site in the same browser.</p>
-    <div class="pad-wrap" data-reveal>
-      <svg class="pad" id="style-pad" viewBox="0 0 280 250" role="img" aria-label="Style triangle. Corners are Open, Exact and Field. The point inside sets the mix."></svg>
+    <div class="quiz" role="group" aria-labelledby="quiz-q">
+      <p id="quiz-q" class="quiz-q">Which one is hiding a reason?</p>
+      <div class="btnrow">
+        <button type="button" class="pill" data-guess="a">Number A</button>
+        <button type="button" class="pill" data-guess="b">Number B</button>
+        <button type="button" class="pill" data-guess="both">Both</button>
+        <button type="button" class="pill" data-guess="none">Neither</button>
+      </div>
+      <p class="readout" id="quiz-reply" aria-live="polite"></p>
+    </div>
+    <div class="unveil twins-why" id="number-unveil" hidden>
       <div>
-        <p class="numbers" id="style-readout" aria-live="polite">Weights loading.</p>
-        <p class="quiet" style="margin-top:10px">Open stands for the portal side of the method. Exact stands for the checking side. Field stands for the expedition that tested both. The point is the whole control. There is no hidden theme list behind it.</p>
-        <p style="margin-top:14px"><a href="https://foundation-0.github.io/cave-expedition/">Carry this style to the twin site</a></p>
+        <h3>A has a reason.</h3>
+        <p>163 is the largest of nine special numbers, called Heegner numbers, where a certain kind of factoring always comes out unique. Because of that, a function from number theory, called <i>j</i>, takes an exact whole value at a point built from 163. Unfold it and you find that e<sup>π√163</sup> must be 640320³ + 744, minus a sliver smaller than one trillionth.</p>
+        <p class="exact">640320³ + 744 = 262537412640768744</p>
+      </div>
+      <div>
+        <h3>B has none that anyone knows.</h3>
+        <p>People have looked. It may be pure chance. That is a fine answer too. It stays open until someone finds a reason or shows there is nothing to find.</p>
+        <p>A strange number earns a test, not a verdict. Aletheia starts from the raw thing itself and keeps it alive long enough to find out which kind it is.</p>
       </div>
     </div>
+    <aside class="keeper"><p><b>In the method</b> Loop step 1 is the raw portal: start from a draft, a log, a bug or a number that looks too clean. Do not grade it yet. <a href="method/#loop">The loop</a></p></aside>
   </div>
 </section>
 
-<section class="sec alt" id="names">
+<!-- III · THE PATTERN -->
+<section class="room" id="pattern" data-tone="dark" data-sky="predawn">
   <div class="wrap">
-    <div class="sec-head"><p class="sec-label"><b>04</b><i>//</i>Same name, different thing</p><span class="chip">Read this before citing</span></div>
-    <h2 class="h2" data-reveal>Not the DeepMind prover.</h2>
-    <div class="prose" data-reveal style="margin-top:20px">
-      <p>Google DeepMind publishes a maths proving agent with the same name. The two projects share a word and nothing else. This Aletheia is an open method, a checking standard and a small program. It works with any model or with no model at all. The repo states the split in full near the top of its readme, with links to the other project.</p>
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">III</p>
+      <p class="room-label">Room III · The probe <span class="step">Loop steps 2 and 3 · steelman and probe</span></p>
+      <h2>A pattern that holds forty times.</h2>
+    </header>
+    <div class="split rev">
+      <div class="prose">
+        <p>In 1772 Leonhard Euler noticed something. Take a whole number <i>n</i> and work out <span class="m">n² + n + 41</span>. For <i>n</i> = 0 you get 41, a prime. For 1 you get 43, a prime. For 2, 47. Prime, prime, prime.</p>
+        <p>Before you test it, say what would prove it wrong. That is the probe’s first rule.</p>
+        <div class="btnrow" role="group" aria-label="Make a prediction">
+          <button type="button" class="pill" data-predict="forever">It stays prime forever</button>
+          <button type="button" class="pill" data-predict="breaks">It breaks somewhere</button>
+        </div>
+        <p class="readout" id="predict-read" aria-live="polite">Your prediction: not made yet.</p>
+        <div class="btnrow" role="group" aria-label="Test the pattern">
+          <button type="button" class="pill bright" id="p-step">Test the next n</button>
+          <button type="button" class="pill" id="p-run">Run it</button>
+          <button type="button" class="pill quiet" id="p-reset">Start over</button>
+        </div>
+        <p class="readout big" id="p-read" aria-live="polite">n = –</p>
+      </div>
+      <figure class="plate grid-plate">
+        <div class="pgrid" id="pgrid" aria-hidden="true"></div>
+        <figcaption><span>Gold: prime · cracked: not prime</span><span id="p-streak">streak 0</span></figcaption>
+      </figure>
     </div>
-    <a class="more" href="https://github.com/Foundation-0/aletheia#readme">Read the repo readme</a>
+    <div class="unveil wall" id="pattern-unveil" hidden>
+      <p class="wall-line"><span class="m">40² + 40 + 41 = 1681 = 41 × 41</span></p>
+      <p>Forty in a row, then a crack. A pattern that held forty times was only ever a sample. It was never a proof.</p>
+      <p>But a wall is not a dead end. Ask why it broke at exactly forty, and go back to the source with that question. Look: <span class="m">4 × 41 − 1 = 163</span>. The same 163 from the last room.</p>
+      <p>In 1913 Georg Rabinowitsch proved the link. For a prime <i>p</i>, the formula <span class="m">n² + n + p</span> gives primes for every <i>n</i> from 0 to <i>p</i> − 2 exactly when 4<i>p</i> − 1 is one of those Heegner numbers. The broken pattern was standing next to a theorem the whole time.</p>
+    </div>
+    <aside class="keeper"><p><b>In the method</b> Law 2: log the bug in full, then state the strongest true claim beside the broken draft and test that instead. Loop step 3: say in advance what result would kill the claim. <a href="method/#laws">The laws</a></p></aside>
+  </div>
+</section>
+
+<!-- IV · TWO ROADS -->
+<section class="room" id="roads" data-tone="light" data-sky="dawn">
+  <div class="wrap">
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">IV</p>
+      <p class="room-label">Room IV · Two roads <span class="step">Oracle labels · sampled and exact</span></p>
+      <h2>Two roads that share nothing.</h2>
+    </header>
+    <div class="prose narrow">
+      <p>How do you know a number is right? Reach it twice, by roads that have nothing in common.</p>
+      <p>On the left, needles fall at random on lined paper. Buffon worked out in the 1700s that the chance a needle crosses a line depends on π. Count the crossings and π comes out. On the right, Archimedes traps a circle between two polygons and keeps doubling their sides. No chance at all, just squeezing.</p>
+    </div>
+    <div class="roads">
+      <figure class="plate road">
+        <p class="road-tag">Sampled road · Buffon’s needles</p>
+        <canvas id="needles" role="img" aria-label="Needles dropped at random on a page of parallel lines. Needles that cross a line are drawn in ember, the rest in grey. The estimate of pi updates below."></canvas>
+        <div class="btnrow"><button type="button" class="pill" data-drop="10">Drop 10</button><button type="button" class="pill" data-drop="500">Drop 500</button><button type="button" class="pill quiet" data-drop="0">Clear</button></div>
+        <p class="readout mono" id="needle-read" aria-live="polite">0 needles · 0 crossings · π ≈ ?</p>
+      </figure>
+      <figure class="plate road">
+        <p class="road-tag">Exact road · Archimedes’ polygons</p>
+        <canvas id="polygons" role="img" aria-label="A circle with one polygon drawn inside it and one outside it. Doubling the sides squeezes both towards the circle. Lower and upper bounds for pi update below."></canvas>
+        <div class="btnrow"><button type="button" class="pill" id="double">Double the sides</button><button type="button" class="pill quiet" id="poly-reset">Back to 6</button></div>
+        <p class="readout mono" id="poly-read" aria-live="polite">6 sides · 3.00000 &lt; π &lt; 3.46410</p>
+      </figure>
+    </div>
+    <figure class="plate ruler-plate">
+      <canvas id="ruler" role="img" aria-label="A number line centred on pi, showing the current polygon bounds, a marker for each road's current estimate of pi and a faint mark at the true value."></canvas>
+      <figcaption><span>Where each road is now</span><span>The needles get their angles without using π, so the answer is not hidden in the question.</span></figcaption>
+    </figure>
+    <div class="unveil" id="roads-unveil" hidden>
+      <p>Two roads, one number: 3.14159… When methods with nothing in common agree, the agreement means something.</p>
+      <p>Aletheia asks every check to say what kind it is. The needles are <b>sampled</b>: random trials that get close but never prove. The polygons are <b>exact</b>: every bound is certain. Both are useful. Mixing them up is how people fool themselves.</p>
+    </div>
+    <aside class="keeper"><p><b>In the method</b> Every result carries an oracle label: exact, sampled or anchor. Random draws stay sampled, even in exact arithmetic. <a href="method/#oracles">Oracle honesty</a></p></aside>
+  </div>
+</section>
+
+<!-- V · THE SUNFLOWER -->
+<section class="room" id="sunflower" data-tone="light" data-sky="day">
+  <div class="wrap">
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">V</p>
+      <p class="room-label">Room V · The flower <span class="step">Loop step 5 · transfer</span></p>
+      <h2>A number that grows flowers.</h2>
+    </header>
+    <div class="split">
+      <div class="prose">
+        <p>A sunflower adds seeds one at a time, each a fixed turn from the last. Choose the turn.</p>
+        <p>A simple fraction of a circle leaves the seeds in straight spokes with gaps between them. Try a third of a turn, then two fifths. One turn leaves no spokes at all. Can you find it?</p>
+        <label class="slider" for="angle"><span>Turn between seeds</span><output id="angle-out" for="angle">137.000°</output></label>
+        <input type="range" id="angle" min="120" max="150" step="0.001" value="137">
+        <div class="btnrow" role="group" aria-label="Preset turns">
+          <button type="button" class="pill" data-angle="120">1/3 turn</button>
+          <button type="button" class="pill" data-angle="144">2/5 turn</button>
+          <button type="button" class="pill" data-angle="135">3/8 turn</button>
+          <button type="button" class="pill bright" data-angle="137.50776405">The special one</button>
+        </div>
+        <p class="readout" id="flower-read" aria-live="polite"></p>
+        <div class="unveil" id="flower-unveil" hidden>
+          <p>That is the golden angle, about 137.508°. It comes from the golden ratio, the number that is hardest of all to approximate with a fraction. So the seeds never line up, and none of the space is wasted.</p>
+          <p>Real sunflowers, pinecones and pineapples sit near this angle. In 1992 two physicists rebuilt it with drops of magnetic fluid that each settled where there was the most room. The same rule, the same number, the same picture. That is a link between fields you can run, not one built from shared words.</p>
+        </div>
+      </div>
+      <figure class="plate flower-plate">
+        <canvas id="flower" role="img" aria-label="A sunflower head drawn as seeds placed one by one, each turned by the chosen angle from the one before."></canvas>
+        <figcaption><span id="seed-count">0 seeds</span><span>Each seed: one fixed turn, a little further out</span></figcaption>
+      </figure>
+    </div>
+    <aside class="keeper"><p><b>In the method</b> Law 5: a claim that links two fields needs real objects on both sides, an explicit map that runs and a new prediction. Shared words alone carry no weight. <a href="method/#laws">The laws</a></p></aside>
+  </div>
+</section>
+
+<!-- VI · THE SHORE -->
+<section class="room" id="shore" data-tone="light" data-sky="sunset">
+  <div class="wrap">
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">VI</p>
+      <p class="room-label">Room VI · The shore <span class="step">Scope · the edge of what is known</span></p>
+      <h2>The island of what we know.</h2>
+    </header>
+    <div class="split rev">
+      <div class="prose">
+        <p>Picture everything we know as an island in a dark sea. Each time you grow it, new land is added along the whole coast. Watch two numbers: how much land there is, and how long the shore is.</p>
+        <div class="btnrow" role="group" aria-label="Grow the island">
+          <button type="button" class="pill bright" id="grow">Grow the island</button>
+          <button type="button" class="pill quiet" id="shrink">Step back</button>
+        </div>
+        <dl class="tally" aria-live="polite">
+          <div><dt>Step</dt><dd id="k-step">0</dd></div>
+          <div><dt>Land</dt><dd id="k-area">1</dd></div>
+          <div><dt>Shore</dt><dd id="k-coast">3</dd></div>
+        </dl>
+        <div class="unveil" id="shore-unveil" hidden>
+          <p>The land settles towards 8/5 of where it began. It can never pass that. The shore grows by a third at every step and never stops. This shape is the Koch snowflake, from 1904: a finite island with an endless coast.</p>
+          <p>The more we know, the longer the edge where what we know meets what we don’t. So Aletheia pins the edge on every result. Each claim says where it holds and where it stops.</p>
+        </div>
+      </div>
+      <figure class="plate shore-plate">
+        <canvas id="island" role="img" aria-label="A snowflake-shaped island. Each step adds smaller triangles of land along every edge of the coast."></canvas>
+        <figcaption><span>Land: exact fraction of the first triangle</span><span>Shore: in units of its first side</span></figcaption>
+      </figure>
+    </div>
+    <aside class="keeper"><p><b>In the method</b> State the oracle label and the scope next to every result. A scope limit is a pin on the map for the next round, not small print. <a href="method/#oracles">Oracle honesty</a></p></aside>
+  </div>
+</section>
+
+<!-- VII · THE OPEN SKY -->
+<section class="room open-sky" id="open-sky" data-tone="dark" data-sky="night">
+  <div class="wrap">
+    <header class="room-head">
+      <p class="numeral" aria-hidden="true">VII</p>
+      <p class="room-label">Room VII · The open sky</p>
+      <h2>More stars than anyone will ever name.</h2>
+    </header>
+    <div class="prose narrow">
+      <p>Some questions are very old and still open. Each bright star below is one of them. Touch one. The faint ones are questions nobody has thought to ask yet.</p>
+    </div>
+    <figure class="plate starfield" id="starfield">
+      <canvas id="stars" aria-hidden="true"></canvas>
+      <div class="named" id="named-stars"></div>
+      <div class="star-card" id="star-card" aria-live="polite">
+        <p class="sc-name">Pick a star</p>
+        <p class="sc-text">Every bright point is an open question in maths or science.</p>
+        <p class="sc-since"></p>
+      </div>
+    </figure>
+    <div class="prose narrow godel">
+      <p>In 1931 Kurt Gödel proved something stranger still. Any fixed, consistent set of rules for arithmetic leaves some true statements that it can never prove. The sky has no edge. There will always be more true things than we can reach.</p>
+      <p>That is not a sad ending. It means the walk never runs out.</p>
+    </div>
+
+    <div class="recap">
+      <h2 class="recap-h">You just walked the loop.</h2>
+      <ol class="loop">
+        <li><span class="ln">1</span><div><b>Raw portal.</b> You kept a too-clean number alive instead of grading it. <a href="#number">Room II</a></div></li>
+        <li><span class="ln">2</span><div><b>Re-entry and steelman.</b> When the pattern broke at forty, you went back to the source and found the theorem beside the break. <a href="#pattern">Room III</a></div></li>
+        <li><span class="ln">3</span><div><b>Probe.</b> You said what would kill the claim before you tested it. <a href="#pattern">Room III</a></div></li>
+        <li><span class="ln">4</span><div><b>Tomography.</b> You checked from more than one angle: three shadows of one solid, two roads to one number. <a href="#shadows">Room I</a> · <a href="#roads">Room IV</a></div></li>
+        <li><span class="ln">5</span><div><b>Transfer.</b> You crossed from numbers to flowers only along a rule that runs. <a href="#sunflower">Room V</a></div></li>
+      </ol>
+      <div class="prose narrow">
+        <p>Aletheia writes this loop down for people and AI agents: five laws, ten gates, and a small program with no dependencies that checks the checkers.</p>
+        <p>In November 2026 one team of AI agents read the same raw notes twice. With normal review habits they found nothing new. With this loop they filled a ledger with 19 audited results. An outside check then kept one as new, one as a strong candidate, and moved the rest to smaller steps or known work under other names. Those cuts made the method stricter. <a href="joint-map/">See the whole story</a>.</p>
+      </div>
+      <nav class="doors" aria-label="Where to go next">
+        <a class="door d1" href="start/"><span class="dk">Start</span><span class="dt">Run it in 60 seconds</span><span class="dd">Python 3 only. Nothing to install.</span></a>
+        <a class="door d2" href="method/"><span class="dk">Method</span><span class="dt">Read the laws and gates</span><span class="dd">The full loop, in plain words.</span></a>
+        <a class="door d3" href="joint-map/"><span class="dk">Joint map</span><span class="dt">See it work on real sources</span><span class="dd">Each rule beside the result that forced it.</span></a>
+        <a class="door d4" href="https://foundation-0.github.io/cave-expedition/"><span class="dk">Twin site</span><span class="dt">The Cave Expedition</span><span class="dd">The field test the method was born in.</span></a>
+      </nav>
+    </div>
+
+    <div class="finale">
+      <p class="finale-line">There is always more to uncover.</p>
+      <p class="finale-sub">Bring a light.</p>
+      <a class="pill" href="#veil">Back to the dark</a>
+    </div>
   </div>
 </section>
 </main>
-<footer class="coda"><div class="wrap">
-  <span>Aletheia is a <a href="https://foundation-0.github.io/f0/">Foundation0</a> project. Twin site: <a href="https://foundation-0.github.io/cave-expedition/">Cave Expedition</a>.</span>
-  <span>Code Apache-2.0 · <a href="https://github.com/Foundation-0/aletheia">Source</a> · Design after <a href="https://foundation-0.github.io/f0/">F0</a> and <a href="https://moissanite-labs.github.io/weft-eido/">Eido</a></span>
+
+<footer class="foot"><div class="wrap">
+  <p>Aletheia is a <a href="https://foundation-0.github.io/f0/">Foundation0</a> project. Twin site: <a href="https://foundation-0.github.io/cave-expedition/">Cave Expedition</a>. Not the Google DeepMind prover of the same name.</p>
+  <p>Code Apache-2.0 · <a href="https://github.com/Foundation-0/aletheia">Source</a></p>
 </div></footer>
 </body>
 </html>
