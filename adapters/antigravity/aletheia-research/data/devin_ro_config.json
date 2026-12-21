@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "agent": {
+    "model": "fusion-gpt-6-2-astra-high-sidekick-swe-2-1-medium",
+    "preferred_family_models": {
+      "fusion": "fusion-gpt-6-2-astra-high-sidekick-swe-2-1-medium"
+    }
+  },
+  "permission_mode": "normal",
+  "subagents_enabled": false,
+  "read_config_from": {
+    "claude": false
+  },
+  "permissions": {
+    "allow": [
+      "read",
+      "grep",
+      "glob",
+      "find_file_by_name",
+      "notebook_read"
+    ],
+    "deny": [
+      "edit",
+      "write",
+      "notebook_edit",
+      "exec",
+      "webfetch",
+      "web_search",
+      "read_page_content",
+      "browser_preview",
+      "write_to_process",
+      "kill_shell",
+      "add_workspace_directory",
+      "request_scope",
+      "mcp__*",
+      "Fetch(http://*)",
+      "Fetch(https://*)"
+    ]
+  },
+  "devin": {
+    "org_id": "org-0000000000000000000000000000"
+  },
+  "shell": {
+    "setup_complete": true
+  },
+  "theme_mode": "dark"
+}
