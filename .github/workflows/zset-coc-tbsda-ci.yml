@@ -1,0 +1,57 @@
+name: Z-Set, CoC, TB-SDA & LDLT Exact Audits CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "studies/zset_coc_tbsda_audits/**"
+      - ".github/workflows/zset-coc-tbsda-ci.yml"
+  pull_request:
+    paths:
+      - "studies/zset_coc_tbsda_audits/**"
+      - ".github/workflows/zset-coc-tbsda-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-zset-coc-tbsda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install aletheia-method (zero external dependencies)
+        run: |
+          python3 -m pip install --no-deps .
+
+      - name: Run 3-mode isolated Python verifier, R5 suite, and aletheia audit-check
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          set -euo pipefail
+          (
+            cd studies/zset_coc_tbsda_audits
+            python3 -I -B verify_zset_coc_tbsda.py --check > /tmp/zct_1.json
+            python3 -I -O -B verify_zset_coc_tbsda.py --check > /tmp/zct_2.json
+            python3 -I -B -W error verify_zset_coc_tbsda.py --check > /tmp/zct_3.json
+            cmp -s /tmp/zct_1.json /tmp/zct_2.json
+            cmp -s /tmp/zct_1.json /tmp/zct_3.json
+            rm -f /tmp/zct_1.json /tmp/zct_2.json /tmp/zct_3.json
+            python3 -I -B test_zset_coc_tbsda_r5.py
+            python3 -I -O -B test_zset_coc_tbsda_r5.py
+            python3 -I -B -W error test_zset_coc_tbsda_r5.py
+          )
+          python3 -I -B -m aletheia audit-check studies/zset_coc_tbsda_audits --safety-scan --json
+          git status --porcelain --untracked-files=all | grep -q . && { echo "Dirty working tree"; exit 1; } || true
