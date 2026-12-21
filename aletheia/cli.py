@@ -18,6 +18,7 @@ Subcommands:
   - sop12-check      Run CS-33 SOP-12 Confirmation-Stall mechanical detector
   - law2b-check      Run CS-34 Law 2b Transform-Before-Close mechanical detector
   - cite-audit       Verify PDF embedded supplements, O(N+M) citation witnesses, Lean/CI claims & Zone-B PDF airlock
+  - pctw-check       Audit a claim manifest against the witness files of an on-disk bundle (Claim-to-Witness Tomography)
 """
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ from .law2b_rescue_guard import (
 )
 from .mde import build_aletheia_mde_manifest, run_mde_demo, verify_lineage_dag_file
 from .mutator import run_mutation_suite
+from .pctw import run_pctw_check
 from .ratchet import run_ratchet_demo, verify_ratchet_ledger_file
 from .research_dag import (
     ResearchDagError,
@@ -312,6 +314,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_cite.add_argument("--self-test", action="store_true", help="Run built-in 4-pillar cite-audit R5 self-test")
     p_cite.add_argument("--json", action="store_true", help="Emit JSON output")
 
+    # 17. pctw-check (Claim-to-Witness Tomography over an on-disk bundle)
+    p_pctw = sub.add_parser(
+        "pctw-check",
+        help="Audit a claim manifest against the witness files of an on-disk bundle (SHA-256, JSON, Lean, Python, prose, exact-Q identities)",
+    )
+    p_pctw.add_argument("bundle_dir", type=Path, help="Bundle directory; manifest witness paths are relative to it")
+    p_pctw.add_argument("--manifest", type=Path, required=True, help="Strict JSON claim manifest (no floats)")
+    p_pctw.add_argument("--json", action="store_true", help="Emit JSON output")
+
     return parser
 
 
@@ -565,6 +576,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_file_bytes=args.max_file_bytes,
             )
             _emit(res, as_json)
+            return 0 if res["passed"] else 1
+
+        if args.command == "pctw-check":
+            if not args.bundle_dir.is_dir():
+                raise AletheiaError("PCTW_BUNDLE_NOT_DIR", f"bundle directory not found: {args.bundle_dir}")
+            res = run_pctw_check(args.bundle_dir, args.manifest)
+            if as_json:
+                _emit(res, True)
+            else:
+                _emit({k: v for k, v in res.items() if k not in ("findings", "findings_by_code")}, False)
+                for f in res["findings"]:
+                    print(f"  - {f['code']} [{f['claim_id']}] {f['detail']}")
             return 0 if res["passed"] else 1
 
         raise AletheiaError("UNKNOWN_COMMAND", f"unknown command: {args.command}")
