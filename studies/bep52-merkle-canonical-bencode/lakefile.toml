@@ -1,0 +1,5 @@
+name = "Bep52"
+defaultTargets = ["Bep52"]
+
+[[lean_lib]]
+name = "Bep52"
