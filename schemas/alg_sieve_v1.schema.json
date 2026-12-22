@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Algebraic sieve input or result",
+  "oneOf": [{"$ref": "#/$defs/input"}, {"$ref": "#/$defs/result"}],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9_.-]+(?!\\n)$"},
+    "int64": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+    "input": {
+      "type": "object",
+      "properties": {
+        "schema": {"type": "string", "not": {"const": "aletheia.alg_sieve_result.v1"}},
+        "source_objects": {"$ref": "#/$defs/side"},
+        "target_objects": {"$ref": "#/$defs/side"},
+        "historical_objects": {"$ref": "#/$defs/side"},
+        "modern_objects": {"$ref": "#/$defs/side"}
+      },
+      "oneOf": [
+        {
+          "required": ["source_objects", "target_objects"],
+          "not": {"anyOf": [{"required": ["historical_objects"]}, {"required": ["modern_objects"]}]}
+        },
+        {
+          "required": ["historical_objects", "modern_objects"],
+          "not": {"anyOf": [{"required": ["source_objects"]}, {"required": ["target_objects"]}]}
+        }
+      ]
+    },
+    "side": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "description": "IDs must be unique on each side.",
+      "items": {"$ref": "#/$defs/object"}
+    },
+    "object": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "domain": {"type": "string"},
+        "scholar_or_domain": {"type": "string"},
+        "century_ce": {"$ref": "#/$defs/int64"},
+        "description": {"type": "string"},
+        "source_file": {"type": "string"},
+        "source_lines": {"type": ["string", "array"]}
+      },
+      "oneOf": [
+        {
+          "required": ["coeffs"],
+          "properties": {
+            "kind": {"const": "poly"},
+            "coeffs": {
+              "description": "Ascending powers, final coefficient nonzero (checked at runtime).",
+              "type": "array", "minItems": 2, "maxItems": 13, "items": {"$ref": "#/$defs/int64"}
+            }
+          }
+        },
+        {
+          "required": ["entries", "dim"],
+          "properties": {
+            "kind": {"const": "sym_matrix"},
+            "dim": {"type": "integer", "minimum": 1, "maximum": 8},
+            "entries": {
+              "description": "Exactly dim squared row-major entries, symmetric (checked at runtime).",
+              "type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/int64"}
+            }
+          }
+        },
+        {
+          "required": ["terms"],
+          "properties": {
+            "kind": {"const": "sequence"},
+            "terms": {"type": "array", "minItems": 4, "maxItems": 128, "items": {"$ref": "#/$defs/int64"}}
+          }
+        }
+      ]
+    },
+    "profile": {
+      "type": "object", "required": ["2", "3", "5", "7"], "additionalProperties": {"type": "integer"}
+    },
+    "fingerprints": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {
+        "type": "object", "required": ["id", "kind"],
+        "properties": {"id": {"$ref": "#/$defs/id"}},
+        "oneOf": [
+          {
+            "required": ["fp_diff_order", "fp_period", "bm_deg", "z_vanish_order"],
+            "properties": {
+              "kind": {"const": "sequence"},
+              "fp_diff_order": {"$ref": "#/$defs/profile"},
+              "fp_period": {"$ref": "#/$defs/profile"},
+              "bm_deg": {"type": "object", "required": ["101", "103", "107", "109", "113", "127"], "additionalProperties": {"type": "integer"}},
+              "z_vanish_order": {"type": "integer"}
+            }
+          },
+          {
+            "required": ["polynomial", "degree", "frobenius", "discriminant", "disc_overflow",
+              "disc_is_zero", "disc_is_square", "ramified_primes", "deg_gcd", "deg_sqfree_quot", "gcd_splits_linearly"],
+            "properties": {
+              "kind": {"enum": ["poly", "sym_matrix"]},
+              "polynomial": {"type": "array", "items": {"type": "integer"}},
+              "degree": {"type": "integer", "minimum": 1, "maximum": 12},
+              "frobenius": {"type": "object", "additionalProperties": {"type": "string"}},
+              "discriminant": {"type": ["integer", "null"]},
+              "disc_overflow": {"type": "boolean"},
+              "disc_is_zero": {"type": "boolean"},
+              "disc_is_square": {"type": ["boolean", "null"]},
+              "ramified_primes": {
+                "type": "array", "uniqueItems": true,
+                "items": {"enum": [2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97]}
+              },
+              "deg_gcd": {"type": "integer"},
+              "deg_sqfree_quot": {"type": "integer"},
+              "gcd_splits_linearly": {"type": ["boolean", "null"]},
+              "double_root_zero": {"type": "boolean"},
+              "root_ratio": {
+                "type": ["object", "null"], "required": ["numerator", "denominator"],
+                "properties": {"numerator": {"type": "integer"}, "denominator": {"type": "integer", "minimum": 1}}
+              }
+            }
+          }
+        ]
+      }
+    },
+    "p": {"type": "number", "minimum": 0, "maximum": 1},
+    "pair": {
+      "type": "object",
+      "required": ["source_id", "target_id", "score", "class", "affine_collapsed_cusp",
+        "p_pooled", "p_stratified", "p_holm_pooled", "p_holm_stratified"],
+      "properties": {
+        "source_id": {"$ref": "#/$defs/id"},
+        "target_id": {"$ref": "#/$defs/id"},
+        "score": {"type": "integer"},
+        "class": {"type": "string"},
+        "affine_collapsed_cusp": {"type": "boolean"},
+        "p_pooled": {"$ref": "#/$defs/p"},
+        "p_stratified": {"$ref": "#/$defs/p"},
+        "p_holm_pooled": {"$ref": "#/$defs/p"},
+        "p_holm_stratified": {"$ref": "#/$defs/p"}
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": ["schema", "counts", "null", "holm_significant", "source_objects", "target_objects", "pairs_by_score"],
+      "properties": {
+        "schema": {"const": "aletheia.alg_sieve_result.v1"},
+        "counts": {"type": "object", "required": ["source", "target", "pairs"], "additionalProperties": {"type": "integer"}},
+        "null": {"type": "object", "required": ["B", "seed", "rng"]},
+        "holm_significant": {"type": "object", "required": ["alpha", "pooled", "stratified"]},
+        "source_objects": {"$ref": "#/$defs/fingerprints"},
+        "target_objects": {"$ref": "#/$defs/fingerprints"},
+        "pairs_by_score": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"$ref": "#/$defs/pair"}}
+      }
+    }
+  }
+}

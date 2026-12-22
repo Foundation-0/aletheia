@@ -34,3 +34,6 @@ aletheia = "aletheia.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["aletheia*"]
+
+[tool.setuptools.package-data]
+aletheia = ["csrc/*.c"]
