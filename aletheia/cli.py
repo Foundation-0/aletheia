@@ -17,6 +17,7 @@ Subcommands:
   - research-verify  Verify multi-branch research DAGs, SHA-256 citation spans, scoped RTL safety & proof-harness integrity
   - sop12-check      Run CS-33 SOP-12 Confirmation-Stall mechanical detector
   - law2b-check      Run CS-34 Law 2b Transform-Before-Close mechanical detector
+  - alg-sieve        Compare polynomial, symmetric matrix and sequence fingerprints
   - cite-audit       Verify PDF embedded supplements, O(N+M) citation witnesses, Lean/CI claims & Zone-B PDF airlock
 """
 from __future__ import annotations
@@ -27,7 +28,7 @@ from pathlib import Path
 import sys
 from typing import Any, Sequence
 
-from . import __version__
+from . import __version__, alg_sieve
 from .audit_check import run_audit_check
 from .calculus import eval_calculus_expression, list_glyphs, run_calculus_self_test
 from .cite_witness import MAX_CITE_FILE_BYTES, run_cite_audit, run_cite_witness_self_test
@@ -138,6 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"aletheia {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+    alg_sieve.add_arguments(sub.add_parser("alg-sieve", help="Match algebraic fingerprints"))
 
     # 1. init
     p_init = sub.add_parser("init", help="Scaffold a clean Aletheia research workspace")
@@ -321,6 +323,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     as_json = bool(getattr(args, "json", False))
 
     try:
+        if args.command == "alg-sieve":
+            return alg_sieve.dispatch(args)
+
         if args.command == "init":
             res = init_workspace(args.dir, domain=args.domain, force=args.force)
             _emit(res, as_json)
