@@ -155,6 +155,11 @@ class TestExtraction(unittest.TestCase):
         self.assertEqual(kinds("@[simp]"), ["ambient"])
         self.assertEqual(kinds("def f := x\nopen A in"), ["def"])
 
+    def test_keywords_inside_a_term_start_no_command(self) -> None:
+        for source in ("def f : Nat := (a).def", "def f : Nat := g (instance := 3) 4", "def f : Nat := g (\n  open := 3)",
+                       "theorem f : p := by intro prefix; exact prefix"):
+            self.assertEqual(list(entries(source)), ["f"], source)
+
     def test_names_and_scopes(self) -> None:
         source = ("namespace A.B\ntheorem _root_.x : p := q\nsection S\nmutual\ndef y := 1\nend\nend S\nend B\n"
                   "theorem «odd name».z : p := q\nend A\nnoncomputable section\ninstance (priority := 10) low : C := d\n"
