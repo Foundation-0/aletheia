@@ -18,6 +18,7 @@ Subcommands:
   - sop12-check      Run CS-33 SOP-12 Confirmation-Stall mechanical detector
   - law2b-check      Run CS-34 Law 2b Transform-Before-Close mechanical detector
   - cite-audit       Verify PDF embedded supplements, O(N+M) citation witnesses, Lean/CI claims & Zone-B PDF airlock
+  - claims-lock      Pin Lean 4 statements in a lockfile, verify a tree against it, and plant faults to test the verifier
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ from . import __version__
 from .audit_check import run_audit_check
 from .calculus import eval_calculus_expression, list_glyphs, run_calculus_self_test
 from .cite_witness import MAX_CITE_FILE_BYTES, run_cite_audit, run_cite_witness_self_test
+from .claims_lock import generate_lock, run_planted_faults, verify_lock
 from .diagnose import diagnose_expedition
 from .gates_v2 import run_v2_gates_self_test
 from .handoff import create_handoff_template, validate_handoff_manifest
@@ -145,6 +147,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--domain", default="general", help="Domain slug (default: general)")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing workspace files")
     p_init.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    # claims-lock (Lean 4 statement pinning)
+    p_cl = sub.add_parser("claims-lock", help="Pin Lean 4 statements in a lockfile, verify a tree against it, and plant faults to test the verifier")
+    cl_sub = p_cl.add_subparsers(dest="claims_command", required=True)
+    cl_gen = cl_sub.add_parser("generate", help="Write the lock of a tree without sorry, custom axioms or all-zero Unit stubs")
+    cl_gen.add_argument("--out", type=Path, required=True, help="Lockfile to write")
+    cl_gen.add_argument("--force", action="store_true", help="Replace an existing lock that differs")
+    cl_ver = cl_sub.add_parser("verify", help="Exit 1 on any drift from the lock, sorry, or non-standard axiom")
+    cl_ver.add_argument("--lock", type=Path, required=True, help="Lockfile to verify against")
+    cl_ver.add_argument("--leanchecker", action="store_true", help="Also replay the built project with `lake env leanchecker --fresh` and report which other kernels are installed")
+    cl_ver.add_argument("--secondary-kernel", action="store_true", help="Also have nanoda check an export of the claims (implies --leanchecker; exit 2 if it is not installed)")
+    cl_pla = cl_sub.add_parser("planted-faults", help="Plant 4 faults in temporary copies and exit 1 unless verify catches each for its own reason")
+    for p_any in (cl_gen, cl_ver, cl_pla):
+        p_any.add_argument("lean_dir", type=Path, help="Directory of .lean files (only read)")
+        p_any.add_argument("--json", action="store_true", help="Emit JSON output")
+    for p_any in (cl_gen, cl_ver):
+        p_any.add_argument("--axioms", action="store_true", help="Also ask Lean (`#print axioms`) about every public declaration; needs a built Lake project")
+        p_any.add_argument("--timeout", type=int, default=600, help="Timeout in seconds of each Lean process")
 
     # 2. audit-check
     p_aud = sub.add_parser("audit-check", help="Run automated R1-R4 hygiene, AST, R4 parity, Lean 4, prereg & AUDIT_LOG checks (R5 is `aletheia mutate`; R6/R7 not automated by this command)")
@@ -325,6 +345,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             res = init_workspace(args.dir, domain=args.domain, force=args.force)
             _emit(res, as_json)
             return 0
+
+        if args.command == "claims-lock":
+            if args.claims_command == "generate":
+                res = generate_lock(args.lean_dir, args.out, axioms=args.axioms, force=args.force, timeout=args.timeout)
+            elif args.claims_command == "verify":
+                res = verify_lock(
+                    args.lean_dir, args.lock, axioms=args.axioms, leanchecker=args.leanchecker,
+                    secondary=args.secondary_kernel, timeout=args.timeout,
+                )
+            else:
+                res = run_planted_faults(args.lean_dir)
+            _emit(res, as_json)
+            for fault in res.get("faults", []) if not as_json else []:
+                print(f"  {fault['fault']}: {fault['outcome']} {fault['reported']}")
+            if "kernels" in res and not as_json:
+                print(f"  kernels: {json.dumps(res['kernels'])}")
+            return 0 if res["passed"] else 1
 
         if args.command == "audit-check":
             res = run_audit_check(
