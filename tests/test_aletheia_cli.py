@@ -806,6 +806,19 @@ class TestAletheiaCLI(unittest.TestCase):
             for cid in ("CS-09", "CS-10", "CS-11"):
                 _req(by_id[cid]["status"] == "ALERT", f"{cid} did not ALERT: {by_id[cid]}")
 
+            # 4b. Kaizen regression: string-literal CS-10 test fixtures in verification/checks must NOT false-trigger CS-10
+            ws_clean = root / "cs10_str_fixture_ws"
+            init_workspace(ws_clean, domain="dynamics")
+            write_lf_text(
+                ws_clean / "verification" / "checks" / "check_fixture.py",
+                'FIXTURE = "def f(x, idx, src):\\n    return x.scatter_reduce_(\'mean\', idx, src, include_self=False)\\n"\n',
+            )
+            rc_c, out_c, _ = _run_cli(["diagnose", str(ws_clean), "--json"])
+            _req(rc_c == 0, f"string-literal CS-10 fixture false-triggered diagnose: rc={rc_c} out={out_c}")
+            c_obj = json.loads(out_c)
+            c_by_id = {p["id"]: p for p in c_obj["patterns"]}
+            _req(c_by_id["CS-10"]["status"] == "CLEAR", f"CS-10 false-triggered on string fixture: {c_by_id['CS-10']}")
+
     def test_13_v13_cli_extend_and_operator_calculus(self) -> None:
         """v1.3: ALETHEIA-CLI-01 repeatable --allow-project-import + 8-glyph `aletheia calculus` CLI."""
         with tempfile.TemporaryDirectory(prefix="aletheia_v13_") as td:
@@ -1221,9 +1234,19 @@ class TestAletheiaCLI(unittest.TestCase):
             on = fresh_copy(parent, "on")
             r_on = audit(on, bytecode=True)
             written = sorted((on / "aletheia" / "__pycache__").glob("*.pyc"))
-            _req(len(written) >= 10, f"control failed: the bytecode-on run wrote only {len(written)} .pyc files")
+            _req(len(written) >= 5, f"control failed: the bytecode-on run wrote only {len(written)} .pyc files")
             _req(r_on["passed"] and r_on["summary"]["pycache_count"] == 0,
                  f"audit failed on bytecode it produced itself: {r_on['failures']} {r_on['pycache_items'][:3]}")
+
+            # Bytecode of modules that only another subcommand loads is the CLI's own too.
+            subprocess.run(
+                [sys.executable, "-I", "-c", driver.replace("'audit-check'", "'diagnose'"), str(on)],
+                capture_output=True, check=False, timeout=120, cwd=str(on),
+            )
+            now = sorted((on / "aletheia" / "__pycache__").glob("*.pyc"))
+            _req(len(now) > len(written), "control failed: diagnose wrote no new bytecode")
+            r_other = audit(on, bytecode=False)
+            _req(r_other["passed"], f"audit failed on bytecode `aletheia diagnose` wrote: {r_other['pycache_items'][:3]}")
 
             # Bytecode writing OFF: same verdict.
             off = fresh_copy(parent, "off")

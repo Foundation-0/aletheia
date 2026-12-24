@@ -229,17 +229,27 @@ def _pyc_matches_source(cache: Path, source: Path) -> bool:
         return False
 
 
+# Modules that a CLI run may import, now or in an earlier subcommand (`cli.py` loads them on first use).
+_CLI_MODULES = (
+    "_strict_zone_b", "audit_check", "calculus", "cite_witness", "cli", "diagnose", "gates_v2", "handoff", "installer",
+    "law2b_rescue_guard", "lean_r13b", "mde", "mutator", "ratchet", "research_dag", "safety", "scaffold", "sop12_guard",
+    "strict_io", "twin_check",
+)
+
+
 def _loaded_module_bytecode() -> set[Path]:
     """
-    Cache files of modules this very process imported that still match their source.
+    Cache files, still matching their source, of modules this process imported or the CLI imports on demand.
     A normal (bytecode-on) run writes exactly these while importing `aletheia`, and the
     child runs that `--scripts` starts read them, so the scan must not count them as artifacts. Any other bytecode (other modules, other
     interpreter tags, mismatched or corrupt headers, loose `.pyc` files) is still counted.
     """
     own: set[Path] = set()
-    for mod in list(sys.modules.values()):
-        origin = getattr(getattr(mod, "__spec__", None), "origin", None)
-        if not isinstance(origin, str) or not origin.endswith(".py"):
+    package = Path(__file__).resolve().parent
+    origins: list[Any] = [getattr(getattr(mod, "__spec__", None), "origin", None) for mod in list(sys.modules.values())]
+    origins.extend(str(package / f"{name}.py") for name in _CLI_MODULES)
+    for origin in dict.fromkeys(o for o in origins if isinstance(o, str)):
+        if not origin.endswith(".py"):
             continue
         # A parent run and its -O child name the same module's cache differently (`.opt-1`), so try each level.
         for opt in ("", 1, 2):
@@ -275,6 +285,11 @@ _NOVELTY_TOKEN_RE = re.compile(
 )
 
 
+_ROW_PLAIN_RE = re.compile(r"[^\\`$|]+")
+_ROW_CODE_RE = re.compile(r"[^`]+")
+_ROW_MATH_RE = re.compile(r"[^$]+")
+
+
 def _split_audit_table_row(line: str) -> list[str]:
     """Split a markdown table row on delimiter pipes only: escaped pipes, pipes inside
     `$...$`/`$$...$$` math spans, and pipes inside backtick code spans stay in their cell."""
@@ -297,8 +312,9 @@ def _split_audit_table_row(line: str) -> list[str]:
                     code_len = 0
                 i = j
             else:
-                buf.append(ch)
-                i += 1
+                run_end = _ROW_CODE_RE.match(line, i).end()  # type: ignore[union-attr]  # ch is not a backtick
+                buf.append(line[i:run_end])
+                i = run_end
         elif in_math:
             if math_block and line.startswith("$$", i):
                 buf.append("$$")
@@ -309,9 +325,13 @@ def _split_audit_table_row(line: str) -> list[str]:
                 buf.append(ch)
                 in_math = False
                 i += 1
-            else:
+            elif ch == "$":
                 buf.append(ch)
                 i += 1
+            else:
+                run_end = _ROW_MATH_RE.match(line, i).end()  # type: ignore[union-attr]  # ch is not a dollar
+                buf.append(line[i:run_end])
+                i = run_end
         elif ch == "\\" and i + 1 < n and line[i + 1] in "|$`\\":
             buf.append(line[i : i + 2])
             i += 2
@@ -335,7 +355,9 @@ def _split_audit_table_row(line: str) -> list[str]:
                         break
                     k = m
                 else:
-                    k += 1
+                    k = line.find("`", k)
+                    if k < 0:
+                        break
             if closes:
                 code_len = run
             buf.append(line[i:j])
@@ -357,8 +379,10 @@ def _split_audit_table_row(line: str) -> list[str]:
             buf = []
             i += 1
         else:
-            buf.append(ch)
-            i += 1
+            plain = _ROW_PLAIN_RE.match(line, i)  # None only for a backslash that escapes nothing
+            run_end = plain.end() if plain is not None else i + 1
+            buf.append(line[i:run_end])
+            i = run_end
     cells.append("".join(buf))
     if cells and cells[0].strip() == "":
         cells = cells[1:]
