@@ -22,41 +22,56 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from pathlib import Path
 import sys
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from . import __version__
-from .audit_check import run_audit_check
-from .calculus import eval_calculus_expression, list_glyphs, run_calculus_self_test
-from .cite_witness import MAX_CITE_FILE_BYTES, run_cite_audit, run_cite_witness_self_test
-from .diagnose import diagnose_expedition
-from .gates_v2 import run_v2_gates_self_test
-from .handoff import create_handoff_template, validate_handoff_manifest
 from .installer import VALID_TARGETS, install_adapter
-from .law2b_rescue_guard import (
-    check_law2b_pattern,
-    detect_premature_closure,
-    run_self_test as run_law2b_self_test,
-)
-from .mde import build_aletheia_mde_manifest, run_mde_demo, verify_lineage_dag_file
-from .mutator import run_mutation_suite
-from .ratchet import run_ratchet_demo, verify_ratchet_ledger_file
-from .research_dag import (
-    ResearchDagError,
-    _read_regular_file_nofollow,
-    _require_str as _rd_require_str,
-    _self_test_payload as run_research_dag_self_test,
-    canonical_json_bytes as canonical_research_dag_json_bytes,
-    parse_strict_json_bytes as parse_strict_research_dag_json_bytes,
-    verify_research_dag,
-)
 from .safety import MAX_SCAN_FILE_BYTES, parse_max_file_bytes_arg, scan_directory_safety_surface
-from .scaffold import init_workspace
-from .sop12_guard import check_sop12_pattern, detect_confirmation_stall, run_self_test as run_sop12_self_test
 from .strict_io import AletheiaError
-from .twin_check import format_twin_table, resolve_contract_path, resolve_roots, run_twin_check
+
+# Copy of `cite_witness.MAX_CITE_FILE_BYTES`, so that building the parser does not load that module.
+MAX_CITE_FILE_BYTES = 16 * 1024 * 1024
+
+
+def _on_call(module: str, name: str) -> Callable[..., Any]:
+    """Import `module` when the function is first called, so a subcommand compiles only the code it runs."""
+    def call(*args: Any, **kwargs: Any) -> Any:
+        return getattr(importlib.import_module(f".{module}", __package__), name)(*args, **kwargs)
+    call.__name__ = call.__qualname__ = name
+    return call
+
+
+run_audit_check = _on_call("audit_check", "run_audit_check")
+eval_calculus_expression = _on_call("calculus", "eval_calculus_expression")
+list_glyphs = _on_call("calculus", "list_glyphs")
+run_calculus_self_test = _on_call("calculus", "run_calculus_self_test")
+run_cite_audit = _on_call("cite_witness", "run_cite_audit")
+run_cite_witness_self_test = _on_call("cite_witness", "run_cite_witness_self_test")
+diagnose_expedition = _on_call("diagnose", "diagnose_expedition")
+run_v2_gates_self_test = _on_call("gates_v2", "run_v2_gates_self_test")
+create_handoff_template = _on_call("handoff", "create_handoff_template")
+validate_handoff_manifest = _on_call("handoff", "validate_handoff_manifest")
+build_aletheia_mde_manifest = _on_call("mde", "build_aletheia_mde_manifest")
+run_mde_demo = _on_call("mde", "run_mde_demo")
+verify_lineage_dag_file = _on_call("mde", "verify_lineage_dag_file")
+run_mutation_suite = _on_call("mutator", "run_mutation_suite")
+run_ratchet_demo = _on_call("ratchet", "run_ratchet_demo")
+verify_ratchet_ledger_file = _on_call("ratchet", "verify_ratchet_ledger_file")
+init_workspace = _on_call("scaffold", "init_workspace")
+check_law2b_pattern = _on_call("law2b_rescue_guard", "check_law2b_pattern")
+detect_premature_closure = _on_call("law2b_rescue_guard", "detect_premature_closure")
+run_law2b_self_test = _on_call("law2b_rescue_guard", "run_self_test")
+check_sop12_pattern = _on_call("sop12_guard", "check_sop12_pattern")
+detect_confirmation_stall = _on_call("sop12_guard", "detect_confirmation_stall")
+run_sop12_self_test = _on_call("sop12_guard", "run_self_test")
+format_twin_table = _on_call("twin_check", "format_twin_table")
+resolve_contract_path = _on_call("twin_check", "resolve_contract_path")
+resolve_roots = _on_call("twin_check", "resolve_roots")
+run_twin_check = _on_call("twin_check", "run_twin_check")
 
 
 def _max_file_bytes_type(text: str) -> int:
@@ -145,6 +160,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--domain", default="general", help="Domain slug (default: general)")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing workspace files")
     p_init.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    # claims-lock (Lean 4 statement pinning)
+    p_cl = sub.add_parser("claims-lock", help="Pin Lean 4 statements in a lockfile, verify a tree against it, and plant faults to test the verifier")
+    cl_sub = p_cl.add_subparsers(dest="claims_command", required=True)
+    cl_gen = cl_sub.add_parser("generate", help="Write the lock of a tree without sorry, custom axioms or all-zero Unit stubs")
+    cl_gen.add_argument("--out", type=Path, required=True, help="Lockfile to write")
+    cl_gen.add_argument("--force", action="store_true", help="Replace an existing lock that differs")
+    cl_ver = cl_sub.add_parser("verify", help="Exit 1 on any drift from the lock, sorry, or non-standard axiom")
+    cl_ver.add_argument("--lock", type=Path, required=True, help="Lockfile to verify against")
+    cl_ver.add_argument("--leanchecker", action="store_true", help="Also replay the built project with `lake env leanchecker --fresh` and report which other kernels are installed")
+    cl_ver.add_argument("--secondary-kernel", action="store_true", help="Also have nanoda check an export of the claims (implies --leanchecker; exit 2 if it is not installed)")
+    cl_pla = cl_sub.add_parser("planted-faults", help="Plant 4 faults in temporary copies and exit 1 unless verify catches each for its own reason")
+    for p_any in (cl_gen, cl_ver, cl_pla):
+        p_any.add_argument("lean_dir", type=Path, help="Directory of .lean files (only read)")
+        p_any.add_argument("--json", action="store_true", help="Emit JSON output")
+    for p_any in (cl_gen, cl_ver):
+        p_any.add_argument("--axioms", action="store_true", help="Also ask Lean (`#print axioms`) about every public declaration; needs a built Lake project")
+        p_any.add_argument("--timeout", type=int, default=600, help="Timeout in seconds of each Lean process")
 
     # 2. audit-check
     p_aud = sub.add_parser("audit-check", help="Run automated R1-R4 hygiene, AST, R4 parity, Lean 4, prereg & AUDIT_LOG checks (R5 is `aletheia mutate`; R6/R7 not automated by this command)")
@@ -326,6 +359,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             _emit(res, as_json)
             return 0
 
+        if args.command == "claims-lock":
+            if args.claims_command == "generate":
+                res = generate_lock(args.lean_dir, args.out, axioms=args.axioms, force=args.force, timeout=args.timeout)
+            elif args.claims_command == "verify":
+                res = verify_lock(
+                    args.lean_dir, args.lock, axioms=args.axioms, leanchecker=args.leanchecker,
+                    secondary=args.secondary_kernel, timeout=args.timeout,
+                )
+            else:
+                res = run_planted_faults(args.lean_dir)
+            _emit(res, as_json)
+            for fault in res.get("faults", []) if not as_json else []:
+                print(f"  {fault['fault']}: {fault['outcome']} {fault['reported']}")
+            if "kernels" in res and not as_json:
+                print(f"  kernels: {json.dumps(res['kernels'])}")
+            return 0 if res["passed"] else 1
+
         if args.command == "audit-check":
             res = run_audit_check(
                 args.path,
@@ -469,6 +519,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if res["passed"] else 1
 
         if args.command == "research-verify":
+            from .research_dag import (
+                ResearchDagError,
+                _read_regular_file_nofollow,
+                _require_str as _rd_require_str,
+                _self_test_payload as run_research_dag_self_test,
+                canonical_json_bytes as canonical_research_dag_json_bytes,
+                parse_strict_json_bytes as parse_strict_research_dag_json_bytes,
+                verify_research_dag,
+            )
             if args.self_test and (args.primary_docs is not None or args.repo_root is not None):
                 raise AletheiaError(
                     "INVALID_CLI_ARGS",

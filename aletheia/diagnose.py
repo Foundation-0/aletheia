@@ -22,7 +22,8 @@ import ast
 import os
 from pathlib import Path
 import re
-from typing import Any
+import unicodedata
+from typing import Any, Iterator
 
 from ._strict_zone_b import open_regular_file, verify_dir_nofollow, walk_regular_files_nofollow
 from .audit_check import SKIP_DIRS, validate_audit_log_markdown
@@ -34,6 +35,19 @@ _BUZZWORDS = (
     "sheaf", "duality", "curvature", "emergence", "holonomy",
     "topological", "isomorphism", "cohomology", "functor", "homotopy",
 )
+# Each alternative of a line pattern contains at least one of its words, so a lowercased line without
+# any of them cannot match and the (slow, case-insensitive) regex is skipped. Add a word with every new
+# alternative; `test_every_line_pattern_alternative_passes_its_word_filter` checks the ones listed here.
+_LINE_WORDS: dict[str, tuple[str, ...]] = {
+    "proxy": ("proxy", "stub", "mock", "placeholder"),
+    "compute_leak": ("unbounded", "clock", "breaking", "leakage"),
+    "truncation": ("mirage", "asymptotic", "extinction"),
+    "collision_denom": ("collision", "dropped"),
+    "unit_radix": ("unscaled", "gauge", "radix", "include_percentage"),
+}
+# Non-ASCII letters that re.IGNORECASE equates with ASCII i, s or k but str.lower() does not.
+_ODD_CASE_FOLDS = ("\u0130", "\u0131", "\u017f", "\u212a")
+_ASSERT_START_RE = re.compile(r"(?:^|[:;])[ \t\f]*assert\b", re.MULTILINE)
 _OPERATOR_MARKERS = re.compile(r"(=|:=|->|\\to|\\ge|\\le|\\equiv|def\s+\w+|\.py\b|check_[0-9]+|```)")
 _FLOAT_CUTOFF_RE = re.compile(r"(?:1e-(?:9|10|11|12|13|14|15)|math\.isclose|np\.allclose|eigvalsh)")
 _PROXY_HINT_RE = re.compile(r"\b(?:synthetic\s+proxy|toy\s+stub|mock\s+matrix|placeholder\s+model)\b", re.IGNORECASE)
@@ -86,6 +100,94 @@ def _require_board_seq(msg: dict[str, Any], fallback_seq: int, context: str) -> 
         f"{context}: board seq must be non-negative int, got {raw!r} ({type(raw).__name__})",
     )
     return raw
+
+
+def _has_scatter_mean_call(txt: str) -> bool:
+    """Detect real `*.scatter_reduce_('mean', ..., include_self=False)` AST calls without matching test-fixture strings."""
+    # Python compares identifiers after NFKC, so the cheap substring test has to as well.
+    if "scatter_reduce_" not in (txt if txt.isascii() else unicodedata.normalize("NFKC", txt)):
+        return False
+    try:
+        tree = ast.parse(txt)
+    except SyntaxError:
+        return _SCATTER_MEAN_RE.search(txt) is not None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not (isinstance(node.func, ast.Attribute) and node.func.attr == "scatter_reduce_"):
+            continue
+        reduce_val: Any = None
+        if node.args and isinstance(node.args[0], ast.Constant):
+            reduce_val = node.args[0].value
+        include_self_val: Any = None
+        for kw in node.keywords:
+            if kw.arg == "reduce" and isinstance(kw.value, ast.Constant):
+                reduce_val = kw.value.value
+            elif kw.arg == "include_self" and isinstance(kw.value, ast.Constant):
+                include_self_val = kw.value.value
+        if reduce_val == "mean" and include_self_val is False:
+            return True
+    return False
+
+
+def _count_bare_asserts(txt: str, filename: str) -> int:
+    """Number of `assert` statements in `txt` (0 when it does not parse)."""
+    if _ASSERT_START_RE.search(txt) is None:  # A statement starts a line or follows `:` or `;`.
+        return 0
+    try:
+        stack: list[ast.AST] = [ast.parse(txt, filename=filename)]
+    except SyntaxError:
+        return 0
+    count = 0
+    while stack:  # Statements only nest inside statements, handlers and match cases, so expressions are skipped.
+        node = stack.pop()
+        count += isinstance(node, ast.Assert)
+        for field in ("body", "orelse", "finalbody", "handlers", "cases"):
+            sub = getattr(node, field, None)
+            if isinstance(sub, list):
+                stack.extend(sub)
+    return count
+
+
+class _Corpus:
+    """Lowercase text and lines of each document, derived once however many patterns ask for them."""
+
+    def __init__(self) -> None:
+        self._lower: dict[Path, str] = {}
+        self._lines: dict[Path, tuple[list[str], list[str] | None]] = {}
+
+    def lower(self, path: Path, txt: str) -> str:
+        low = self._lower.get(path)
+        if low is None:
+            low = self._lower[path] = txt.lower()
+        return low
+
+    def lines(self, path: Path, txt: str) -> tuple[list[str], list[str] | None]:
+        """`(lines, the same lines lowercased)`; the second is None when lowercasing is no safe stand-in for IGNORECASE."""
+        pair = self._lines.get(path)
+        if pair is None:
+            safe = txt.isascii() or not any(ch in txt for ch in _ODD_CASE_FOLDS)
+            pair = self._lines[path] = (txt.splitlines(), self.lower(path, txt).splitlines() if safe else None)
+        return pair
+
+    def matching_lines(
+        self, docs: list[tuple[Path, str]], pattern: re.Pattern[str], kind: str
+    ) -> Iterator[tuple[Path, int, str]]:
+        """Yield `(path, lineno, line)` for each line that `pattern` matches; `kind` names its `_LINE_WORDS`."""
+        words = _LINE_WORDS[kind]
+        for path, txt in docs:
+            lines, lowered = self.lines(path, txt)
+            if lowered is not None:
+                low_text = self.lower(path, txt)
+                present = [w for w in words if w in low_text]
+                if not present:
+                    continue
+                hits = [i for i, low in enumerate(lowered) if any(w in low for w in present)]
+            else:
+                hits = list(range(len(lines)))
+            for i in hits:
+                if pattern.search(lines[i]) is not None:
+                    yield path, i + 1, lines[i]
 
 
 def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
@@ -296,6 +398,8 @@ def diagnose_expedition(
     py_docs = _safe_walk_texts(("verification", "probes", "synthesis"), ".py")
     json_docs = _safe_walk_texts(("probes", "synthesis"), ".json")
 
+    corpus = _Corpus()
+
     r3 = 0
     ev3: list[str] = []
     smuggled_sections = 0
@@ -327,17 +431,15 @@ def diagnose_expedition(
     # ------------------------------------------------------------------
     r4 = 0
     ev4: list[str] = []
-    for mf, txt in all_md_docs:
-        for lineno, line in enumerate(txt.splitlines(), start=1):
-            if _PROXY_HINT_RE.search(line) is not None:
-                # Ignore lines explicitly noting a repaired/rejected substitution shadow, and
-                # lines that disclose a synthetic input used because rights or authorization
-                # for the real data are not in place (disclosed, so not passed off as the target).
-                low = line.lower()
-                if any(ok in low for ok in _CS04_ADDRESSED_MARKERS) or _CS04_RIGHTS_RE.search(line) is not None:
-                    continue
-                r4 += 40
-                ev4.append(f"{mf.relative_to(root)}:{lineno}: possible unaddressed toy/proxy substitution")
+    for mf, lineno, line in corpus.matching_lines(all_md_docs, _PROXY_HINT_RE, "proxy"):
+        # Ignore lines explicitly noting a repaired/rejected substitution shadow, and
+        # lines that disclose a synthetic input used because rights or authorization
+        # for the real data are not in place (disclosed, so not passed off as the target).
+        low = line.lower()
+        if any(ok in low for ok in _CS04_ADDRESSED_MARKERS) or _CS04_RIGHTS_RE.search(line) is not None:
+            continue
+        r4 += 40
+        ev4.append(f"{mf.relative_to(root)}:{lineno}: possible unaddressed toy/proxy substitution")
     r4 = min(100, r4)
     patterns.append({
         "id": "CS-04",
@@ -360,19 +462,15 @@ def diagnose_expedition(
     bare_assert_files = 0
     float_exact_hits = 0
     for pf, txt in py_docs:
-        try:
-            tree = ast.parse(txt, filename=str(pf))
-            n_asserts = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Assert))
-        except SyntaxError:
-            n_asserts = 0
+        n_asserts = _count_bare_asserts(txt, str(pf))
         if n_asserts > 0:
             bare_assert_files += 1
             ev5.append(f"{pf.relative_to(root)}: {n_asserts} bare assert statement(s) stripped by python3 -O")
-        if "exact" in txt.lower() and "Fraction" in txt and _FLOAT_CUTOFF_RE.search(txt) is not None:
+        if "Fraction" in txt and "exact" in corpus.lower(pf, txt) and _FLOAT_CUTOFF_RE.search(txt) is not None:
             # Flag standalone zero-float verifiers that sneak in float epsilon cutoffs
             # (do not false-positive on hybrid multi-probe scripts that import numpy/scipy for numerical cross-checks)
             has_numerical_lib = bool(re.search(r"^\s*(?:import|from)\s+(?:numpy|scipy)\b", txt, re.MULTILINE))
-            if not has_numerical_lib and ("zero-float" in txt.lower() or "zero float" in txt.lower()):
+            if not has_numerical_lib and ("zero-float" in corpus.lower(pf, txt) or "zero float" in corpus.lower(pf, txt)):
                 float_exact_hits += 1
                 ev5.append(f"{pf.relative_to(root)}: claims zero-float while containing float threshold/eigvalsh")
 
@@ -396,12 +494,12 @@ def diagnose_expedition(
     r6 = 0
     ev6: list[str] = []
     combined_corpus = portals_text + "\n" + audit_text + "\n" + "\n".join(str(m.get("text", "")) for m in board_msgs)
-    obs_hits = len(_OBSTRUCTION_RE.findall(combined_corpus))
-    elev_hits = len(_ELEVATION_RE.findall(combined_corpus))
-    if obs_hits >= 2 and elev_hits == 0:
+    elevated = _ELEVATION_RE.search(combined_corpus) is not None
+    obs_hits = 0 if elevated else len(_OBSTRUCTION_RE.findall(combined_corpus))
+    if obs_hits >= 2:
         r6 = 60
         ev6.append(f"{obs_hits} obstruction/sharpness-wall mentions with 0 elevated obstruction theorems or follow-up branches")
-    elif obs_hits >= 1 and elev_hits == 0:
+    elif obs_hits == 1:
         r6 = 25
         ev6.append(f"{obs_hits} obstruction mention(s) without documented theorem elevation or next-invariant branch")
     patterns.append({
@@ -428,7 +526,7 @@ def diagnose_expedition(
                 r7 += 25
                 ev7.append(f"AUDIT_LOG line {warn['line']} ({warn['audit_id']}): {warn['message']}")
     for mf, txt in all_md_docs:
-        low = txt.lower()
+        low = corpus.lower(mf, txt)
         if "draft pr" in low and "merged into main" in low and "never merged" not in low and "not merged" not in low:
             r7 += 50
             ev7.append(f"{mf.relative_to(root)}: mentions both 'Draft PR' and 'merged into main'")
@@ -448,14 +546,12 @@ def diagnose_expedition(
     r8 = 0
     ev8: list[str] = []
     mitigation_tokens = ("fixed-compute", "fixed compute", "survival cap", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent")
-    for mf, txt in all_md_docs:
-        for lineno, line in enumerate(txt.splitlines(), start=1):
-            if _COMPUTE_LEAK_RE.search(line) is not None:
-                low = line.lower()
-                if any(tok in low for tok in mitigation_tokens):
-                    continue
-                r8 += 50
-                ev8.append(f"{mf.relative_to(root)}:{lineno}: possible unbounded-compute / format-breaking CoT confound")
+    for mf, lineno, line in corpus.matching_lines(all_md_docs, _COMPUTE_LEAK_RE, "compute_leak"):
+        low = line.lower()
+        if any(tok in low for tok in mitigation_tokens):
+            continue
+        r8 += 50
+        ev8.append(f"{mf.relative_to(root)}:{lineno}: possible unbounded-compute / format-breaking CoT confound")
     for m in board_msgs:
         txt = str(m.get("text", ""))
         if _COMPUTE_LEAK_RE.search(txt) is not None and not any(tok in txt.lower() for tok in mitigation_tokens):
@@ -496,11 +592,10 @@ def diagnose_expedition(
     r9 = 0
     ev9: list[str] = []
     cs09_ok = ("finite-m", "finite m", "tail extinction checked", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent", "mitigated")
-    for mf, txt in all_md_docs:
-        for lineno, line in enumerate(txt.splitlines(), start=1):
-            if _TRUNCATION_MIRAGE_RE.search(line) is not None and not any(tok in line.lower() for tok in cs09_ok):
-                r9 += 50
-                ev9.append(f"{mf.relative_to(root)}:{lineno}: possible finite-sample / support-truncation mirage")
+    for mf, lineno, line in corpus.matching_lines(all_md_docs, _TRUNCATION_MIRAGE_RE, "truncation"):
+        if not any(tok in line.lower() for tok in cs09_ok):
+            r9 += 50
+            ev9.append(f"{mf.relative_to(root)}:{lineno}: possible finite-sample / support-truncation mirage")
     for jf, jobj in parsed_jsons:
         if (jobj.get("asymptotic_claim") is True and jobj.get("finite_sample_checked") is False) or (
             jobj.get("support_truncated") is True and jobj.get("tail_extinction_checked") is False
@@ -524,14 +619,13 @@ def diagnose_expedition(
     ev10: list[str] = []
     cs10_ok = ("fixed-denominator", "fixed denominator", "sum/w", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent")
     for pf, txt in py_docs:
-        if _SCATTER_MEAN_RE.search(txt) is not None and not any(tok in txt.lower() for tok in ("fixed_denominator", "sum_over_w")):
+        if _has_scatter_mean_call(txt) and not any(tok in txt.lower() for tok in ("fixed_denominator", "sum_over_w")):
             r10 += 60
             ev10.append(f"{pf.relative_to(root)}: scatter_reduce_('mean', include_self=False) divides by collision count c_j instead of global W")
-    for mf, txt in all_md_docs:
-        for lineno, line in enumerate(txt.splitlines(), start=1):
-            if _COLLISION_DENOM_RE.search(line) is not None and not any(tok in line.lower() for tok in cs10_ok):
-                r10 += 50
-                ev10.append(f"{mf.relative_to(root)}:{lineno}: possible sparse-collision or shrinking-denominator collapse")
+    for mf, lineno, line in corpus.matching_lines(all_md_docs, _COLLISION_DENOM_RE, "collision_denom"):
+        if not any(tok in line.lower() for tok in cs10_ok):
+            r10 += 50
+            ev10.append(f"{mf.relative_to(root)}:{lineno}: possible sparse-collision or shrinking-denominator collapse")
     for jf, jobj in parsed_jsons:
         if jobj.get("denominator_mode") == "collision_count" or jobj.get("fixed_denominator_enforced") is False:
             r10 += 60
@@ -552,11 +646,10 @@ def diagnose_expedition(
     r11 = 0
     ev11: list[str] = []
     cs11_ok = ("gauge-invariant", "unit-invariant", "coordinate-free", "exact fraction", "avoid", "never", "repaired", "caught", "anti-pattern", "prevent")
-    for mf, txt in all_md_docs:
-        for lineno, line in enumerate(txt.splitlines(), start=1):
-            if _UNIT_RADIX_FRAGILE_RE.search(line) is not None and not any(tok in line.lower() for tok in cs11_ok):
-                r11 += 50
-                ev11.append(f"{mf.relative_to(root)}:{lineno}: possible unit-gauge or radix-dependent fragility")
+    for mf, lineno, line in corpus.matching_lines(all_md_docs, _UNIT_RADIX_FRAGILE_RE, "unit_radix"):
+        if not any(tok in line.lower() for tok in cs11_ok):
+            r11 += 50
+            ev11.append(f"{mf.relative_to(root)}:{lineno}: possible unit-gauge or radix-dependent fragility")
     for jf, jobj in parsed_jsons:
         if jobj.get("unit_gauge_invariant") is False or jobj.get("radix_invariant") is False:
             r11 += 60
