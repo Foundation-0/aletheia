@@ -51,11 +51,13 @@ from ._strict_zone_b import (
     open_regular_file,
     verify_dir_nofollow,
 )
+from .audit_check import _split_audit_table_row
 from .strict_io import AletheiaError, loads_strict_json, require_ok
 
 
 LAW2B_GUARD_SCHEMA = "aletheia.law2b_cs34_guard.v1"
 MAX_SCAN_BYTES = 16 * 1024 * 1024
+MAX_AUDIT_LOG_BYTES = 32 * 1024 * 1024  # the cap `aletheia diagnose` uses for the same file
 
 TRANSFORM_FAMILIES: tuple[str, ...] = (
     "CoordinateOrGaugeSplit",
@@ -661,6 +663,28 @@ def detect_premature_closure(
     return best
 
 
+def _without_negated_verdicts(verdict: str) -> str:
+    """Drop each `NOT FALSIFIED` so that a separate `FALSIFIED` in the same verdict still counts."""
+    return _NEGATED_VERDICT_JSON_RE.sub(" ", verdict)
+
+
+def _audit_row_readings(line: str) -> list[list[str]]:
+    """Every plausible split of a table row into cells, without duplicates.
+
+    Renderers disagree on a pipe inside backticks or `$...$`. A row that closes a claim under any reading is audited,
+    so such a pipe cannot move the verdict out of its column.
+    """
+    plain = [c.strip() for c in re.split(r"(?<!\\)\|", line)]
+    if plain and not plain[0]:
+        plain = plain[1:]
+    if plain and not plain[-1]:
+        plain = plain[:-1]
+    readings = [_split_audit_table_row(line)]
+    if plain != readings[0]:
+        readings.append(plain)
+    return [cells for cells in readings if len(cells) >= 8]
+
+
 def _is_strict_nonneg_int(val: Any) -> bool:
     return type(val) is int and val >= 0
 
@@ -675,8 +699,7 @@ def diagnose_law2b_verdict_json(path: Path) -> dict[str, Any]:
     law2b_require(type(verdict_raw) is str, "CS34_INVALID_VERDICT_TYPE", "verdict/status must be a string")
     law2b_require(bool(verdict_raw.strip()), "CS34_MISSING_VERDICT", "verdict/status must be non-empty")
     verdict_norm = _normalize_text(verdict_raw).upper()
-    is_negated_verdict = _NEGATED_VERDICT_JSON_RE.search(verdict_norm) is not None
-    is_falsified = ("FALSIFIED" in verdict_norm) and (not is_negated_verdict)
+    is_falsified = "FALSIFIED" in _without_negated_verdicts(verdict_norm)
 
     sig_raw = obj.get("signal_strength", "NoSignal")
     law2b_require(type(sig_raw) is str, "CS34_INVALID_SIGNAL_TYPE", "signal_strength must be a string")
@@ -772,36 +795,38 @@ def diagnose_law2b_audit_log(path: Path, *, max_rows: int | None = None) -> dict
     """Audit ALL `AUDIT_LOG.md` markdown table rows (or most recent `max_rows`) for `CS-34` premature closures."""
     if max_rows is not None:
         law2b_require(type(max_rows) is int and max_rows >= 1, "CS34_INVALID_MAX_ROWS", "max_rows must be an int >= 1")
-    content = _read_regular_utf8(path)
-    table_rows: list[tuple[int, list[str]]] = []
-    for lineno, line in enumerate(content.splitlines(), start=1):
+    content = _read_regular_utf8(path, max_bytes=MAX_AUDIT_LOG_BYTES)
+    table_rows: list[tuple[int, list[list[str]]]] = []
+    # Only LF, CRLF and CR end a line here: `str.splitlines` would also cut a row at U+2028 or a form feed.
+    for lineno, line in enumerate(content.replace("\r\n", "\n").replace("\r", "\n").split("\n"), start=1):
         s = line.strip()
         if not s.startswith("|") or s.startswith("|---") or s.startswith("| ---"):
             continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
-        if len(cells) >= 8:
-            table_rows.append((lineno, cells))
+        readings = _audit_row_readings(s)
+        if readings:
+            table_rows.append((lineno, readings))
 
     recent = table_rows[-max_rows:] if max_rows is not None else table_rows
     scanned_falsified_rows = 0
     max_risk = 0
     findings: list[dict[str, Any]] = []
 
-    for lineno, cells in recent:
-        verdict_cell = _normalize_text(cells[7])
-        verdict_upper = verdict_cell.upper()
-        # Skip preregistered (unclosed) rows and non-falsified verdicts
-        if "PREREGISTERED" in verdict_upper and "FALSIFIED" not in verdict_upper:
-            continue
-        if _NEGATED_VERDICT_JSON_RE.search(verdict_upper) is not None:
-            continue
-        if not _has_non_negated(verdict_cell, _FALSIFIED_RE, strict_verdict=True):
+    for lineno, readings in recent:
+        # Skip rows that no reading closes as FALSIFIED (preregistered, passed, or negated verdicts)
+        closed = [
+            cells for cells in readings
+            if _has_non_negated(_without_negated_verdicts(_normalize_text(cells[7])), _FALSIFIED_RE, strict_verdict=True)
+        ]
+        if not closed:
             continue
         scanned_falsified_rows += 1
-        row_id = cells[0].replace("*", "").strip() or f"line_{lineno}"
-        # Do NOT let tag-stuffing inside cells[7] (e.g. 'FALSIFIED OBSTRUCTION FOUND') forge an obstruction proof!
-        row_text = "Verdict: FALSIFIED. " + " | ".join(cells[3:7])
-        res = detect_premature_closure(row_text, context=f"audit_log:{row_id}:L{lineno}")
+        results: list[dict[str, Any]] = []
+        for cells in closed:
+            row_id = cells[0].replace("*", "").strip() or f"line_{lineno}"
+            # Do NOT let tag-stuffing inside cells[7] (e.g. 'FALSIFIED OBSTRUCTION FOUND') forge an obstruction proof!
+            row_text = "Verdict: FALSIFIED. " + " | ".join(cells[3:7])
+            results.append(detect_premature_closure(row_text, context=f"audit_log:{row_id}:L{lineno}"))
+        res = max(results, key=lambda r: r["risk_score"])
         if res["risk_score"] > max_risk:
             max_risk = res["risk_score"]
         if res["premature_closure"]:

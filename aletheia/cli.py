@@ -510,8 +510,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 res = detect_confirmation_stall(args.reply_text, user_text=args.user_text)
                 _emit(res, as_json)
                 return 1 if res["status"] in fail_statuses else 0
-            if not any(x is not None for x in (args.board, args.transcript, args.reply_text, args.expedition_dir)):
-                raise AletheiaError("CS33_NO_INPUT", "provide --self-test, --reply-text, --board, --transcript, or --expedition-dir")
+            if not any(x is not None for x in (args.board, args.transcript, args.reply_text)):
+                raise AletheiaError(
+                    "CS33_NO_INPUT",
+                    "provide --self-test, --reply-text, --board, or --transcript (--expedition-dir alone gives nothing to scan)",
+                )
             res = check_sop12_pattern(
                 args.expedition_dir,
                 board_path=args.board,

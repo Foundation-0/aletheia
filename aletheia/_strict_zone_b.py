@@ -330,7 +330,8 @@ def _read_fd_or_resolve(
     io_code: str,
     too_large_code: str,
     symlink_code: str | None = None,
-) -> bytes | Path:
+    tail: bool = False,
+) -> bytes | Path | tuple[bytes, int]:
     eff_sym_code = symlink_code if symlink_code is not None else io_code
     all_parts = _split_clean_abs_parts(
         path,
@@ -382,6 +383,25 @@ def _read_fd_or_resolve(
                 f"{label}: path changed during verification",
             )
             return cand
+        if tail:
+            # One byte before the window tells whether the window starts on a line boundary.
+            start = max(0, st.st_size - max_bytes - 1) if st.st_size > max_bytes else 0
+            os.lseek(fd, start, os.SEEK_SET)
+            # Stop at the size seen by fstat, so a feed that is still being appended to cannot outgrow the cap.
+            left = st.st_size - start
+            parts: list[bytes] = []
+            while left > 0:
+                part = os.read(fd, min(left, _READ_CHUNK_BYTES))
+                if not part:
+                    break
+                parts.append(part)
+                left -= len(part)
+            window = b"".join(parts)
+            if st.st_size <= max_bytes:
+                return window, 0
+            cut = window.find(b"\n") + 1
+            require(0 < cut < len(window), err_cls, too_large_code, f"{label}: last line exceeds {max_bytes} bytes")
+            return window[cut:], start + cut
         require(st.st_size <= max_bytes, err_cls, too_large_code, f"{label}: exceeds {max_bytes} bytes")
         chunks: list[bytes] = []
         total = 0
@@ -537,6 +557,38 @@ def open_regular_file(
         symlink_code=symlink_code,
     )
     return out if type(out) is bytes else b""
+
+
+def open_regular_file_tail(
+    path: Any,
+    label: str,
+    *,
+    err_cls: Type[ValueError],
+    max_bytes: int = MAX_FILE_BYTES,
+    path_code: str = "INVALID_PATH",
+    not_reg_code: str = "NOT_REGULAR_FILE",
+    io_code: str = "IO_ERROR",
+    too_large_code: str = "FILE_TOO_LARGE",
+) -> tuple[bytes, int]:
+    """Like `open_regular_file`, for append-only line feeds that outgrow `max_bytes`.
+
+    Returns `(data, skipped)`: the whole lines within the last `max_bytes` bytes, and the number of earlier
+    bytes left out. A caller must report a nonzero `skipped`, because those lines were not examined.
+    """
+    require(type(max_bytes) is int and max_bytes > 0, err_cls, too_large_code, f"{label}: max_bytes must be a positive int")
+    out = _read_fd_or_resolve(
+        path,
+        label,
+        err_cls=err_cls,
+        max_bytes=max_bytes,
+        path_code=path_code,
+        not_reg_code=not_reg_code,
+        io_code=io_code,
+        too_large_code=too_large_code,
+        tail=True,
+    )
+    require(type(out) is tuple, err_cls, io_code, f"{label}: tail read failed")
+    return out
 
 
 def verify_regular_file_path(

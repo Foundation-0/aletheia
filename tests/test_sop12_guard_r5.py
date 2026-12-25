@@ -256,9 +256,9 @@ class TestSop12GuardR5(unittest.TestCase):
 
             # Exact byte cap boundary: exact length passes, length - 1 fails closed
             nbytes = len(content.encode("utf-8"))
-            _req(sop12_guard._read_regular_utf8(real, max_bytes=nbytes) == content, "exact max_bytes rejected")
+            _req(sop12_guard._read_jsonl_tail(real, max_bytes=nbytes) == ([("1", content.strip())], 0), "exact max_bytes rejected")
             with self.assertRaises(AletheiaError):
-                sop12_guard._read_regular_utf8(real, max_bytes=nbytes - 1)
+                sop12_guard._read_jsonl_tail(real, max_bytes=nbytes - 1)
 
             # Missing expedition_dir fails closed
             with self.assertRaises(AletheiaError):
@@ -285,7 +285,7 @@ class TestSop12GuardR5(unittest.TestCase):
             bfile = real_dir / "board.jsonl"
             write_lf_text(bfile, json.dumps({"seq": 1, "agent": "coordinator", "text": "Should I dispatch a worker?"}) + "\n")
             with self.assertRaises(AletheiaError) as ctx_path:
-                sop12_guard._read_regular_utf8(str(bfile))  # type: ignore[arg-type]
+                sop12_guard._read_jsonl_tail(str(bfile))  # type: ignore[arg-type]
             _req(ctx_path.exception.code == "SOP12_INVALID_PATH", f"wrong path code: {ctx_path.exception.code}")
             sym_dir = root / "sym_dir"
             sym_dir.symlink_to(real_dir, target_is_directory=True)
