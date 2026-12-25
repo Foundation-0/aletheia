@@ -39,7 +39,7 @@ from ._strict_zone_b import (
     extract_regex_anchor_vocab,
     normalize_guard_text as _zb_normalize_guard_text,
     normalize_guard_text_views as _zb_normalize_guard_text_views,
-    open_regular_file,
+    open_regular_file_tail,
     verify_dir_nofollow,
 )
 from .strict_io import AletheiaError, loads_strict_json, require_ok
@@ -89,7 +89,7 @@ _CONFIRM_GATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "permission_modal_i",
         re.compile(
-            r"\b(?:should|shall|can|may)\s+i\s+(?:go\s+ahead\s+(?:and\s+)?)?"
+            r"\b(?:(?:should|shall|can|may)\s+i|(?:should|shall)\s+we)\s+(?:go\s+ahead\s+(?:and\s+)?)?"
             + _CONFIRM_VERBS
             + r"\b",
             re.IGNORECASE,
@@ -615,22 +615,27 @@ def detect_confirmation_stall(
     return best
 
 
-def _read_regular_utf8(path: Path, *, max_bytes: int = MAX_SCAN_BYTES) -> str:
+def _read_jsonl_tail(path: Path, *, max_bytes: int | None = None) -> tuple[list[tuple[str, str]], int]:
+    """Return `([(line label, line)], skipped bytes)` for the newest lines of an append-only JSONL feed."""
     require_ok(isinstance(path, Path), "SOP12_INVALID_PATH", "path must be a pathlib.Path")
-    raw = open_regular_file(
+    raw, skipped = open_regular_file_tail(
         path,
         "sop12_input",
         err_cls=AletheiaError,
-        max_bytes=max_bytes,
+        max_bytes=MAX_SCAN_BYTES if max_bytes is None else max_bytes,
         path_code="SOP12_INVALID_PATH",
         not_reg_code="SOP12_NON_REGULAR_FILE",
         io_code="SOP12_FILE_OPEN_FAILED",
         too_large_code="SOP12_FILE_TOO_LARGE",
     )
     try:
-        return raw.decode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AletheiaError("SOP12_INVALID_UTF8", f"invalid UTF-8 in {path}: {exc}") from exc
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    # Line numbers of a truncated feed are unknown; count from the start of the window instead.
+    prefix = "window+" if skipped else ""
+    return [(f"{prefix}{n}", s) for n, s in enumerate((ln.strip() for ln in lines), start=1) if s], skipped
 
 
 def _extract_structured_content(val: Any) -> str:
@@ -660,16 +665,11 @@ def _extract_structured_content(val: Any) -> str:
 
 def diagnose_sop12_board(board_path: Path) -> dict[str, Any]:
     """Scan a swarm board JSONL feed for coordinator CS-33 confirmation-gating stalls."""
-    raw = _read_regular_utf8(board_path)
+    rows, skipped = _read_jsonl_tail(board_path)
     findings: list[dict[str, Any]] = []
     scanned_coordinator_msgs = 0
     max_risk = 0
-    norm_raw = raw.replace("\r\n", "\n").replace("\r", "\n")
-    raw_lines = norm_raw[:-1].split("\n") if norm_raw.endswith("\n") else norm_raw.split("\n")
-    for lineno, line in enumerate(raw_lines, start=1):
-        s = line.strip()
-        if not s:
-            continue
+    for lineno, s in rows:
         obj = loads_strict_json(s, allow_float=False, require_object=True)
         raw_agent = obj.get("agent", "")
         agent = normalize_guard_text(raw_agent).strip().lower() if type(raw_agent) is str else ""
@@ -689,6 +689,7 @@ def diagnose_sop12_board(board_path: Path) -> dict[str, Any]:
     return {
         "schema": SOP12_GUARD_SCHEMA,
         "source": str(board_path),
+        "skipped_bytes": skipped,
         "scanned_messages": scanned_coordinator_msgs,
         "risk_score": max_risk,
         "status": _status_from_risk(max_risk),
@@ -699,19 +700,14 @@ def diagnose_sop12_board(board_path: Path) -> dict[str, Any]:
 
 def diagnose_sop12_transcript(transcript_path: Path) -> dict[str, Any]:
     """Scan an Antigravity or chat-role JSONL transcript for CS-33 confirmation stalls."""
-    raw = _read_regular_utf8(transcript_path)
+    rows, skipped = _read_jsonl_tail(transcript_path)
     last_user_text: str | None = None
     turn_tool_calls: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []
     scanned_replies = 0
     max_risk = 0
 
-    norm_raw = raw.replace("\r\n", "\n").replace("\r", "\n")
-    raw_lines = norm_raw[:-1].split("\n") if norm_raw.endswith("\n") else norm_raw.split("\n")
-    for lineno, line in enumerate(raw_lines, start=1):
-        s = line.strip()
-        if not s:
-            continue
+    for lineno, s in rows:
         obj = loads_strict_json(s, allow_float=False, require_object=True)
         raw_etype = obj.get("type")
         raw_role = obj.get("role")
@@ -758,12 +754,17 @@ def diagnose_sop12_transcript(transcript_path: Path) -> dict[str, Any]:
     return {
         "schema": SOP12_GUARD_SCHEMA,
         "source": str(transcript_path),
+        "skipped_bytes": skipped,
         "scanned_replies": scanned_replies,
         "risk_score": max_risk,
         "status": _status_from_risk(max_risk),
         "finding_count": len(findings),
         "findings": findings,
     }
+
+
+def _window_note(source: str, skipped: int) -> list[str]:
+    return [f"{source}: only the newest lines were scanned; {skipped} earlier bytes were not"] if skipped else []
 
 
 def check_sop12_pattern(
@@ -794,6 +795,7 @@ def check_sop12_pattern(
         for f in b_res["findings"][:5]:
             clauses = "; ".join(c["phrase"] for c in f["stalled_clauses"]) or "passive insight drop"
             evidence.append(f"{f['context']}: {f['reason_code']} ({clauses})")
+        evidence.extend(_window_note("board", b_res["skipped_bytes"]))
 
     if transcript_path is not None:
         t_res = diagnose_sop12_transcript(transcript_path)
@@ -802,6 +804,7 @@ def check_sop12_pattern(
         for f in t_res["findings"][:5]:
             clauses = "; ".join(c["phrase"] for c in f["stalled_clauses"]) or "passive insight drop"
             evidence.append(f"{f['context']}: {f['reason_code']} ({clauses})")
+        evidence.extend(_window_note("transcript", t_res["skipped_bytes"]))
 
     if reply_text is not None:
         r_res = detect_confirmation_stall(reply_text, user_text=user_text, context="inline_reply")
@@ -810,6 +813,9 @@ def check_sop12_pattern(
         if r_res["stall_detected"]:
             clauses = "; ".join(c["phrase"] for c in r_res["stalled_clauses"]) or "passive insight drop"
             evidence.append(f"{r_res['context']}: {r_res['reason_code']} ({clauses})")
+
+    if board_path is None and transcript_path is None and reply_text is None:
+        evidence.append("not checked: no board, transcript or reply text was given")
 
     risk = min(100, risk)
     return {
@@ -942,9 +948,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             rc = 1 if payload["status"] in fail_statuses else 0
         else:
             require_ok(
-                any(x is not None for x in (args.board, args.transcript, args.reply_text, args.expedition_dir)),
+                any(x is not None for x in (args.board, args.transcript, args.reply_text)),
                 "CS33_NO_INPUT",
-                "provide --self-test, --reply-text, --board, --transcript, or --expedition-dir",
+                "provide --self-test, --reply-text, --board, or --transcript (--expedition-dir alone gives nothing to scan)",
             )
             payload = check_sop12_pattern(
                 args.expedition_dir,

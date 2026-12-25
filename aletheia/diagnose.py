@@ -24,7 +24,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from ._strict_zone_b import open_regular_file, verify_dir_nofollow, walk_regular_files_nofollow
+from ._strict_zone_b import open_regular_file, open_regular_file_tail, verify_dir_nofollow, walk_regular_files_nofollow
 from .audit_check import SKIP_DIRS, validate_audit_log_markdown
 from .law2b_rescue_guard import check_law2b_pattern
 from .sop12_guard import check_sop12_pattern
@@ -88,14 +88,18 @@ def _require_board_seq(msg: dict[str, Any], fallback_seq: int, context: str) -> 
     return raw
 
 
-def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
+MAX_BOARD_BYTES = 16 * 1024 * 1024
+
+
+def _load_board_jsonl(board_path: Path | None) -> tuple[list[dict[str, Any]], int]:
+    """Return the newest board messages and the number of earlier bytes that were not read."""
     if board_path is None:
-        return []
-    raw_bytes = open_regular_file(
+        return [], 0
+    raw_bytes, skipped = open_regular_file_tail(
         board_path,
         "board_path",
         err_cls=AletheiaError,
-        max_bytes=16 * 1024 * 1024,
+        max_bytes=MAX_BOARD_BYTES,
         path_code="BOARD_NOT_FOUND",
         not_reg_code="BOARD_NOT_FOUND",
         io_code="BOARD_NOT_FOUND",
@@ -119,7 +123,7 @@ def _load_board_jsonl(board_path: Path | None) -> list[dict[str, Any]]:
         if isinstance(obj, dict):
             _require_board_seq(obj, len(msgs) + 1, f"{board_path}:{lineno}")
             msgs.append(obj)
-    return msgs
+    return msgs, skipped
 
 
 def _decode_strict_utf8(raw: bytes, label: str, path: Path) -> str:
@@ -162,7 +166,7 @@ def diagnose_expedition(
         cand_root = root / "frontier_portals.md"
         portals_path = cand_cart if os.path.lexists(cand_cart) else (cand_root if os.path.lexists(cand_root) else cand_cart)
     audit_log_path = root / "verification" / "AUDIT_LOG.md"
-    board_msgs = _load_board_jsonl(board_path)
+    board_msgs, board_skipped = _load_board_jsonl(board_path)
 
     portals_exists = os.path.lexists(portals_path)
     portals_text = (
@@ -207,13 +211,18 @@ def diagnose_expedition(
             if any(k in str(m.get("agent", "")).lower() for k in ("cartographer", "portal-keeper", "portal_keeper"))
         ]
         total_msgs = len(board_msgs)
-        if not keeper_msgs:
+        if board_skipped:
+            ev1.append(f"board: only the newest {total_msgs} messages were read; {board_skipped} earlier bytes were not")
+        if not keeper_msgs and board_skipped:
+            r1 += 35
+            ev1.append("no portal-keeper post among the board messages read (inactive in later waves)")
+        elif not keeper_msgs:
             r1 += 50
             ev1.append("board JSONL has 0 posts from cartographer / portal-keeper")
         else:
             last_seq = max(_require_board_seq(m, i + 1, "keeper_msg") for i, m in enumerate(keeper_msgs))
             max_seq = max(_require_board_seq(m, i + 1, "board_msg") for i, m in enumerate(board_msgs))
-            if len(keeper_msgs) == 1 and "[done]" in str(keeper_msgs[0].get("text", "")).lower() and max_seq >= 4:
+            if not board_skipped and len(keeper_msgs) == 1 and "[done]" in str(keeper_msgs[0].get("text", "")).lower() and max_seq >= 4:
                 r1 += 60
                 ev1.append("portal-keeper posted [done] once in Round 1 and went silent")
             elif max_seq >= 8 and last_seq * 20 < max_seq * 7:
