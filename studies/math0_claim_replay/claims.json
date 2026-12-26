@@ -1,0 +1,31 @@
+{
+  "schema": "math0.resistance.v1",
+  "source_url": "https://github.com/Foundation-0/math0/blob/f19431067fd71efa4540faccb4a250ad9f1cebfe/packages/series-parallel-resistance-lean/SeriesParallelResistance.lean",
+  "source_sha256": "0c7cd6e81dfd1adf12e203f57744f4b21975a823f83e2613656deb90684cb3f9",
+  "claims": {
+    "parallel_left": {
+      "claim": "Adding an OR-branch STRICTLY lowers effective resistance (left view).",
+      "statement": "theorem parallel_lt_left (a b : PosRat) : PosRat.lt (parallel a b) a",
+      "witness": "SeriesParallelResistance.parallel_lt_left",
+      "declaration_sha256": "9988f6513b076030d6b406f3b72ca7aeb1836c3623dae1a904a0a525cf43cee4"
+    },
+    "parallel_right": {
+      "claim": "Adding an OR-branch STRICTLY lowers effective resistance (right view).",
+      "statement": "theorem parallel_lt_right (a b : PosRat) : PosRat.lt (parallel a b) b",
+      "witness": "SeriesParallelResistance.parallel_lt_right",
+      "declaration_sha256": "b2ad202990731d7035e3b5f09c5e39a03a6b5ad1c5817884e32e0d418e9637e0"
+    },
+    "series_left": {
+      "claim": "Adding an AND-subgoal STRICTLY raises effective resistance (left view).",
+      "statement": "theorem series_gt_left (a b : PosRat) : PosRat.lt a (series a b)",
+      "witness": "SeriesParallelResistance.series_gt_left",
+      "declaration_sha256": "2c3c46b2799c59790c4b0b8c8897b69e0c1ae3ee4d1cb71a2d5f75069e05834b"
+    },
+    "series_right": {
+      "claim": "Adding an AND-subgoal STRICTLY raises effective resistance (right view).",
+      "statement": "theorem series_gt_right (a b : PosRat) : PosRat.lt b (series a b)",
+      "witness": "SeriesParallelResistance.series_gt_right",
+      "declaration_sha256": "91b869ba45ab41006f73a64ce394dc43e051fde1a5ad61690e4a3b0b20d438b8"
+    }
+  }
+}
