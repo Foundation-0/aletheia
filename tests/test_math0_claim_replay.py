@@ -51,6 +51,12 @@ class TestMath0ClaimReplay(unittest.TestCase):
         self.rows["parallel_left"] = dict(self.rows["series_left"], claim=row["claim"])
         self.refuse("parallel_left: statement mismatch")
 
+    def test_matching_ledger_and_target_name_still_need_the_right_source_span(self):
+        # Simulate a maintenance mistake when updating both the ledger and target map.
+        self.rows["parallel_left"]["witness"] = self.rows["series_left"]["witness"]
+        with patch.dict(replay.TARGETS, parallel_left=("series_gt_left", 142, 149)):
+            self.refuse("parallel_left: unexpected source declaration")
+
     def test_real_weaker_bound_and_weakened_prose(self):
         lines = replay.SOURCE.read_bytes().splitlines(keepends=True)
         row = self.rows["parallel_left"]
@@ -125,6 +131,8 @@ class TestMath0ClaimReplay(unittest.TestCase):
         cases = [
             [response("Lean (version 4.36.01, test)")],
             [version, response(rc=1)],
+            [version, response("warning: unexpected diagnostics")],
+            [version, subprocess.CompletedProcess([], 0, "", "unexpected stderr")],
             [*build, response(axioms.replace("propext", "sorryAx"))],
             [*build, response(axioms + axioms)],
             [*build, response("")],
