@@ -2252,6 +2252,8 @@ def run_audit_check(
     allow_symlinks: bool = False,
     outside_rulings: Path | None = None,
     strict_novelty: bool = False,
+    claims_lock: Path | None = None,
+    satisfiable_hypotheses: str | None = None,
 ) -> dict[str, Any]:
     """Run the Aletheia R1-R4 hygiene & Gate 1-9 audit check on `target_path`, plus a Gate 10 record check
     (R5 is `aletheia mutate`; R6/R7 not automated by this command).
@@ -2262,7 +2264,16 @@ def run_audit_check(
 
     `safety_max_file_bytes` overrides the `--safety-scan` per-file byte cap (default
     `MAX_SCAN_FILE_BYTES`); it must be a strict positive int and requires `safety_scan=True`.
+
+    `claims_lock` has the tree verified against that lock as `aletheia claims-lock verify` does.
+    `satisfiable_hypotheses` (`source` or `lean`) asks for invariant I3 and for a lock that records this
+    mode or a stronger one, so it is refused without `claims_lock`.
     """
+    require_ok(
+        satisfiable_hypotheses is None or claims_lock is not None,
+        "I3_LOCK_MODE_MISSING",
+        "satisfiable_hypotheses / --satisfiable-hypotheses requires a lock that records it (--claims-lock)",
+    )
     if safety_max_file_bytes is not None:
         validate_max_file_bytes(safety_max_file_bytes)
         require_ok(
@@ -2466,6 +2477,11 @@ def run_audit_check(
             max_file_bytes=MAX_SCAN_FILE_BYTES if safety_max_file_bytes is None else safety_max_file_bytes,
         )
 
+    claims_report: dict[str, Any] | None = None
+    if claims_lock is not None:
+        from .claims_lock import verify_lock  # imports this module
+        claims_report = verify_lock(root, claims_lock, timeout=timeout, hypotheses=satisfiable_hypotheses)
+
     fatal_findings = [f for f in path_findings if not (allow_symlinks and f["code"] in _SYMLINK_CODES)]
     non_regular_count = sum(1 for f in path_findings if f["code"] == "NON_REGULAR_FILE")
     unreadable_count = sum(1 for f in path_findings if f["code"] == "UNREADABLE_FILE")
@@ -2510,6 +2526,8 @@ def run_audit_check(
         failures.append(f"git-DAG preregistration check failed ({prereg_report['reason']})")
     if ancestor_report is not None and not ancestor_report["passed"]:
         failures.append(f"ancestor directory permission findings ({len(ancestor_report['findings'])})")
+    if claims_report is not None and not claims_report["passed"]:
+        failures.append(f"claims lock verification failed ({', '.join(claims_report['failure_codes'])})")
     if safety_report is not None and not safety_report["clean"]:
         failures.append(
             "agent safety-surface findings "
@@ -2576,6 +2594,7 @@ def run_audit_check(
         "prereg_check": prereg_report,
         "ancestor_permissions": ancestor_report,
         "safety_scan": safety_report,
+        "claims_lock": claims_report,
         "path_findings": path_findings,
         "symlinks": symlinks,
         "allow_symlinks": allow_symlinks,

@@ -244,7 +244,7 @@ class TestLock(TreeCase):
         self.generate()
         for proof, code in (
             ("by sorry", "SORRY"), ("by admit", "SORRY"), ("sorryAx _", "SORRY"),
-            ("by native_decide", "TRUST_ESCAPE"), ("by bv_decide", "TRUST_ESCAPE"),
+            ("by native_decide", "NONSTANDARD_AXIOM"), ("by decide +native", "NONSTANDARD_AXIOM"), ("by bv_decide", "TRUST_ESCAPE"),
         ):
             self.assertEqual(self.verify_changed("by subst hm; rfl", proof), [code], proof)
         self.assertEqual(self.verify_changed("end Demo.Core\n", "end Demo.Core\naxiom a : False\n"), ["NONSTANDARD_AXIOM", "UNLOCKED_DECLARATION"])
@@ -316,11 +316,14 @@ class TestLock(TreeCase):
 
 
 class TestPlantedFaults(TreeCase):
-    def test_four_of_four(self) -> None:
+    def test_all_faults_are_caught(self) -> None:
         kept = self.work / "kept"
         report = cl.run_planted_faults(self.tree, export_dir=kept)
-        self.assertEqual((report["status"], report["caught"], report["unmodified_tree"]), ("PASS", "4/4", "PASS"))
+        self.assertEqual((report["status"], report["caught"], report["unmodified_tree"]), ("PASS", "20/20", "PASS"))
         self.assertEqual({r["outcome"] for r in report["faults"]}, {"FAILS_AS_EXPECTED"})
+        native = next(r for r in report["faults"] if r["fault"] == "native_decide")
+        self.assertEqual(native["reported"], ["NONSTANDARD_AXIOM", "UNLOCKED_DECLARATION"])
+        self.assertIn("theorem aletheia_planted_native : 2^64 % 7 = 2 := by native_decide\n", (kept / "native_decide" / "A.lean").read_text(encoding="utf-8"))
         self.assertEqual((self.tree / "A.lean").read_text(encoding="utf-8"), SOURCE)
         planted = (kept / "tampered_conclusion" / "A.lean").read_text(encoding="utf-8")
         self.assertIn("theorem weak_target {m : Nat} (hm : m = 2) : True := trivial\n", planted)
@@ -336,15 +339,15 @@ class TestPlantedFaults(TreeCase):
 
         with mock.patch.object(cl, "scan_tree", blind):
             report = cl.run_planted_faults(self.tree)
-        self.assertEqual((report["passed"], report["caught"]), (False, "1/4"))
-        self.assertEqual([r["outcome"] for r in report["faults"]], ["NOT_CAUGHT", "WRONG_REASON", "FAILS_AS_EXPECTED", "WRONG_REASON"])
+        self.assertEqual((report["passed"], report["caught"]), (False, "16/20"))
+        self.assertEqual([r["outcome"] for r in report["faults"]], ["NOT_CAUGHT", "WRONG_REASON", "FAILS_AS_EXPECTED", "WRONG_REASON", "WRONG_REASON", *["FAILS_AS_EXPECTED"] * 15])
         with mock.patch.object(cl, "compare_claims", lambda lock, scan: []):
-            self.assertEqual(cl.run_planted_faults(self.tree)["caught"], "1/4")
+            self.assertEqual(cl.run_planted_faults(self.tree)["caught"], "16/20")
 
     def test_a_faulty_tree_or_a_changing_one_fails(self) -> None:
         write_lf_text(self.tree / "A.lean", SOURCE.replace("exact Nat.mul_pos b.pos b.pos", "sorry"))
         report = cl.run_planted_faults(self.tree)
-        self.assertEqual((report["passed"], report["unmodified_tree"], report["caught"]), (False, "FAIL", "0/4"))
+        self.assertEqual((report["passed"], report["unmodified_tree"], report["caught"]), (False, "FAIL", "0/20"))
         write_lf_text(self.tree / "A.lean", SOURCE)
         real, seen = cl.read_lean_tree, []
 
@@ -354,7 +357,7 @@ class TestPlantedFaults(TreeCase):
 
         with mock.patch.object(cl, "read_lean_tree", changing):
             report = cl.run_planted_faults(self.tree)
-        self.assertEqual((report["caught"], report["source_tree_unchanged"], report["passed"]), ("4/4", False, False))
+        self.assertEqual((report["caught"], report["source_tree_unchanged"], report["passed"]), ("20/20", False, False))
 
     def test_a_tree_without_theorems_is_refused(self) -> None:
         write_lf_text(self.tree / "A.lean", "def a := 1\ntheorem t : S where\n  x := 1\n")
@@ -488,7 +491,7 @@ class TestCli(TreeCase):
         self.assertEqual(code, 0)
         self.assertIn("tampered_conclusion: FAILS_AS_EXPECTED", said)
         code, said = run_cli(["claims-lock", "planted-faults", tree, "--json"])
-        self.assertEqual((code, json.loads(said)["caught"]), (0, "4/4"))
+        self.assertEqual((code, json.loads(said)["caught"]), (0, "20/20"))
         write_lf_text(self.tree / "A.lean", SOURCE.replace("m + m = 4", "True"))
         code, said = run_cli(["claims-lock", "verify", tree, "--lock", lock, "--json"])
         self.assertEqual((code, json.loads(said)["failure_codes"]), (1, ["STATEMENT_DRIFT"]))
