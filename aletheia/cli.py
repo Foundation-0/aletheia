@@ -158,12 +158,21 @@ def build_parser() -> argparse.ArgumentParser:
     cl_ver.add_argument("--lock", type=Path, required=True, help="Lockfile to verify against")
     cl_ver.add_argument("--leanchecker", action="store_true", help="Also replay the built project with `lake env leanchecker --fresh` and report which other kernels are installed")
     cl_ver.add_argument("--secondary-kernel", action="store_true", help="Also have nanoda check an export of the claims (implies --leanchecker; exit 2 if it is not installed)")
-    cl_pla = cl_sub.add_parser("planted-faults", help="Plant 4 faults in temporary copies and exit 1 unless verify catches each for its own reason")
+    cl_pla = cl_sub.add_parser("planted-faults", help="Plant faults in temporary copies and exit 1 unless verify catches each for its own reason")
     for p_any in (cl_gen, cl_ver, cl_pla):
         p_any.add_argument("lean_dir", type=Path, help="Directory of .lean files (only read)")
         p_any.add_argument("--json", action="store_true", help="Emit JSON output")
     for p_any in (cl_gen, cl_ver):
         p_any.add_argument("--axioms", action="store_true", help="Also ask Lean (`#print axioms`) about every public declaration; needs a built Lake project")
+    i3_help = (
+        "Invariant I3: each claim with premises needs a companion `<claim>_satisfiable_witness` that proves them jointly satisfiable, "
+        "and `<claim>_satisfiable_witness_1`, `_2`, ... for premises inside its conclusion. `source` reads the text and refuses what it cannot decide; "
+        "`lean` compares elaborated types, sees through definitions of every module outside the libraries, and needs a built Lake project. "
+    )
+    cl_gen.add_argument("--satisfiable-hypotheses", choices=("source", "lean"), default=None, help=i3_help + "The lock records the mode, and --force does not lower it")
+    cl_ver.add_argument("--satisfiable-hypotheses", choices=("source", "lean"), default=None, help=i3_help + "Also refuses a lock that records no mode or a weaker one. Pass `lean` in CI: a lock has no signature, so without this flag whoever can write the lock can switch I3 off")
+    cl_pla.add_argument("--satisfiable-hypotheses", choices=("source", "lean"), default="source", help="Mode in which the faults of invariant I3 are checked; `lean` builds them with the toolchain of the project (default: source)")
+    for p_any in (cl_gen, cl_ver, cl_pla):
         p_any.add_argument("--timeout", type=int, default=600, help="Timeout in seconds of each Lean process")
 
     # 2. audit-check
@@ -189,6 +198,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--allow-symlinks", action="store_true", help="Downgrade SYMLINK_DIR, SYMLINK_OUTSIDE_ROOT and BROKEN_SYMLINK path findings to non-fatal (default: fail closed). NON_REGULAR_FILE and UNREADABLE_FILE stay fatal")
     p_aud.add_argument("--outside-rulings", type=Path, default=None, help="outside_observer.rulings.v1 JSON (e.g. cave-expedition verification/outside/rulings.json): a VERIFIED N2 row that it does not name and that lists no G10 gets novelty status NOT_SHOWN")
     p_aud.add_argument("--strict-novelty", action="store_true", help="Treat N2_NOVELTY_NOT_SHOWN (VERIFIED N2 row with no G10 and no outside ruling) as an error")
+    p_aud.add_argument("--claims-lock", type=Path, default=None, metavar="LOCK", help="Also verify the .lean files under path against this lock (see `claims-lock verify`)")
+    p_aud.add_argument("--satisfiable-hypotheses", choices=("source", "lean"), default=None, help="Invariant I3 for --claims-lock: refuses a lock that records no mode of it or a weaker one, and claims without a witness")
     p_aud.add_argument("--timeout", type=int, default=120, help="Per-mode script timeout in seconds")
     p_aud.add_argument("--json", action="store_true", help="Emit JSON output")
 
@@ -348,16 +359,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "claims-lock":
             if args.claims_command == "generate":
-                res = generate_lock(args.lean_dir, args.out, axioms=args.axioms, force=args.force, timeout=args.timeout)
+                res = generate_lock(args.lean_dir, args.out, axioms=args.axioms, force=args.force, timeout=args.timeout, hypotheses=args.satisfiable_hypotheses)
             elif args.claims_command == "verify":
                 res = verify_lock(
                     args.lean_dir, args.lock, axioms=args.axioms, leanchecker=args.leanchecker,
-                    secondary=args.secondary_kernel, timeout=args.timeout,
+                    secondary=args.secondary_kernel, timeout=args.timeout, hypotheses=args.satisfiable_hypotheses,
                 )
             else:
-                res = run_planted_faults(args.lean_dir)
+                res = run_planted_faults(args.lean_dir, timeout=args.timeout, hypotheses=args.satisfiable_hypotheses)
             _emit(res, as_json)
-            for fault in res.get("faults", []) if not as_json else []:
+            for fault in res.get("faults", []) + res.get("controls", []) if not as_json else []:
                 print(f"  {fault['fault']}: {fault['outcome']} {fault['reported']}")
             if "kernels" in res and not as_json:
                 print(f"  kernels: {json.dumps(res['kernels'])}")
@@ -378,6 +389,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 comparator_config=args.comparator_config,
                 require_nanoda=not args.allow_no_nanoda,
                 pinned_manifest=args.pinned_manifest,
+                claims_lock=args.claims_lock,
+                satisfiable_hypotheses=args.satisfiable_hypotheses,
                 prereg_check=args.prereg_check,
                 plan_commit=args.plan_commit,
                 data_commit=args.data_commit,

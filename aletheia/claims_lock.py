@@ -12,10 +12,23 @@ What a lock pins, per declaration, with comments dropped and whitespace runs col
   - every other command that can change meaning (`notation`, `macro`, `attribute`, `import`, custom
     commands, ...): the whole command, as an `ambient` entry.
   - the scope a declaration is read in (`namespace`, `variable`, `open`, `universe`, `set_option`, ...).
-Private theorems are not pinned. Private definitions are, because public statements can name them.
+Private theorems are not pinned, but invariant I3 reads them. Private definitions are pinned, because public
+statements can name them.
 
 This is a reading of the source text, not of Lean's elaborated terms. `--axioms` adds what Lean reports
 (`#print axioms`), `--leanchecker` a replay in Lean's kernel, `--secondary-kernel` one in nanoda.
+`--satisfiable-hypotheses` adds invariant I3 (`hypothesis_witness.py`): each claim with premises needs a
+companion theorem that proves them jointly satisfiable. A lock made with it cannot be verified without it. Its
+`lean` mode goes by the compiled modules, not by the text, and adds the claims that only they show, from macros
+and the like, to the lock (`compiled_claims`).
+
+What a lock is worth. `root_sha256` has no key: it shows that a lock was damaged, not who wrote it. Whoever can
+write the lockfile can drop its I3 field, or put `source` for `lean`, and compute the hash again, and the result
+is the very file that `generate` writes without I3. So a `verify` that is not told what to expect cannot tell.
+What it did enforce is in `i3_policy` of its report. The policy has to come from outside the tree: run
+`verify --satisfiable-hypotheses lean` in CI, in a workflow that the authors of the tree cannot change. That
+refuses a lock without the field (I3_LOCK_MODE_MISSING) or with a weaker mode (I3_POLICY_DOWNGRADE), and checks
+the tree in the stronger mode in any case. `generate --force` does not lower the mode of an existing lock either.
 
 Prior art: the ideas of a statement lock (`check.py lock`), of controls that plant faults and fail unless
 each is refused (`planted.py`, `controls.py`) and of replaying in a kernel other than Lean's (`kernels.py`)
@@ -80,6 +93,12 @@ _ADVISORY = frozenset({
     "LEAN4_BV_DECIDE_IMPORT",  # `import Std` or `import Lean`; a call of `bv_decide` stays fatal
 })
 _SORRY = frozenset({"LEAN4_SORRY", "LEAN4_ADMIT", "LEAN4_SORRY_AX", "LEAN4_MK_SORRY"})
+# Native evaluation: the proof rests on an axiom outside the three standard ones (`Lean.ofReduceBool`
+# up to Lean 4.2x; `<decl>._native.native_decide.ax_*` under 4.36), so `--axioms` reports
+# NONSTANDARD_AXIOM for the same proof and the source scan says the same.
+_NATIVE = frozenset({
+    "LEAN4_NATIVE_DECIDE", "LEAN4_DECIDE_NATIVE", "LEAN4_OF_REDUCE_BOOL", "LEAN4_OF_REDUCE_NAT", "LEAN4_TRUST_COMPILER",
+})
 
 
 class Token(NamedTuple):
@@ -356,8 +375,11 @@ def _entry(name: str, kind: str, where: str, command: Command, cut: int, visibil
     }
 
 
-def extract_declarations(source: str, where: str = "<lean>") -> tuple[list[Declaration], dict[str, list[str]]]:
-    """The pinned entries of one file in order, and the scopes they are read in by hash."""
+def extract_declarations(
+    source: str, where: str = "<lean>", private_theorems: list[Declaration] | None = None,
+) -> tuple[list[Declaration], dict[str, list[str]]]:
+    """The pinned entries of one file in order, and the scopes they are read in by hash. Private theorems are
+    not pinned; they are added to `private_theorems`."""
     out: list[Declaration] = []
     contexts: dict[str, list[str]] = {}
     scopes: list[tuple[str, list[str]]] = [("", [])]  # (namespace component or "", context lines)
@@ -384,7 +406,7 @@ def extract_declarations(source: str, where: str = "<lean>") -> tuple[list[Decla
             continue
         modifiers = {t.text for t in toks[:command.head] if not t.depth}
         visibility = "private" if "private" in modifiers else "public"
-        if word == "example" or (word in _THEOREMS and visibility == "private"):
+        if word == "example":
             continue
         if word == "#" and argument and argument.text in ("print", "check"):
             continue
@@ -402,6 +424,11 @@ def extract_declarations(source: str, where: str = "<lean>") -> tuple[list[Decla
         else:
             cut, text = len(toks), normalize(toks)
             entry = _entry(f"{word}@{canonical_sha256_text(text)[:12]}", "ambient", where, command, cut, visibility, context)
+        if word in _THEOREMS and visibility == "private":
+            if private_theorems is not None:
+                private_theorems.append(Declaration(entry, command, cut))
+                contexts[entry["context_sha256"]] = context
+            continue
         contexts[entry["context_sha256"]] = context
         out.append(Declaration(entry, command, cut))
     return out, contexts
@@ -505,7 +532,7 @@ def _finding(code: str, where: str, line: int, claim: str, detail: str) -> dict[
 def _trust_code(code: str) -> str:
     if code in _SORRY:
         return "SORRY"
-    return "NONSTANDARD_AXIOM" if code == "LEAN4_AXIOM" else "TRUST_ESCAPE"
+    return "NONSTANDARD_AXIOM" if code == "LEAN4_AXIOM" or code in _NATIVE else "TRUST_ESCAPE"
 
 
 class Scan(NamedTuple):
@@ -514,12 +541,14 @@ class Scan(NamedTuple):
     findings: list[dict[str, Any]]
     advisories: list[dict[str, Any]]
     files: dict[str, str]
+    root: Path
+    private_theorems: list[Declaration]  # not pinned, but read by invariant I3
 
 
 def scan_tree(lean_dir: Path) -> Scan:
-    scan = Scan([], {}, [], [], read_lean_tree(lean_dir))
+    scan = Scan([], {}, [], [], read_lean_tree(lean_dir), lean_dir, [])
     for where, source in scan.files.items():
-        found, contexts = extract_declarations(source, where)
+        found, contexts = extract_declarations(source, where, scan.private_theorems)
         scan.declarations.extend(found)
         scan.contexts.update(contexts)
         for d in found:
@@ -671,7 +700,19 @@ def _root_hash(lock: dict[str, Any]) -> str:
     return canonical_sha256_text(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
 
 
-def build_lock(scan: Scan, toolchain: str | None, axioms: dict[str, list[str]] | None = None) -> dict[str, Any]:
+def _check_i3(lean_dir: Path, scan: Scan, mode: str | None, timeout: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Findings of invariant I3 and what to add to the report; nothing if it is not asked for."""
+    if mode is None:
+        return [], {}
+    from .hypothesis_witness import check_hypotheses  # imports this module
+    findings, report = check_hypotheses(lean_dir, scan, mode, timeout)
+    return findings, {"satisfiable_hypotheses": report}
+
+
+def build_lock(
+    scan: Scan, toolchain: str | None, axioms: dict[str, list[str]] | None = None, hypotheses: str | None = None,
+    compiled: Sequence[dict[str, Any]] = (),
+) -> dict[str, Any]:
     claims = []
     for d in sorted(scan.declarations, key=lambda d: (d.entry["file"], d.entry["line"], d.entry["name"])):
         measured = axioms.get(d.entry["name"]) if axioms is not None and d.entry["visibility"] == "public" else None
@@ -687,6 +728,8 @@ def build_lock(scan: Scan, toolchain: str | None, axioms: dict[str, list[str]] |
         "contexts": dict(sorted(scan.contexts.items())),
         "claims": claims,
     }
+    if hypotheses is not None:
+        lock["satisfiable_hypotheses"] = {"invariant": "I3", "mode": hypotheses, **({"compiled_claims": list(compiled)} if compiled else {})}
     return {**lock, "root_sha256": _root_hash(lock)}
 
 
@@ -711,12 +754,18 @@ def _payload(status_ok: bool, findings: list[dict[str, Any]], **more: Any) -> di
     }
 
 
-def generate_lock(lean_dir: Path, out: Path, *, axioms: bool = False, force: bool = False, timeout: int = 600) -> dict[str, Any]:
-    """Writes the lock of a tree that has no fatal finding. A tree with one gets no lock."""
+def generate_lock(
+    lean_dir: Path, out: Path, *, axioms: bool = False, force: bool = False, timeout: int = 600, hypotheses: str | None = None,
+) -> dict[str, Any]:
+    """Writes the lock of a tree that has no fatal finding. A tree with one gets no lock. Even with `force`, a
+    lock that records invariant I3 is not replaced by one that records a weaker mode of it, or none."""
     scan = scan_tree(lean_dir)
     measured = measure_axioms(lean_dir, scan, timeout) if axioms else None
-    findings = scan.findings + _axiom_findings(scan, measured or {})
-    lock = build_lock(scan, _toolchain(lean_dir), measured)
+    unmet, more = _check_i3(lean_dir, scan, hypotheses, timeout)
+    from .hypothesis_witness import regeneration_findings  # imports this module
+    findings = scan.findings + _axiom_findings(scan, measured or {}) + unmet + regeneration_findings(out, hypotheses)
+    compiled = more.get("satisfiable_hypotheses", {}).get("compiled_claims", [])
+    lock = build_lock(scan, _toolchain(lean_dir), measured, hypotheses, compiled)
     require_ok(bool(lock["claims"]), "NO_CLAIMS", f"no declaration under {lean_dir}")
     text = json.dumps(lock, indent=1, ensure_ascii=False) + "\n"
     if not findings:
@@ -726,7 +775,7 @@ def generate_lock(lean_dir: Path, out: Path, *, axioms: bool = False, force: boo
     return _payload(
         not findings, findings, claims=len(lock["claims"]), kinds=lock["kinds"], files_scanned=len(scan.files),
         advisories=len(scan.advisories), axioms_measured=len(measured or {}), root_sha256=lock["root_sha256"],
-        lock_sha256=canonical_sha256_text(text), written=not findings,
+        lock_sha256=canonical_sha256_text(text), written=not findings, **more,
     )
 
 
@@ -736,6 +785,9 @@ _ENTRY_KEYS = frozenset({
 })
 
 
+_COMPILED_KEYS = frozenset({"name", "file", "visibility", "statement_sha256"})
+
+
 def load_lock(path: Path) -> dict[str, Any]:
     """Reads a lock and refuses one that does not agree with itself."""
     lock = load_strict_json_file(path, allow_float=False)
@@ -743,6 +795,15 @@ def load_lock(path: Path) -> dict[str, Any]:
     require_ok(lock.get("normalization") == NORMALIZATION, "LOCK_INVALID", f"normalization is not {NORMALIZATION}")
     require_ok(lock.get("root_sha256") == _root_hash(lock), "LOCK_INVALID", "root_sha256 does not match the content")
     require_ok(lock.get("axiom_policy") == list(STANDARD_AXIOMS), "LOCK_INVALID", "axiom_policy is not the three standard axioms")
+    if "satisfiable_hypotheses" in lock:
+        i3 = lock["satisfiable_hypotheses"]
+        known = [{"invariant": "I3", "mode": mode} for mode in ("source", "lean")]
+        if isinstance(i3, dict) and i3.get("mode") == "lean" and "compiled_claims" in i3:
+            i3 = dict(i3)
+            compiled = i3.pop("compiled_claims")
+            good = isinstance(compiled, list) and compiled and all(isinstance(c, dict) and set(c) == _COMPILED_KEYS and all(isinstance(v, str) for v in c.values()) for c in compiled)
+            require_ok(bool(good), "LOCK_INVALID", "compiled_claims is not a list of claims")
+        require_ok(i3 in known, "LOCK_INVALID", "satisfiable_hypotheses names no known check")
     claims = lock.get("claims")
     if not isinstance(claims, list) or not claims:
         raise AletheiaError("LOCK_INVALID", "no claims")
@@ -790,9 +851,14 @@ def _missing(these: Sequence[dict[str, Any]], those: Sequence[dict[str, Any]]) -
 
 def verify_lock(
     lean_dir: Path, lock_path: Path, *, axioms: bool = False, leanchecker: bool = False, secondary: bool = False,
-    timeout: int = 600,
+    timeout: int = 600, hypotheses: str | None = None,
 ) -> dict[str, Any]:
-    """Compares a tree with its lock and rescans it for `sorry`, axioms and other trust escapes."""
+    """
+    Compares a tree with its lock and rescans it for `sorry`, axioms and other trust escapes. `hypotheses`
+    asks for invariant I3, and for a lock that records this mode of it or a stronger one. A lock made with I3
+    asks for it by itself. Either way the stronger mode of the two is the one that is run.
+    """
+    from .hypothesis_witness import compiled_findings, policy_findings  # imports this module
     lock = load_lock(lock_path)
     scan = scan_tree(lean_dir)
     findings = scan.findings + compare_claims(lock, scan)
@@ -808,7 +874,14 @@ def verify_lock(
             before = e["axiom_status"].get("axioms")
             if before is not None and e["name"] in measured and measured[e["name"]] != before:
                 findings.append(_finding("AXIOM_DRIFT", e["file"], e["line"], e["name"], f"locked {before} now {measured[e['name']]}"))
-    more: dict[str, Any] = {}
+    locked_mode = lock.get("satisfiable_hypotheses", {}).get("mode")
+    enforced = "lean" if "lean" in (locked_mode, hypotheses) else hypotheses or locked_mode
+    unmet, more = _check_i3(lean_dir, scan, enforced, timeout)
+    findings += unmet + policy_findings(lock_path.name, locked_mode, hypotheses)
+    if locked_mode == "lean":
+        now = more.get("satisfiable_hypotheses", {}).get("compiled_claims", [])
+        findings += compiled_findings(lock["satisfiable_hypotheses"].get("compiled_claims", []), now, unmet)
+    more["i3_policy"] = {"required": hypotheses or "nothing", "lock": locked_mode or "off", "enforced": enforced or "off"}
     if leanchecker or secondary:
         report = replay_kernels(lean_dir, scan, timeout, secondary)
         findings += report.pop("failures")
@@ -826,6 +899,9 @@ def verify_lock(
 # ---------------------------------------------------------------------------
 
 PLANTED_AXIOM = "\n\naxiom aletheia_planted_axiom : False\n"
+# True (2^3 = 8 = 1 mod 7, so 2^64 = 2 mod 7), and Lean accepts it, but only through native evaluation:
+# Lean 4.36.0 `#print axioms` gives `aletheia_planted_native._native.native_decide.ax_1_1`.
+PLANTED_NATIVE = "\n\ntheorem aletheia_planted_native : 2^64 % 7 = 2 := by native_decide\n"
 PLANTED_STUB = """
 
 structure AletheiaPlantedInterface where
@@ -868,7 +944,7 @@ def _cut_in(source: str, start: int, end: int, text: str) -> str:
 
 
 def planted_sources(scan: Scan) -> list[dict[str, Any]]:
-    """The four faults: the changed file, its text, and exactly the codes that have to be reported."""
+    """The five source faults: the changed file, its text, and exactly the codes that have to be reported."""
     victim, colon = _victim(scan)
     where, name, toks = victim.entry["file"], victim.entry["name"], victim.command.tokens
     source, last = scan.files[where], toks[-1].end
@@ -877,16 +953,23 @@ def planted_sources(scan: Scan) -> list[dict[str, Any]]:
         ("custom_axiom", "aletheia_planted_axiom", source + PLANTED_AXIOM, {"NONSTANDARD_AXIOM", "UNLOCKED_DECLARATION"}),
         ("tampered_conclusion", name, _cut_in(source, toks[colon].start, last, ": True := trivial"), {"STATEMENT_DRIFT"}),
         ("zero_unit_stub", "aletheiaPlantedStub", source + PLANTED_STUB, {"VACUOUS_UNIT_STUB", "UNLOCKED_DECLARATION"}),
+        ("native_decide", "aletheia_planted_native", source + PLANTED_NATIVE, {"NONSTANDARD_AXIOM", "UNLOCKED_DECLARATION"}),
     ]
     return [{"fault": f, "target": t, "file": where, "text": x, "expected": sorted(e)} for f, t, x, e in faults]
 
 
-def run_planted_faults(lean_dir: Path, *, export_dir: Path | None = None) -> dict[str, Any]:
+def run_planted_faults(
+    lean_dir: Path, *, export_dir: Path | None = None, timeout: int = 600, hypotheses: str = "source",
+) -> dict[str, Any]:
     """
     Locks a temporary copy of the tree, checks that it verifies, then plants each fault in a fresh copy.
     A fault counts as caught only if `verify` reports exactly the codes that belong to it, so that a
     verifier that refuses everything fails too. `lean_dir` is only read. `export_dir` keeps the copies.
+    The faults of invariant I3 (`hypothesis_witness.PLANTED` and `PLANTED_LOCKS`) are planted in small trees of
+    their own and checked in the mode `hypotheses`; `lean` builds them with the toolchain of `lean_dir`.
+    `controls` holds the honest claims it has to accept.
     """
+    from .hypothesis_witness import planted_count, run_planted  # imports this module
     scan = scan_tree(lean_dir)
     faults = planted_sources(scan)
     with tempfile.TemporaryDirectory() as temporary:
@@ -913,16 +996,26 @@ def run_planted_faults(lean_dir: Path, *, export_dir: Path | None = None) -> dic
                 "reported": report["failure_codes"],
                 "outcome": "FAILS_AS_EXPECTED" if caught else "NOT_CAUGHT" if report["passed"] else "WRONG_REASON",
             })
+        planted = run_planted(work / "i3", export_dir, hypotheses, _toolchain(lean_dir), timeout) if baseline["passed"] else []
+    results += [r for r in planted if r["expected"]]
+    controls = [r for r in planted if not r["expected"]]
+    total = len(faults) + planted_count(hypotheses)
     unchanged = read_lean_tree(lean_dir) == scan.files
     caught = sum(r["outcome"] == "FAILS_AS_EXPECTED" for r in results)
-    ok = baseline["passed"] and caught == len(faults) and unchanged
+    controls_ok = all(r["outcome"] == "PASSES_AS_EXPECTED" for r in controls)
+    ok = baseline["passed"] and caught == total and controls_ok and unchanged
     return {
         "status": "PASS" if ok else "FAIL",
         "passed": ok,
         "unmodified_tree": baseline["status"],
         "claims": len(scan.declarations),
-        "caught": f"{caught}/{len(faults)}",
+        "caught": f"{caught}/{total}",
+        "i3_mode": hypotheses,
         "source_tree_unchanged": unchanged,
         "faults": results,
-        "failures": baseline["failures"] + [f"{r['fault']}: {r['outcome']}, reported {r['reported']}" for r in results if r["outcome"] != "FAILS_AS_EXPECTED"],
+        "controls": controls,
+        "failures": baseline["failures"] + [
+            f"{r['fault']}: {r['outcome']}, reported {r['reported']}" for r in results + controls
+            if r["outcome"] not in ("FAILS_AS_EXPECTED", "PASSES_AS_EXPECTED")
+        ],
     }
